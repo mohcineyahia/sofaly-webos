@@ -110,8 +110,8 @@ function tar(files, { size, checksumOffset = 0 } = {}) {
   return gzipSync(Buffer.concat([...blocks, Buffer.alloc(1024)]));
 }
 
-// A PAX extended header entry ("<length> <key>=<value>\n" records) for the next tar entry.
-function pax(records) {
+// A PAX header entry ("<length> <key>=<value>\n" records): "x" for the next entry, "g" global.
+function pax(records, type = "x") {
   const body = records.map(([key, value]) => {
     const text = ` ${key}=${value}\n`;
     let length = Buffer.byteLength(text);
@@ -120,7 +120,7 @@ function pax(records) {
     }
     return `${length}${text}`;
   });
-  return ["PaxHeader", Buffer.from(body.join("")), "x"];
+  return ["PaxHeader", Buffer.from(body.join("")), type];
 }
 
 function ipk({ id = APP_ID, dataTar, debianSize } = {}) {
@@ -225,6 +225,16 @@ test.each([
       dataTar: tar([["PaxHeader", Buffer.from("99 path=x\n"), "x"]]),
     }),
     /corrupt tar header/,
+  ],
+  [
+    "a global PAX header",
+    ipk({
+      dataTar: tar([
+        pax([["comment", "synthetic metadata"]], "g"),
+        ...appEntries(),
+      ]),
+    }),
+    /unsupported tar entry/,
   ],
 ])("%s is rejected", (_, data, error) => {
   expect(() => inspectIpk(ipk(), VERSION)).not.toThrow();

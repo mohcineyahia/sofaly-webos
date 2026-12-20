@@ -332,7 +332,7 @@ function readTar(gzipped) {
         throw new CheckError("the package contains a duplicate file");
       }
       files.set(path, body);
-    } else if (type !== "5" && type !== "g") {
+    } else if (type !== "5") {
       throw new CheckError("the package contains an unsupported tar entry");
     }
     offset = next;
