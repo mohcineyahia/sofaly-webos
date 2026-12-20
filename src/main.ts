@@ -1,0 +1,10 @@
+import { version } from "../package.json";
+import { showWelcome } from "./ui/welcome";
+import "./ui/welcome.css";
+
+const root = document.querySelector("main");
+if (!root) {
+  throw new Error("Missing Sofaly application root");
+}
+
+showWelcome(root, version);
