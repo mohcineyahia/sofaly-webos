@@ -12,12 +12,16 @@
     "build": "vite build",
     "preview": "vite preview",
     "lint": "eslint . --max-warnings 0",
-    "format": "prettier --write src index.html *.config.* package.json tsconfig.json",
+    "format": "prettier --write src scripts index.html *.config.* package.json tsconfig.json",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "package": "node scripts/package.mjs",
+    "install:tv": "node scripts/tv.mjs install",
+    "launch:tv": "node scripts/tv.mjs launch"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@webos-tools/cli": "3.2.6",
     "eslint": "10.17.0",
     "happy-dom": "21.0.4",
     "prettier": "3.10.2",
