@@ -1,5 +1,6 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 import {
@@ -57,6 +58,8 @@ export async function runningState(alias, run = runCli, env = process.env) {
 }
 
 // Verifies the given package against the CI digest, then closes any running instance and installs it.
+// The CLI installs a private copy written from the verified bytes, so later changes to the delivered
+// file cannot reach the TV; the copy is removed once the CLI calls end, whatever their outcome.
 export async function installOnTv({
   file,
   digest,
@@ -64,6 +67,7 @@ export async function installOnTv({
   env = process.env,
   run = runCli,
   report,
+  tempRoot = tmpdir(),
 }) {
   const alias = deviceAlias(env);
   const path = PACKAGE_PATH.exec(file ?? "");
@@ -94,6 +98,24 @@ export async function installOnTv({
   inspectIpk(data, version);
   report(`verify: ok (${name})`);
 
+  let snapshot;
+  try {
+    snapshot = mkdtempSync(join(tempRoot, "sofaly-install-"));
+  } catch (error) {
+    throw new CheckError(
+      `a private package copy cannot be created (${errorCode(error)})`,
+    );
+  }
+  try {
+    const copy = join(snapshot, name);
+    writeFileSync(copy, data, { flag: "wx", mode: 0o600 });
+    await closeAndInstall(alias, copy, { env, run, report });
+  } finally {
+    rmSync(snapshot, { recursive: true, force: true, maxRetries: 3 });
+  }
+}
+
+async function closeAndInstall(alias, copy, { env, run, report }) {
   const state = await runningState(alias, run, env);
   report(`running: ${state}`);
   if (state === "unknown") {
@@ -112,11 +134,7 @@ export async function installOnTv({
     }
     report("close: ok");
   }
-  const { code } = await run(
-    "ares-install",
-    ["--device", alias, absolute],
-    env,
-  );
+  const { code } = await run("ares-install", ["--device", alias, copy], env);
   if (code !== 0) {
     throw new CheckError(`ares-install failed (exit code ${code})`);
   }

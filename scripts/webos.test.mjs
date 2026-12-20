@@ -2,12 +2,13 @@ import { spawnSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { Buffer } from "node:buffer";
 import process from "node:process";
 import { fileURLToPath, URL } from "node:url";
@@ -87,7 +88,7 @@ function appEntries(id = APP_ID) {
 // ustar entries as written by the CLI; size and checksumOffset create inconsistent headers.
 function tar(files, { size, checksumOffset = 0 } = {}) {
   const blocks = [];
-  for (const [name, data] of files) {
+  for (const [name, data, type = "0"] of files) {
     const header = Buffer.alloc(512);
     header.write(name, 0, "utf8");
     header.write("0000644\0", 100);
@@ -99,7 +100,7 @@ function tar(files, { size, checksumOffset = 0 } = {}) {
     );
     header.write("00000000000\0", 136);
     header.write("        ", 148);
-    header.write("0", 156);
+    header.write(type, 156);
     header.write("ustar\0", 257);
     header.write("00", 263);
     const sum = header.reduce((total, byte) => total + byte, checksumOffset);
@@ -107,6 +108,19 @@ function tar(files, { size, checksumOffset = 0 } = {}) {
     blocks.push(header, data, Buffer.alloc((512 - (data.length % 512)) % 512));
   }
   return gzipSync(Buffer.concat([...blocks, Buffer.alloc(1024)]));
+}
+
+// A PAX extended header entry ("<length> <key>=<value>\n" records) for the next tar entry.
+function pax(records) {
+  const body = records.map(([key, value]) => {
+    const text = ` ${key}=${value}\n`;
+    let length = Buffer.byteLength(text);
+    while (String(length).length + Buffer.byteLength(text) !== length) {
+      length = String(length).length + Buffer.byteLength(text);
+    }
+    return `${length}${text}`;
+  });
+  return ["PaxHeader", Buffer.from(body.join("")), "x"];
 }
 
 function ipk({ id = APP_ID, dataTar, debianSize } = {}) {
@@ -205,9 +219,152 @@ test.each([
     ipk({ dataTar: tar(appEntries(), { checksumOffset: 1 }) }),
     /corrupt tar header/,
   ],
+  [
+    "a PAX record with a wrong length",
+    ipk({
+      dataTar: tar([["PaxHeader", Buffer.from("99 path=x\n"), "x"]]),
+    }),
+    /corrupt tar header/,
+  ],
 ])("%s is rejected", (_, data, error) => {
   expect(() => inspectIpk(ipk(), VERSION)).not.toThrow();
   expect(() => inspectIpk(data, VERSION)).toThrow(error);
+});
+
+const APP_PATH = `usr/palm/applications/${APP_ID}`;
+
+test.each([
+  ["a parent component", [[`${APP_PATH}/../../outside.txt`, Buffer.from("x")]]],
+  ["an absolute path", [[`/${APP_PATH}/absolute.txt`, Buffer.from("x")]]],
+  ["a backslash", [[`${APP_PATH}/assets\\..\\..\\x.txt`, Buffer.from("x")]]],
+  ["an empty component", [[`${APP_PATH}//empty.txt`, Buffer.from("x")]]],
+  ["a dot component", [[`${APP_PATH}/./dot.txt`, Buffer.from("x")]]],
+  [
+    "a PAX path with a parent component",
+    [
+      pax([["path", `${APP_PATH}/../../outside.txt`]]),
+      [`${APP_PATH}/plain.txt`, Buffer.from("x")],
+    ],
+  ],
+  [
+    "a PAX path after a canonical one hidden in another record",
+    [
+      pax([
+        ["comment", `x\n40 path=${APP_PATH}/plain.txt`],
+        ["path", `${APP_PATH}/../../outside.txt`],
+      ]),
+      [`${APP_PATH}/plain.txt`, Buffer.from("x")],
+    ],
+  ],
+])("a file entry with %s is rejected", (_, extra) => {
+  const data = ipk({ dataTar: tar([...appEntries(), ...extra]) });
+  expect(() => inspectIpk(data, VERSION)).toThrow(
+    /^the package contains a non-canonical file path$/,
+  );
+});
+
+test("canonical names keep the optional ./ prefix and follow PAX paths", () => {
+  const prefixed = tar(appEntries().map(([path, data]) => [`./${path}`, data]));
+  expect([...inspectIpk(ipk({ dataTar: prefixed }), VERSION).keys()]).toEqual([
+    ...syntheticApp().keys(),
+  ]);
+  const withPax = tar([
+    ...appEntries(),
+    pax([["path", `${APP_PATH}/assets/pax.js`]]),
+    ["ustar-name.js", Buffer.from("x")],
+  ]);
+  const app = inspectIpk(ipk({ dataTar: withPax }), VERSION);
+  expect(app.get("assets/pax.js")?.toString()).toBe("x");
+});
+
+test("the installer gets a private copy of the verified bytes, even if the delivered file changes", async () => {
+  const data = ipk();
+  const { cwd, file } = delivered(data);
+  const tempRoot = tempDir();
+  const seen = [];
+  const run = vi.fn(async (command, args) => {
+    if (args.includes("--running")) {
+      writeFileSync(join(cwd, file), "replaced after verification");
+      return { code: 0, stdout: `${APP_ID}\n` };
+    }
+    if (command === "ares-install") {
+      seen.push({ copy: args[2], bytes: readFileSync(args[2]) });
+    }
+    return { code: 0, stdout: "" };
+  });
+
+  await installOnTv({
+    cwd,
+    file,
+    digest: sha256(data),
+    env: {},
+    run,
+    report: vi.fn(),
+    tempRoot,
+  });
+
+  expect(seen).toHaveLength(1);
+  expect(basename(seen[0].copy)).toBe(NAME);
+  expect(dirname(dirname(seen[0].copy))).toBe(tempRoot);
+  expect(seen[0].copy).not.toBe(resolve(cwd, file));
+  expect(seen[0].bytes.equals(data)).toBe(true);
+  expect(readdirSync(tempRoot)).toEqual([]);
+});
+
+test.each([
+  [
+    "an unknown running state",
+    { "ares-launch --running": { code: 0, stdout: "" } },
+    /running state is unknown/,
+  ],
+  [
+    "a failed close",
+    {
+      "ares-launch --running": { code: 0, stdout: `${APP_ID}\n` },
+      "ares-launch --close": { code: -1, stdout: "" },
+    },
+    /closing the running instance failed/,
+  ],
+  [
+    "a failed install",
+    {
+      "ares-launch --running": { code: 0, stdout: "com.webos.app.home\n" },
+      "ares-install": { code: 1, stdout: "" },
+    },
+    /ares-install failed \(exit code 1\)/,
+  ],
+])("the private copy is removed after %s", async (_, responses, error) => {
+  const data = ipk();
+  const tempRoot = tempDir();
+
+  await expect(
+    installOnTv({
+      ...delivered(data),
+      digest: sha256(data),
+      env: {},
+      run: cli(responses),
+      report: vi.fn(),
+      tempRoot,
+    }),
+  ).rejects.toThrow(error);
+  expect(readdirSync(tempRoot)).toEqual([]);
+});
+
+test("no CLI call happens when the private copy cannot be created", async () => {
+  const data = ipk();
+  const run = cli();
+
+  await expect(
+    installOnTv({
+      ...delivered(data),
+      digest: sha256(data),
+      env: {},
+      run,
+      report: vi.fn(),
+      tempRoot: join(tempDir(), "missing"),
+    }),
+  ).rejects.toThrow(/^a private package copy cannot be created \(ENOENT\)$/);
+  expect(run).not.toHaveBeenCalled();
 });
 
 test("installation requires the exact CI digest before any CLI call", async () => {

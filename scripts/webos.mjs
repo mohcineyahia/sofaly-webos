@@ -245,6 +245,45 @@ function tarNumber(block, start, length) {
   return parseInt(value, 8);
 }
 
+// Reads the path of a PAX extended header record by record ("<length> <key>=<value>\n").
+function paxPath(body) {
+  let path;
+  let offset = 0;
+  while (offset < body.length) {
+    const space = body.indexOf(0x20, offset);
+    const digits = space > offset ? body.subarray(offset, space) : "";
+    const end = /^[1-9]\d{0,8}$/.test(digits.toString("latin1"))
+      ? offset + Number(digits.toString("latin1"))
+      : -1;
+    if (end <= space + 1 || end > body.length || body[end - 1] !== 0x0a) {
+      throw new CheckError("the package has a corrupt tar header");
+    }
+    const record = body.subarray(space + 1, end - 1).toString("utf8");
+    const equals = record.indexOf("=");
+    if (equals <= 0) {
+      throw new CheckError("the package has a corrupt tar header");
+    }
+    if (record.slice(0, equals) === "path") {
+      path = record.slice(equals + 1);
+    }
+    offset = end;
+  }
+  return path;
+}
+
+// Accepts a relative file path whose components are neither empty, "." nor "..", after the optional
+// "./" prefix of tar archives; absolute paths and backslashes are rejected.
+function canonicalPath(name) {
+  const path = name.startsWith("./") ? name.slice(2) : name;
+  if (
+    /[\\\0]/.test(path) ||
+    path.split("/").some((part) => part === "" || part === "." || part === "..")
+  ) {
+    throw new CheckError("the package contains a non-canonical file path");
+  }
+  return path;
+}
+
 function readTar(gzipped) {
   let data;
   try {
@@ -286,9 +325,9 @@ function readTar(gzipped) {
     const body = data.subarray(start, start + size);
     longName = undefined;
     if (type === "x") {
-      longName = /\d+ path=([^\n]*)\n/.exec(body.toString("utf8"))?.[1];
+      longName = paxPath(body);
     } else if (type === "0") {
-      const path = name.replace(/^\.\//, "");
+      const path = canonicalPath(name);
       if (files.has(path)) {
         throw new CheckError("the package contains a duplicate file");
       }
