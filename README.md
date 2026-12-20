@@ -42,6 +42,17 @@ Packaged webOS apps are loaded from the file system. Chromium blocks module scri
 
 Vite uses `base: "./"` so every asset path stays relative. The provisional `es2017` build target is **to be confirmed in M1** against the C5's Chromium version. A desktop check does not establish packaged launch, remote behavior or readability from three meters on the TV.
 
+## Package for webOS
+
+```sh
+npm run build
+npm run package
+```
+
+The build also writes `dist/appinfo.json` with the version from `package.json`, which must be three integers without leading zeros, and copies the launcher icons from `public/`. `npm run package` checks `dist/`, then packages a temporary copy with the pinned webOS CLI, without minification and in an isolated CLI profile. It verifies the archive against `dist/` byte for byte and copies the single `com.mohcineyahia.sofaly_<version>_all.ipk` into `ipk/`. It never rebuilds, never changes `dist/` and stops if `ipk/` is not empty. It prints the package's SHA-256; two packagings may or may not share a digest, so identify each package by its own.
+
+To install a CI package on the TV, follow [Install Sofaly on the TV](docs/INSTALL_ON_TV.md).
+
 ## Security
 
 Never commit real credentials, server URLs, TV IP addresses or passphrases. Stream URLs contain credentials: never log them and mask them in debug output. Tests and CI must use only the fake server.

@@ -1,0 +1,165 @@
+# Install Sofaly on the TV
+
+This guide installs a verified Sofaly package on an LG webOS TV in Developer Mode. It uses placeholders only. Never write a real TV address, passphrase, key, device list or raw command output into the repository, an issue, a pull request, a log or the project Library.
+
+> **Status:** these TV steps follow LG's documentation and the pinned CLI. They have only been checked without a TV (simulated CLI, unregistered device, synthetic archives). They have not yet been run on a real TV.
+
+## Before you start
+
+- **Project toolchain:** `npm ci` installs the pinned webOS CLI (`@webos-tools/cli`) from `package-lock.json`. The npm scripts call it directly and never use `npx`.
+- **Pairing data:** `ares-setup-device` and `ares-novacom` store the device list and SSH key in your user profile (`%APPDATA%\.webos\tv` on Windows, `~/.webos/tv` elsewhere). That data belongs to your PC account only. Never copy it into the repository.
+- **Running the CLI yourself:** run the project's copy from the repository root, for example `.\node_modules\.bin\ares-device.cmd` in PowerShell or `./node_modules/.bin/ares-device` elsewhere. Do not use `npx`: if the local CLI is missing, it may offer to download one.
+- **PowerShell placeholders:** commands below are for PowerShell. Keep every `<PLACEHOLDER>` inside double quotes (PowerShell reserves `<`). Replace it with your value, which may contain spaces.
+- **Pasting blocks:** paste each block in step 3 whole. Each block is a single command that stops at the first failed check with `Stop: …` and does nothing after it.
+
+**Already paired?** If this PC was paired before and the Developer Mode app still shows time remaining, skip steps 1 and 2 and go to step 3. A later TV error or `running: unknown` does not by itself mean that the pairing is lost. Stop, check the Developer Mode app and the connection (step 2, item 3), then decide.
+
+## 1. Turn on Developer Mode
+
+Follow [LG's Developer Mode guide](https://webostv.developer.lge.com/develop/getting-started/developer-mode-app):
+
+1. On the TV, install the **Developer Mode** app from LG Apps and sign in with your LG Developer account.
+2. Turn on **Dev Mode Status**. The TV reboots.
+3. Open the Developer Mode app again and note the remaining session time.
+
+## 2. Pair the PC once
+
+1. Register the TV under the alias `tv`:
+
+   ```powershell
+   .\node_modules\.bin\ares-setup-device.cmd
+   ```
+
+   Choose **add** and enter the alias `tv`, the TV address, port `9922` and user `prisoner`. Leave the password empty.
+
+2. In the Developer Mode app, turn on **Key Server**, then fetch the key:
+
+   ```powershell
+   .\node_modules\.bin\ares-novacom.cmd --device tv --getkey
+   ```
+
+   Type the passphrase shown on the TV when prompted. Do not write it down anywhere else.
+
+3. Check the connection without sharing its output:
+
+   ```powershell
+   .\node_modules\.bin\ares-device.cmd --system-info --device tv
+   ```
+
+To use another alias, register it the same way and set it before running the npm scripts. Use 1 to 32 characters: a letter or digit first, then letters, digits, `-` or `_`. Scripts always pass the alias explicitly; an unknown alias fails and never falls back to a default device.
+
+```powershell
+$env:SOFALY_TV_DEVICE = "<DEVICE_ALIAS>"
+```
+
+## 3. Install a CI package
+
+Install only the package from a verified CI run. Never rebuild it or substitute a local build.
+
+**Prerequisite:** a clean copy of this repository, already at the exact push SHA, where `npm ci` has already been run. `npm ci` installs exactly the locked versions, including the webOS CLI. Run every block from the repository root, in the same PowerShell window. This guide never changes branches or installs dependencies.
+
+Steps 1 to 3 do not contact the TV. **If anything is missing, differs, fails or is in doubt, stop.** Do not install, launch or uninstall anything, and do not try another package. Find the cause first.
+
+Each block runs only if the previous block succeeded in the same PowerShell window; otherwise it prints `Stop: …` and does nothing. **To retry after a stop,** fix the cause, then paste every block again from step 2: step 2 clears all earlier results. Step 3 needs a folder that does not exist yet: add a suffix such as `-2` to the folder name. Never reuse or empty a folder from a failed attempt.
+
+1. **Pick the run.**
+   - Choose the green CI run for the intended push to `main`. Use the attempt that produced the artifact.
+   - Note these full values:
+     - the run ID (`GITHUB_RUN_ID`, the number in `…/actions/runs/<RUN_ID>`), not the run number;
+     - the attempt number;
+     - the 40-character push SHA;
+     - the version, as in the package name `com.mohcineyahia.sofaly_<VERSION>_all.ipk`;
+     - the artifact ID;
+     - the artifact digest, without any `sha256:` prefix;
+     - the `.ipk` SHA-256 from the run summary.
+
+2. **Check the local copy (read-only).** This must print `local copy: ok`. It stops if a git command fails, even without output:
+
+   ```powershell
+   . {
+     $localOk = $false; $ipk = $null; $installed = $false
+     $head = git rev-parse HEAD
+     if ($LASTEXITCODE -ne 0 -or $head -ne "<PUSH_SHA>") { throw "Stop: HEAD is not the push SHA." }
+     $changes = git status --porcelain
+     if ($LASTEXITCODE -ne 0 -or $changes) { throw "Stop: the copy is not clean." }
+     if ((Get-Content -Raw -LiteralPath package.json -ErrorAction Stop | ConvertFrom-Json).version -ne "<VERSION>") { throw "Stop: the version differs." }
+     foreach ($bin in "ares-install", "ares-launch") {
+       if (-not (Test-Path -LiteralPath ".\node_modules\.bin\$bin.cmd")) { throw "Stop: run npm ci at this revision first." }
+     }
+     $localOk = $true
+     "local copy: ok"
+   }
+   ```
+
+3. **Check, extract and compare the package.** Download the artifact ZIP with the artifact ID from step 1. This must print `package checks: ok`. The block stops at the first failure:
+   - if step 2 has not succeeded;
+   - before listing the ZIP if its digest differs;
+   - before extracting if the ZIP holds anything other than the single expected package;
+   - if the folder already exists or cannot be created (git ignores `delivery/`);
+   - if extraction fails;
+   - if the extracted package differs from the run summary.
+
+   ```powershell
+   . {
+     $ipk = $null; $installed = $false
+     if (-not $localOk) { throw "Stop: step 2 has not succeeded." }
+     $zip = "<PATH_TO_ARTIFACT_ZIP>"
+     $dir = "delivery\<RUN_ID>-<ATTEMPT>"
+     $name = "com.mohcineyahia.sofaly_<VERSION>_all.ipk"
+     if ((Get-FileHash -Algorithm SHA256 -LiteralPath $zip -ErrorAction Stop).Hash -ne "<ARTIFACT_DIGEST>") { throw "Stop: the ZIP digest differs." }
+     $entries = @(tar -tf $zip)
+     if ($LASTEXITCODE -ne 0 -or $entries.Count -ne 1 -or $entries[0] -cne $name) { throw "Stop: the ZIP must hold only $name." }
+     if (Test-Path -LiteralPath $dir) { throw "Stop: $dir already exists." }
+     New-Item -ItemType Directory -Path $dir -ErrorAction Stop | Out-Null
+     tar -xf $zip -C $dir
+     if ($LASTEXITCODE -ne 0) { throw "Stop: extraction failed." }
+     if ((Get-FileHash -Algorithm SHA256 -LiteralPath "$dir\$name" -ErrorAction Stop).Hash -ne "<IPK_SHA256>") { throw "Stop: the package digest differs." }
+     $ipk = "$dir\$name"
+     "package checks: ok"
+   }
+   ```
+
+4. **Install it.** This is the first TV call. It must end with `install: ok`, then `install step: ok`:
+
+   ```powershell
+   . {
+     $installed = $false
+     if (-not $ipk) { throw "Stop: step 3 has not succeeded." }
+     npm run -s install:tv -- $ipk "<IPK_SHA256>"
+     if (-not $? -or $LASTEXITCODE -ne 0) { throw "Stop: the installation did not succeed." }
+     $installed = $true
+     "install step: ok"
+   }
+   ```
+
+   **Before the TV call,** the script checks the relative path, the name, the SHA-256 and the archive again. It refuses the package if the app ID (`com.mohcineyahia.sofaly`), title, type, entry point, version or icons do not match.
+
+   **Then it asks the TV which apps are running:**
+   - If Sofaly is listed, it closes it first. If the close fails, it stops without installing.
+   - If the list is complete and Sofaly is not in it, it installs directly.
+   - In any other case, it prints `running: unknown` and stops without installing.
+
+   The pinned CLI prints the same empty list when nothing runs and when it cannot read the answer. If the state is unknown, open another app on the TV and paste this block again once. If it is still unknown, stop. The script prints only the step, its result and exit codes.
+
+5. **Launch it and check the first screen.** This must end with `launch: ok`, then `launch step: ok`:
+
+   ```powershell
+   . {
+     if (-not $installed) { throw "Stop: step 4 has not succeeded." }
+     npm run -s launch:tv
+     if (-not $? -or $LASTEXITCODE -ne 0) { throw "Stop: the launch did not succeed." }
+     "launch step: ok"
+   }
+   ```
+
+   Success is visible on the TV. Sofaly opens on its first screen, which shows **Hello Sofaly** and `Version <VERSION>`. Beside the version is a build mark naming the run ID and attempt from step 1.
+
+   If the mark is missing, differs or is ambiguous, the TV may be showing an older installation. Stop. Do not uninstall, reinstall or try another package; report the mismatch.
+
+The script checks the package and the digest you give it; it does not prove where the package came from. Steps 1 to 3 provide that proof.
+
+## 4. Keep Developer Mode active
+
+The Developer Mode session is time-limited. While time remains and the TV is online, open the Developer Mode app and press **EXTEND**. A session that has run out cannot be extended.
+
+According to LG, Developer Mode is turned off at the next reboot after the remaining time runs out, and also after ten reboots without a network connection. Turning it off uninstalls the Developer Mode apps, including Sofaly. To recover, turn Developer Mode on again, check the pairing (step 2) and reinstall a verified package (step 3).
