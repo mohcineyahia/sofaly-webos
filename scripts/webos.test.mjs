@@ -85,8 +85,8 @@ function appEntries(id = APP_ID) {
   ]);
 }
 
-// ustar entries as written by the CLI; size and checksumOffset create inconsistent headers.
-function tar(files, { size, checksumOffset = 0 } = {}) {
+// ustar entries as written by the CLI; size, checksumOffset and magic create inconsistent headers.
+function tar(files, { size, checksumOffset = 0, magic = "ustar\0" } = {}) {
   const blocks = [];
   for (const [name, data, type = "0"] of files) {
     const header = Buffer.alloc(512);
@@ -101,7 +101,7 @@ function tar(files, { size, checksumOffset = 0 } = {}) {
     header.write("00000000000\0", 136);
     header.write("        ", 148);
     header.write(type, 156);
-    header.write("ustar\0", 257);
+    header.write(magic, 257);
     header.write("00", 263);
     const sum = header.reduce((total, byte) => total + byte, checksumOffset);
     header.write(`${sum.toString(8).padStart(6, "0")}\0 `, 148);
@@ -123,13 +123,13 @@ function pax(records, type = "x") {
   return ["PaxHeader", Buffer.from(body.join("")), type];
 }
 
-function ipk({ id = APP_ID, dataTar, debianSize } = {}) {
+function ipk({ id = APP_ID, controlTar, dataTar, debianSize } = {}) {
   const control = Buffer.from(
     `Package: ${id}\nVersion: ${VERSION}\nArchitecture: all\n`,
   );
   const members = [
     ["debian-binary", Buffer.from("2.0\n"), debianSize],
-    ["control.tar.gz", tar([["./control", control]])],
+    ["control.tar.gz", controlTar ?? tar([["./control", control]])],
     ["data.tar.gz", dataTar ?? tar(appEntries(id))],
   ];
   const parts = [Buffer.from("!<arch>\n")];
@@ -236,6 +236,11 @@ test.each([
     }),
     /unsupported tar entry/,
   ],
+  [
+    "a tar header without the POSIX ustar magic",
+    ipk({ dataTar: tar(appEntries(), { magic: "ustar  " }) }),
+    /unsupported tar header format/,
+  ],
 ])("%s is rejected", (_, data, error) => {
   expect(() => inspectIpk(ipk(), VERSION)).not.toThrow();
   expect(() => inspectIpk(data, VERSION)).toThrow(error);
@@ -285,6 +290,87 @@ test("canonical names keep the optional ./ prefix and follow PAX paths", () => {
   ]);
   const app = inspectIpk(ipk({ dataTar: withPax }), VERSION);
   expect(app.get("assets/pax.js")?.toString()).toBe("x");
+});
+
+const DIR = Buffer.alloc(0);
+
+test("the directories written by the LG CLI and a tar root are accepted", () => {
+  const directories = [
+    "./",
+    "usr/",
+    "usr/palm/",
+    "usr/palm/applications/",
+    "usr/palm/packages/",
+    `${APP_PATH}/`,
+    `usr/palm/packages/${APP_ID}/`,
+    `${APP_PATH}/assets/`,
+  ].map((name) => [name, DIR, "5"]);
+  const data = ipk({ dataTar: tar([...directories, ...appEntries()]) });
+  expect([...inspectIpk(data, VERSION).keys()]).toEqual([
+    ...syntheticApp().keys(),
+  ]);
+});
+
+test.each([
+  [
+    "a directory with a parent component",
+    [[`${APP_PATH}/../../outside/`, DIR, "5"]],
+    /non-canonical file path/,
+  ],
+  [
+    "a PAX directory path with a parent component",
+    [
+      pax([["path", `${APP_PATH}/../../outside/`]]),
+      [`${APP_PATH}/plain/`, DIR, "5"],
+    ],
+    /non-canonical file path/,
+  ],
+  [
+    "a directory outside the app",
+    [["usr/share/synthetic/", DIR, "5"]],
+    /directory outside the app/,
+  ],
+  [
+    "a directory named like an app file",
+    [[`${APP_PATH}/index.html/`, DIR, "5"]],
+    /used as a file and as a directory/,
+  ],
+  [
+    "a file below an app file",
+    [[`${APP_PATH}/index.html/inner.txt`, Buffer.from("x")]],
+    /used as a file and as a directory/,
+  ],
+  [
+    "a PAX field that changes extraction",
+    [
+      pax([["linkpath", "synthetic"]]),
+      [`${APP_PATH}/plain.txt`, Buffer.from("x")],
+    ],
+    /unsupported PAX field/,
+  ],
+  [
+    "a PAX size that differs from the header",
+    [pax([["size", "7"]]), [`${APP_PATH}/plain.txt`, Buffer.from("x")]],
+    /corrupt tar header/,
+  ],
+])("a package with %s is rejected", (_, extra, error) => {
+  const data = ipk({ dataTar: tar([...appEntries(), ...extra]) });
+  expect(() => inspectIpk(data, VERSION)).toThrow(error);
+});
+
+test("a control archive holding anything besides the control file is rejected", () => {
+  const control = Buffer.from(
+    `Package: ${APP_ID}\nVersion: ${VERSION}\nArchitecture: all\n`,
+  );
+  for (const extra of [
+    ["./notes.txt", Buffer.from("synthetic")],
+    ["./scripts/", DIR, "5"],
+  ]) {
+    const data = ipk({ controlTar: tar([["./control", control], extra]) });
+    expect(() => inspectIpk(data, VERSION)).toThrow(
+      /control archive must hold only the control file/,
+    );
+  }
 });
 
 test("the installer gets a private copy of the verified bytes, even if the delivered file changes", async () => {

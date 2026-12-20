@@ -245,9 +245,24 @@ function tarNumber(block, start, length) {
   return parseInt(value, 8);
 }
 
-// Reads the path of a PAX extended header record by record ("<length> <key>=<value>\n").
-function paxPath(body) {
-  let path;
+// PAX fields that only name the entry or describe metadata; any other field could change how a tar
+// reader extracts the entry (links, sparse data, character sets, attributes), so it is refused.
+const PAX_FIELDS = new Set([
+  "path",
+  "size",
+  "mtime",
+  "atime",
+  "ctime",
+  "uid",
+  "gid",
+  "uname",
+  "gname",
+  "comment",
+]);
+
+// Reads a PAX extended header record by record ("<length> <key>=<value>\n").
+function paxFields(body) {
+  const fields = new Map();
   let offset = 0;
   while (offset < body.length) {
     const space = body.indexOf(0x20, offset);
@@ -263,18 +278,26 @@ function paxPath(body) {
     if (equals <= 0) {
       throw new CheckError("the package has a corrupt tar header");
     }
-    if (record.slice(0, equals) === "path") {
-      path = record.slice(equals + 1);
+    if (!PAX_FIELDS.has(record.slice(0, equals))) {
+      throw new CheckError("the package has an unsupported PAX field");
     }
+    fields.set(record.slice(0, equals), record.slice(equals + 1));
     offset = end;
   }
-  return path;
+  return fields;
 }
 
-// Accepts a relative file path whose components are neither empty, "." nor "..", after the optional
-// "./" prefix of tar archives; absolute paths and backslashes are rejected.
-function canonicalPath(name) {
-  const path = name.startsWith("./") ? name.slice(2) : name;
+// Accepts a relative path whose components are neither empty, "." nor "..", after the optional
+// "./" prefix of tar archives; absolute paths and backslashes are rejected. A directory may end
+// with "/", and the archive root ("." or "./") is returned as "".
+function canonicalPath(name, directory = false) {
+  if (directory && (name === "." || name === "./")) {
+    return "";
+  }
+  let path = name.startsWith("./") ? name.slice(2) : name;
+  if (directory && path.endsWith("/")) {
+    path = path.slice(0, -1);
+  }
   if (
     /[\\\0]/.test(path) ||
     path.split("/").some((part) => part === "" || part === "." || part === "..")
@@ -284,6 +307,8 @@ function canonicalPath(name) {
   return path;
 }
 
+// Reads a gzipped tar of regular files and directories only, with canonical paths, no duplicate
+// file and no path used both as a file and as a directory.
 function readTar(gzipped) {
   let data;
   try {
@@ -292,8 +317,9 @@ function readTar(gzipped) {
     throw new CheckError("the package has a corrupt or truncated gzip member");
   }
   const files = new Map();
+  const directories = new Set();
   let offset = 0;
-  let longName;
+  let pax;
   for (;;) {
     if (offset + 512 > data.length) {
       throw new CheckError("the package has a truncated tar member");
@@ -309,7 +335,14 @@ function readTar(gzipped) {
     if (tarNumber(block, 148, 8) !== checksum) {
       throw new CheckError("the package has a corrupt tar header");
     }
+    // Only POSIX ustar headers use the prefix field read below, as tar readers do.
+    if (block.subarray(257, 263).toString("latin1") !== "ustar\0") {
+      throw new CheckError("the package has an unsupported tar header format");
+    }
     const size = tarNumber(block, 124, 12);
+    if (pax?.has("size") && pax.get("size") !== String(size)) {
+      throw new CheckError("the package has a corrupt tar header");
+    }
     const start = offset + 512;
     const next = start + Math.ceil(size / 512) * 512;
     if (next > data.length) {
@@ -318,27 +351,54 @@ function readTar(gzipped) {
     const type = String.fromCharCode(block[156] || 48);
     const prefix = tarField(block, 345, 155);
     const name =
-      longName ??
+      pax?.get("path") ??
       (prefix
         ? `${prefix}/${tarField(block, 0, 100)}`
         : tarField(block, 0, 100));
     const body = data.subarray(start, start + size);
-    longName = undefined;
+    pax = undefined;
     if (type === "x") {
-      longName = paxPath(body);
+      pax = paxFields(body);
     } else if (type === "0") {
       const path = canonicalPath(name);
       if (files.has(path)) {
         throw new CheckError("the package contains a duplicate file");
       }
       files.set(path, body);
-    } else if (type !== "5") {
+    } else if (type === "5") {
+      const path = canonicalPath(name, true);
+      if (path) {
+        directories.add(path);
+      }
+    } else {
       throw new CheckError("the package contains an unsupported tar entry");
     }
     offset = next;
   }
-  return files;
+  for (const path of [...files.keys(), ...directories]) {
+    const parents = path.split("/").slice(0, -1);
+    if (
+      (directories.has(path) && files.has(path)) ||
+      parents.some((_, index) =>
+        files.has(parents.slice(0, index + 1).join("/")),
+      )
+    ) {
+      throw new CheckError(
+        "the package contains a path used as a file and as a directory",
+      );
+    }
+  }
+  return { files, directories };
 }
+
+// Directories the pinned CLI writes above the app and package directories.
+const ANCESTORS = new Set([
+  "usr",
+  "usr/palm",
+  "usr/palm/applications",
+  "usr/palm/packages",
+]);
+const PACKAGE_DIR = `usr/palm/packages/${APP_ID}/`;
 
 // Reads an .ipk independently of any build and returns its validated app files.
 export function inspectIpk(data, expectedVersion) {
@@ -352,8 +412,16 @@ export function inspectIpk(data, expectedVersion) {
   if (members[0].data.toString("latin1") !== "2.0\n") {
     throw new CheckError("the package has an unexpected debian-binary");
   }
-  const control =
-    readTar(members[1].data).get("control")?.toString("utf8") ?? "";
+  const controlTar = readTar(members[1].data);
+  if (
+    [...controlTar.files.keys()].join(",") !== "control" ||
+    controlTar.directories.size > 0
+  ) {
+    throw new CheckError(
+      "the package control archive must hold only the control file",
+    );
+  }
+  const control = controlTar.files.get("control").toString("utf8");
   const field = (key) =>
     new RegExp(`^${key}: (.*)$`, "m").exec(control)?.[1].trim();
   if (field("Package") !== APP_ID || field("Version") !== expectedVersion) {
@@ -361,8 +429,18 @@ export function inspectIpk(data, expectedVersion) {
       "the package control does not match the expected ID and version",
     );
   }
+  const { files, directories } = readTar(members[2].data);
+  for (const directory of directories) {
+    if (
+      !ANCESTORS.has(directory) &&
+      !`${directory}/`.startsWith(APP_DIR) &&
+      !`${directory}/`.startsWith(PACKAGE_DIR)
+    ) {
+      throw new CheckError("the package contains a directory outside the app");
+    }
+  }
   const app = new Map();
-  for (const [path, body] of readTar(members[2].data)) {
+  for (const [path, body] of files) {
     if (path.startsWith(APP_DIR)) {
       app.set(path.slice(APP_DIR.length), body);
     } else if (path !== PACKAGE_INFO) {
