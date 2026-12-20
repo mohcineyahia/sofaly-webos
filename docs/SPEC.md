@@ -1,19 +1,22 @@
 # Sofaly specification
 
+The [M0-M6 acceptance criteria](ACCEPTANCE.md) define what must work and what counts as evidence for each milestone. This specification summarizes the design.
+
 ## Goal and usage
 
-Sofaly is a personal webOS application for one user and one LG C5 running webOS 25. It aims to browse movies and series from an Xtream Codes account and play them with reliable audio-track selection and synchronized subtitles. It is operated from the sofa with the TV remote and installed through LG Developer Mode, not distributed through the LG Content Store.
+Sofaly is a personal application for one user and one LG C5. It targets webOS 25; the TV's actual version remains to be confirmed in M1. It aims to browse movies and series from an Xtream Codes account and play them with reliable audio-track selection and synchronized subtitles. It is operated from the sofa with the TV remote and installed through LG Developer Mode, not distributed through the LG Content Store.
 
-The existing server provides audio and subtitle tracks that work on another device; whether the TV exposes and plays them correctly must be established through testing rather than assumed.
+Audio and subtitles reportedly work on another device. PC simulations can check track selection rules. Neither establishes which voice the viewer hears or whether the right subtitles appear on time. Those observations require the installed app on the C5.
 
 ## Version 1 scope
 
 - Sign in with an Xtream server address, username and password.
 - Browse movie categories, poster grids and details; browse series, seasons and episodes.
-- Play and pause, fast-forward and rewind, select an audio track and select embedded and/or external subtitles.
-- Adjust subtitle timing in increments of 0.1 or 0.5 seconds in either direction.
+- Play and pause. Make one 10-second jump forward or back per accepted press, stopping at the seekable limits. Never scan continuously (U3).
+- Select audio and subtitles independently, with an Off option for subtitles.
+- Adjust subtitle timing in steps of 0.1 or 0.5 seconds, bounded from -5 to +5 seconds.
 - Save preferred audio and subtitle languages and resume previously watched content.
-- Support the remote's directional, OK, Back and color buttons.
+- Support the remote's directional, OK, Back and color buttons. Provide an ordinary-key alternative to every color shortcut.
 
 ### Out of scope
 
@@ -24,10 +27,10 @@ Live TV and EPG, multiple accounts or profiles, parental controls, LG Content St
 - App name: Sofaly. Planned webOS application ID: `com.mohcineyahia.sofaly`.
 - Build a standalone webOS app from scratch, without an intermediate server. Existing third-party apps may inform ideas, but their code must not be copied.
 - Use TypeScript, Vite and native DOM, without a UI framework; use Vitest, ESLint and Prettier.
-- Develop and test against a small Node-based fake Xtream server with test data and videos, without real credentials or a TV.
-- Use `@webos-tools/cli` for packaging, installation and launch. Planned GitHub Actions checks cover lint, tests and build, with the `.ipk` available as an artifact.
+- Develop on a PC against a small Node-based fake Xtream server. Use the same synthetic data and original media for checks on the C5.
+- Use `@webos-tools/cli` for packaging, installation and launch. Planned GitHub Actions checks cover lint, type checks, unit tests, build and packaging, with the `.ipk` available as an artifact.
 - Confirm the C5's Chromium version in M1 before selecting the Vite build target.
-- The repository is private during M0; make it public only after checking its history for secrets.
+- Keep the repository private during setup. Change its visibility only if the owner explicitly approves (V1).
 
 ## Architecture
 
@@ -48,7 +51,7 @@ Requests use the account credentials and an action, represented here only by pla
 {base}/player_api.php?username={user}&password={pass}&action={action}
 ```
 
-Planned actions:
+The catalog is limited to six actions (C1 and C2):
 
 | Area | Actions |
 | --- | --- |
@@ -66,7 +69,9 @@ The API and stream URLs contain credentials and must be treated as sensitive.
 
 ### Playback approach
 
-Investigate `HTMLMediaElement.audioTracks` on the target TV in M1. Use native `textTracks` if webOS exposes subtitles correctly; otherwise investigate custom SRT/VTT parsing and rendering synchronized to `currentTime`, with an adjustable offset. Embedded track availability, codecs and container support are not yet confirmed.
+Investigate `HTMLMediaElement.audioTracks` and native `textTracks` on the C5 in M1. Local SRT or WebVTT rendering synchronized to `currentTime` requires readable cue times and text and a way to suppress duplicate native display. Embedded track availability, codecs and container support are not yet confirmed.
+
+Honor **Off**. Otherwise, match the requested subtitle language first and prefer usable embedded text in that language. If none qualifies, the only fallback is to automatically select an eligible external file already available in that language for the same title and cut (L1, L2 and C2). Identify the source and show one synchronized layer that the viewer can select, adjust and turn off. Never download subtitles or use a third-party subtitle service.
 
 ## TV constraints
 
@@ -79,21 +84,22 @@ Investigate `HTMLMediaElement.audioTracks` on the target TV in M1. Use native `t
 
 - Never place real Xtream credentials or server URLs in the repository, issues, pull requests, logs or project Library. Never commit TV IP addresses or passphrases.
 - Enter credentials in the app and persist them only on the TV using localStorage. Local storage is not a secret vault; this is a personal-device trade-off.
-- Never log stream URLs; mask sensitive URLs and credentials in debug output, including error paths.
-- Tests and CI use only the fake Xtream server and synthetic data.
-- Enable secret scanning, push protection and Dependabot where available; verify the repository and its history before making it public.
+- Never log or persist stream URLs; mask sensitive URLs and credentials in debug output, including error paths.
+- Tests, CI and demonstrations use only the fake Xtream server, synthetic data, original media and controlled assets.
+- Before making the repository public, review its contents, commit history and collaboration discussions for secrets and private data.
+- Verify branch and repository protections separately. Check visibility-dependent protections once the chosen visibility is in effect. Enable secret scanning, push protection and Dependabot where available.
 
 ## Milestones
 
 | Milestone | Outcome |
 | --- | --- |
-| M0 — Setup | Context documents, Vite/TypeScript skeleton, CI, app metadata, license and Developer Mode; show Hello Sofaly on the TV from a CI-built `.ipk`, inspect history for secrets and make the repository public. |
+| M0 — Setup | Context documents, Vite/TypeScript skeleton, CI, app metadata, license and Developer Mode; show Hello Sofaly on the TV from a verified CI-built `.ipk`. Publication is a separate owner decision (V1). |
 | M1 — TV exploration | Test codecs, MKV/MP4 containers, audio and text tracks, and Chromium; document C5 capabilities. |
 | M2 — Xtream client | Typed client, fake server and passing tests for movie and series actions. |
 | M3 — TV interface | Home, grids, details, seasons and episodes navigable entirely by remote on the TV. |
-| M4 — Player | Playback, track selection, subtitle timing and language preferences; validate a multi-audio MKV in French and English with synchronized subtitles. |
-| M5 — Convenience | Resume playback, favorites, search and automatic next episode; make the app usable day to day. |
-| M6 — Maintenance | Developer Mode renewal script and automation, targeting a month without manual intervention. |
+| M4 — Player | Playback, track selection, subtitle timing and language preferences; hear French, English, French before and again after a seek in one direct playback of a multi-audio MKV with synchronized French text on the C5 (L4). |
+| M5 — Convenience | Resume playback, favorites, search and automatic playback only for an eligible, unstarted next episode (R3). |
+| M6 — Maintenance | Demonstrate unattended Developer Mode renewal and, separately, one calendar month of use without owner maintenance (V2). |
 
 M0 is the current stage; these milestones describe planned work, not completed features.
 
@@ -101,14 +107,14 @@ M0 is the current stage; these milestones describe planned work, not completed f
 
 | Risk | Response |
 | --- | --- |
-| webOS cannot play certain audio codecs, such as DTS or TrueHD, or expose MKV tracks | Investigate in M1. If direct playback cannot meet the goal, consider an FFmpeg relay on a PC or NAS that converts to HLS and WebVTT; this plan B is outside v1. |
-| Embedded subtitles are not exposed | Investigate external subtitles, including OpenSubtitles if needed, and custom synchronized rendering with an offset. |
-| Developer Mode expires | Renew manually initially; investigate a renewal script in M6. |
+| webOS cannot play certain audio codecs, such as DTS or TrueHD, or expose MKV audio tracks | Investigate in M1. If direct playback cannot meet the goal, report the limitation. An FFmpeg relay on a PC or NAS converting to HLS and WebVTT remains outside v1. |
+| No known eligible subtitle source in the requested language | Keep subtitles off without changing audio or saved preferences. Tell the viewer why: the language is missing, the file is unsuitable or availability is unknown. Offer Retry if availability is unverified (L2). |
+| Developer Mode may expire | Use the actual counter and start with manual renewal. Do not assume automation is supported or permitted. Keep manual recovery available (V2). |
 | Large catalogs are slow | Use local caching, pagination and on-demand loading. |
 
 ## Open questions
 
 - What are the exact webOS and Chromium versions on the C5?
 - Which extensions, containers and audio codecs does the server actually provide?
-- Does `get_vod_info` provide external subtitles?
-- If external subtitles are needed, is an OpenSubtitles API key required?
+- Can `get_vod_info` identify an eligible external subtitle file for a movie and its exact cut?
+- Independently, can `get_series_info` identify one for a specific episode and cut?
