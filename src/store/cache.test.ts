@@ -152,3 +152,34 @@ test("a removal that does not stick is not counted, so the budget still holds", 
   expect(cache.size()).toBeLessThanOrEqual(CACHE_BUDGET_BYTES);
   expect(cache.read("two")).toMatchObject({ stored: false, data: big });
 });
+
+test("only list fields are persisted, never detail data such as subtitle addresses", () => {
+  const { storage, cache } = setup();
+  const detail = {
+    id: "15",
+    name: "Film",
+    plot: "Résumé",
+    textSources: {
+      status: "listed",
+      eligible: [
+        {
+          language: "fr",
+          format: "srt",
+          url: "https://subs.example.invalid/x.srt",
+        },
+      ],
+      ineligible: 0,
+    },
+  };
+  cache.write("vod", {
+    items: [detail],
+    omitted: 0,
+  } as unknown as Listing<Movie>);
+  const raw = storage.getItem(scopeKey(SCOPE, "cache.vod")) ?? "";
+  expect(raw).not.toContain("subs.example.invalid");
+  expect(raw).not.toContain("plot");
+  expect(JSON.parse(raw).data).toEqual({
+    items: [{ id: "15", name: "Film" }],
+    omitted: 0,
+  });
+});

@@ -20,6 +20,27 @@ export interface CacheHit<T extends CachedList> {
 }
 
 const NAME = /^[A-Za-z0-9_.:-]{1,80}$/;
+// Only these list fields are persisted, so detail-only data such as subtitle addresses
+// can never reach storage, whatever object a caller passes.
+const LIST_FIELDS = [
+  "id",
+  "name",
+  "categoryIds",
+  "extension",
+  "poster",
+] as const;
+
+function listOnly(data: CachedList): CachedList {
+  const items = data.items.map((item) => {
+    const kept: Record<string, unknown> = {};
+    for (const field of LIST_FIELDS) {
+      if (field in item)
+        kept[field] = (item as unknown as Record<string, unknown>)[field];
+    }
+    return kept;
+  });
+  return { items, omitted: data.omitted } as unknown as CachedList;
+}
 const encoder = new TextEncoder();
 
 function bytes(key: string, value: string): number {
@@ -74,7 +95,7 @@ export class CatalogCache {
   write(name: string, data: CachedList): boolean {
     const key = this.key(name);
     const savedAt = this.now();
-    const value = JSON.stringify({ savedAt, data });
+    const value = JSON.stringify({ savedAt, data: listOnly(data) });
     const size = bytes(key, value);
     let stored = false;
     try {
