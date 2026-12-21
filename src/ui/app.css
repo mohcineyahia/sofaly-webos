@@ -63,10 +63,9 @@
   line-height: 1.4;
 }
 
-/* Roots: wordmark centered in the room. */
+/* Signed-out root: wordmark centered in the room. */
 
-.signed-out,
-.home {
+.signed-out {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -75,15 +74,13 @@
   text-align: center;
 }
 
-.signed-out h1,
-.home h1 {
+.signed-out h1 {
   font-size: var(--font-display);
   letter-spacing: -0.03em;
   line-height: 1;
 }
 
-.signed-out h1::after,
-.home h1::after {
+.signed-out h1::after {
   content: "";
   display: block;
   width: 64px;
@@ -99,6 +96,275 @@
 
 .signed-out .status-view {
   align-items: center;
+}
+
+/* Sign-in form (C1): one column of fields, each opening the remote keyboard. */
+
+.sign-in {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  width: 960px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+}
+
+.field-label {
+  color: var(--color-text-muted);
+  font-size: var(--font-caption);
+  letter-spacing: 0.08em;
+}
+
+.field-value {
+  min-height: 1.2em;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.field-value.empty {
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+.form-error {
+  margin: 0;
+  color: var(--color-ko);
+}
+
+.form-error[hidden] {
+  display: none;
+}
+
+.form .submit {
+  margin-top: var(--space-2);
+}
+
+/* Remote keyboard: docked at the bottom, over the dimmed form. */
+
+.keyboard-layer,
+.dialog-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  background: rgb(14 12 11 / 72%);
+}
+
+.keyboard-layer[hidden],
+.dialog-layer[hidden] {
+  display: none;
+}
+
+.keyboard-layer {
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.keyboard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--layout-margin);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.keyboard-label {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-caption);
+  letter-spacing: 0.08em;
+}
+
+.keyboard-preview {
+  min-height: 1.4em;
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border-radius: calc(var(--radius) / 2);
+  background: var(--color-bg);
+  overflow-wrap: anywhere;
+}
+
+.keyboard-grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.keyboard-row {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.key {
+  min-width: 72px;
+  height: 64px;
+  border: 0;
+  border-radius: calc(var(--radius) / 2);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.key-wide {
+  flex: 1;
+}
+
+.key[aria-pressed="true"] {
+  color: var(--color-focus);
+}
+
+/* Dialogs: verification status and loss warnings, centered over the screen below. */
+
+.dialog-layer {
+  align-items: center;
+  justify-content: center;
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 1100px;
+  padding: var(--space-4);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.dialog h2 {
+  margin: 0;
+  font-size: var(--font-title);
+  font-weight: 600;
+}
+
+.dialog-message {
+  margin: 0;
+  color: var(--color-text-muted);
+  line-height: 1.4;
+}
+
+.dialog-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.dialog .action {
+  background: var(--color-surface-raised);
+}
+
+/* Home (U1, R2): two large sections, a quiet secondary row below. */
+
+.home {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-5);
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.home-backdrop {
+  position: absolute;
+  z-index: -2;
+  inset: calc(-1 * var(--space-6));
+  background-position: center;
+  background-size: cover;
+  filter: blur(48px) brightness(0.35);
+}
+
+/* Barely visible vignette so text stays readable over bright artwork. */
+.home::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: radial-gradient(
+    ellipse at center,
+    transparent 40%,
+    rgb(14 12 11 / 70%) 100%
+  );
+  pointer-events: none;
+}
+
+.home-header {
+  position: absolute;
+  top: var(--layout-margin);
+  left: var(--layout-inline);
+}
+
+.home-header h1 {
+  font-size: var(--font-title);
+}
+
+.home-sections,
+.home-secondary {
+  display: flex;
+  gap: var(--space-4);
+}
+
+.home-section {
+  width: 560px;
+  height: 300px;
+  display: flex;
+  align-items: flex-end;
+  padding: var(--space-4);
+  box-sizing: border-box;
+  font-size: var(--font-title);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  text-align: left;
+}
+
+.home-section.is-current {
+  box-shadow: inset 0 -4px 0 var(--color-accent);
+}
+
+.home-entry {
+  min-width: 240px;
+}
+
+.home-version {
+  position: absolute;
+  right: var(--layout-inline);
+  bottom: var(--layout-margin);
+}
+
+.home-placeholder {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.home-placeholder p {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.home-placeholder .action {
+  margin-top: var(--space-4);
 }
 
 /* Simulated playback (U4): unmistakably not a player. */
@@ -299,4 +565,26 @@
 
 .section-footer .caption {
   flex: none;
+}
+
+/* Blockage hint (#53): passive, above every layer, never focusable. */
+
+.blockage-hint {
+  position: absolute;
+  z-index: 10;
+  left: 50%;
+  bottom: var(--layout-margin);
+  transform: translateX(-50%);
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font-size: var(--font-body);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.blockage-hint[hidden] {
+  display: none;
 }

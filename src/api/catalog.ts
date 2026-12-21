@@ -49,11 +49,15 @@ export type TextSources =
 
 export interface MovieDetails {
   id: Ref;
+  /** True when the response explicitly names the requested reference. */
+  identityConfirmed: boolean;
   name: string | null;
+  year: string | null;
   plot: string | null;
   durationSeconds: number | null;
   extension: string | null;
   poster: string | null;
+  backdrop: string | null;
   textSources: TextSources;
 }
 
@@ -79,6 +83,7 @@ export interface SeriesDetails {
   name: string | null;
   plot: string | null;
   poster: string | null;
+  backdrop: string | null;
   seasons: Season[];
   /** Episodes dropped for a missing reference or an ambiguous season. */
   omittedEpisodes: number;
@@ -146,6 +151,25 @@ function toDuration(info: Data): number | null {
     ? Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3])
     : 0;
   return total || null;
+}
+
+function toYear(info: Data): string | null {
+  const year = toText(info.year);
+  if (year && /^[1-9]\d{3}$/.test(year)) return year;
+  for (const date of [info.release_date, info.releasedate]) {
+    const match = /^([1-9]\d{3})(?:-\d{2}-\d{2})?$/.exec(toText(date) ?? "");
+    if (match) return match[1];
+  }
+  return null;
+}
+
+function toBackdrop(value: unknown): string | null {
+  if (!Array.isArray(value)) return toSafeUrl(value);
+  for (const entry of value) {
+    const url = toSafeUrl(entry);
+    if (url) return url;
+  }
+  return null;
 }
 
 function categoryIds(entry: Data): Ref[] {
@@ -345,20 +369,28 @@ export function parseMovieDetails(data: unknown, movieId: Ref): MovieDetails {
   const info = isObject(data.info) ? data.info : {};
   const movie = isObject(data.movie_data) ? data.movie_data : {};
   const target = toRef(movie.stream_id);
-  if (target !== null && target !== movieId) throw new XtreamError("conflict");
+  if (movie.stream_id != null && target !== movieId)
+    throw new XtreamError("conflict");
   const details: MovieDetails = {
     id: movieId,
+    identityConfirmed: target === movieId,
     name: toText(movie.name) ?? toText(info.name),
+    year: toYear(info),
     plot: toText(info.plot) ?? toText(info.description),
     durationSeconds: toDuration(info),
     extension: toExtension(movie.container_extension),
     poster: toSafeUrl(info.movie_image) ?? toSafeUrl(info.cover_big),
+    backdrop: toBackdrop(info.backdrop_path),
     textSources: parseTextSources(info, movieId),
   };
   if (
+    details.name === null &&
+    details.year === null &&
     details.plot === null &&
     details.durationSeconds === null &&
     details.extension === null &&
+    details.poster === null &&
+    details.backdrop === null &&
     details.textSources.status === "unknown"
   ) {
     throw new XtreamError("invalid");
@@ -378,7 +410,8 @@ export function parseSeriesDetails(
   if (!isObject(data)) throw new XtreamError("invalid");
   const info = isObject(data.info) ? data.info : {};
   const target = toRef(info.series_id);
-  if (target !== null && target !== seriesId) throw new XtreamError("conflict");
+  if (info.series_id != null && target !== seriesId)
+    throw new XtreamError("conflict");
 
   const declared = Array.isArray(data.seasons) ? data.seasons : null;
   const groups = data.episodes;
@@ -500,6 +533,7 @@ export function parseSeriesDetails(
     name: toText(info.name),
     plot: toText(info.plot),
     poster: toSafeUrl(info.cover),
+    backdrop: toBackdrop(info.backdrop_path),
     seasons: ordered,
     omittedEpisodes,
   };

@@ -3,6 +3,7 @@ import { CatalogCache } from "../store/cache";
 import { Library } from "../store/library";
 import { MemoryStorage } from "../store/memory-storage";
 import type { App } from "./app";
+import { BlockageHint } from "./hint";
 import { home } from "./home";
 import { toKey } from "./keys";
 import { signedOut } from "./signed-out";
@@ -19,6 +20,15 @@ export function deviceStorage(): StorageLike {
     // Access can throw when storage is disabled; the session then lives in memory.
   }
   return new MemoryStorage();
+}
+
+/** Whether OK on `element` can run an action: a button, link or form field. */
+function isControl(element: Element | null): boolean {
+  return (
+    element !== null &&
+    ["BUTTON", "A", "INPUT", "SELECT", "TEXTAREA"].includes(element.tagName) &&
+    !element.hasAttribute("disabled")
+  );
 }
 
 export interface ShellOptions {
@@ -69,6 +79,8 @@ export function startShell(container: HTMLElement, options: ShellOptions) {
   };
 
   let paused = false;
+  const hint = new BlockageHint();
+  container.append(hint.element);
   container.ownerDocument.addEventListener("keydown", (event) => {
     if (paused) return;
     const key = toKey(event);
@@ -79,7 +91,13 @@ export function startShell(container: HTMLElement, options: ShellOptions) {
       event.preventDefault();
       return;
     }
+    const focus = container.ownerDocument.activeElement;
+    const top = stack.top;
     const effective = stack.handleKey(key);
+    const changed =
+      container.ownerDocument.activeElement !== focus || stack.top !== top;
+    // OK on an element without an action (a focused title) is consumed but changes nothing.
+    hint.record(changed || (effective && (key !== "ok" || isControl(focus))));
     // An unused Back on the root belongs to the platform; other keys never scroll the page.
     if (effective || key !== "back") event.preventDefault();
   });
@@ -90,6 +108,7 @@ export function startShell(container: HTMLElement, options: ShellOptions) {
     /** Hands the remote to another surface (the M1 probe) until `resume`. */
     pause() {
       paused = true;
+      hint.reset();
       container.hidden = true;
     },
     resume() {

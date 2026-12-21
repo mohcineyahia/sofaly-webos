@@ -1,0 +1,124 @@
+.title-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2.8fr);
+  grid-template-rows: minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-5);
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.detail-backdrop {
+  position: absolute;
+  z-index: -1;
+  inset: -32px;
+  opacity: 0.18;
+  filter: blur(28px);
+  pointer-events: none;
+}
+
+.detail-backdrop img,
+.detail-poster img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+.detail-poster {
+  aspect-ratio: 2 / 3;
+  width: 100%;
+  max-width: 448px;
+  max-height: 75vh;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+.detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: 0;
+  max-height: 100%;
+}
+
+.detail-summary {
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.detail-summary .caption {
+  margin-bottom: var(--space-2);
+  text-transform: uppercase;
+}
+
+.detail-summary p:not(.caption) {
+  margin: var(--space-2) 0 0;
+  line-height: 1.4;
+  color: var(--color-text-muted);
+}
+
+.detail-summary:focus {
+  outline: 3px solid var(--color-focus);
+  outline-offset: var(--space-1);
+}
+
+.detail-summary-cue {
+  font-size: var(--font-caption);
+}
+
+.detail-controls {
+  flex: 0 0 auto;
+}
+
+.detail-seasons {
+  display: flex;
+  gap: var(--space-2);
+  overflow: auto;
+  margin-inline: calc(-1 * var(--space-3));
+  padding: var(--space-3);
+}
+
+.detail-seasons .action {
+  flex: 0 0 auto;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.detail-seasons .action::after {
+  content: "";
+  display: block;
+  width: var(--space-4);
+  height: 3px;
+  margin: var(--space-1) auto 0;
+  background: transparent;
+}
+
+.detail-seasons .action[aria-pressed="true"]::after {
+  background: var(--color-accent);
+}
+
+.detail-episodes {
+  display: grid;
+  gap: var(--space-2);
+  max-height: 36vh;
+  overflow: auto;
+  margin-inline: calc(-1 * var(--space-3));
+  padding: var(--space-2) var(--space-3);
+}
+
+.detail-episodes .action {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.detail-episodes .action:focus {
+  transform: scale(1.02);
+}
+
+.detail-seasons[hidden],
+.detail-episodes[hidden] {
+  display: none;
+}
