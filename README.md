@@ -1,20 +1,71 @@
 # Sofaly
 
-Sofaly is a personal webOS application planned for an LG C5 running webOS 25. It will browse movies and series from an Xtream Codes server and aims to provide reliable audio-track selection and synchronized subtitles.
+[![CI](https://github.com/mohcineyahia/sofaly-webos/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/mohcineyahia/sofaly-webos/actions/workflows/ci.yml)
+
+Sofaly is a personal webOS application planned for one LG C5. It targets webOS 25; the TV's actual version remains to be confirmed in M1. It will browse movies and series from an Xtream Codes server and aims to provide reliable audio-track selection and synchronized subtitles.
 
 ## Version 1
 
 Connect to an Xtream account; browse movies, series, seasons and episodes; control playback with the remote; select audio and subtitles; adjust subtitle timing; save language preferences and resume playback. Live TV, multiple profiles, store publication and a transcoding server are outside v1.
 
-## Planned stack
-
-TypeScript, Vite and native DOM without a UI framework; Vitest, ESLint and Prettier; a small fake Xtream server for development and tests; and the webOS CLI for packaging and installation.
-
 ## Status
 
-M0 (setup): this repository currently contains project context, not a working application. TV playback capabilities and browser compatibility remain to be verified in M1.
+M0 (setup): the local Vite app shows "Hello Sofaly" and the version from `package.json`. It uses strict TypeScript and the native DOM. Only `src/ui/` has screen code; `src/api/`, `src/store/` and `src/player/` are placeholders. No account, media service or TV is needed.
 
-See [the specification](docs/SPEC.md) for scope, architecture, milestones and risks.
+See [the specification](docs/SPEC.md) and [acceptance criteria](docs/ACCEPTANCE.md) for the planned features and device checks.
+
+## Verify a CI package
+
+The `ci` job checks pull requests and pushes to `main`. The badge tracks only `main` pushes. For TV installation, use only a **successful CI run for a push to `main`** at the intended commit SHA.
+
+In GitHub Actions, open the intended attempt. Under **Artifacts**, download `sofaly-<revision>-<run_id>-<run_attempt>` matching the artifact ID in the job summary. Keep the original ZIP intact **outside the repository**. Do not use the source code ZIP.
+
+Follow section 3 of *Install Sofaly on the TV* in order. Do not create the delivery folder or extract the ZIP yourself. Step 3 checks **ZIP SHA-256** before extraction and **Raw IPK SHA-256** on the extracted `.ipk`. **For a PC-only check, stop after step 3**, before any device command.
+
+On a fresh TV launch, compare the version and `CI <run_id>.<run_attempt>` with the summary. CI does not test the TV.
+
+**Stop if anything is missing, expired or inconsistent.** Download the same artifact again or request an authorized rerun for the same commit. Recheck both hashes for that attempt. Never substitute a local build.
+
+## Run locally
+
+Use Node.js 26.13.0 LTS (see `.nvmrc` and `engines`) with npm. From the repository root:
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the local app at 1920 x 1080 without using a mouse. Check that the title and version fit, and that the single focus outline is visible immediately. Use Tab and Shift+Tab to leave and return to the greeting. Arrow keys, Enter and Escape should not open anything or move focus to another app element. Stop the server with Ctrl+C.
+
+## Check a clean build
+
+```sh
+npm ci
+npm run lint
+npm run typecheck
+npm test
+npm run build
+npm run preview
+```
+
+ESLint checks the code and TypeScript checks types. Vitest tests startup in a simulated DOM and runs a real production build in memory to check its output. Run `npm run format` to apply Prettier to source and configuration files without rewriting the project documents.
+
+Repeat the keyboard and layout checks in the production preview, then open `dist/index.html` directly in a desktop browser without a server or network access. The page must look and behave the same way.
+
+Packaged webOS apps are loaded from the file system. Chromium blocks module scripts and `crossorigin` stylesheets loaded from file URLs, so the production build emits one classic script bundle. `index.html` loads that bundle with `defer` and links a plain local stylesheet. `vite.config.ts` rewrites only the tags Vite generates and stops the build if their form changes. `npm run dev` still uses Vite's normal module server.
+
+Vite uses `base: "./"` so every asset path stays relative. The provisional `es2017` build target is **to be confirmed in M1** against the C5's Chromium version. A desktop check does not establish packaged launch, remote behavior or readability from three meters on the TV.
+
+## Package for webOS
+
+```sh
+npm run build
+npm run package
+```
+
+The build also writes `dist/appinfo.json` with the version from `package.json`, which must be three integers without leading zeros, and copies the launcher icons from `public/`. `npm run package` checks `dist/`, then packages a temporary copy with the pinned webOS CLI, without minification and in an isolated CLI profile. It verifies the archive against `dist/` byte for byte and copies the single `com.mohcineyahia.sofaly_<version>_all.ipk` into `ipk/`. It never rebuilds, never changes `dist/` and stops if `ipk/` is not empty. It prints the package's SHA-256; two packagings may or may not share a digest, so identify each package by its own.
+
+To install a CI package on the TV, follow [Install Sofaly on the TV](docs/INSTALL_ON_TV.md).
 
 ## Security
 
