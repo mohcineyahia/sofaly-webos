@@ -2,13 +2,17 @@ import { loadAccount, type StorageLike } from "../store/account";
 import { CatalogCache } from "../store/cache";
 import { Library } from "../store/library";
 import { MemoryStorage } from "../store/memory-storage";
+import type { Movie, Series } from "../api/catalog";
 import { account } from "./account";
 import type { App } from "./app";
 import { BlockageHint } from "./hint";
-import { home } from "./home";
+import { home, type Section } from "./home";
 import { toKey } from "./keys";
+import { movieDetail } from "./movie";
+import { section } from "./section";
+import { seriesDetail } from "./series";
 import { signedOut } from "./signed-out";
-import { ScreenStack } from "./stack";
+import { ScreenStack, type Screen } from "./stack";
 
 /** The TV's local storage, or memory when it is missing or refused. */
 export function deviceStorage(): StorageLike {
@@ -38,6 +42,16 @@ export interface ShellOptions {
   storage: StorageLike;
   /** False when `storage` is the in-memory fallback; defaults to true. */
   persistent?: boolean;
+}
+
+/** Home -> section -> detail: a movie opens its detail, a series its seasons. */
+function openSection(app: App, kind: Section): Screen {
+  return section(app, kind, {
+    open: (title) =>
+      kind === "movies"
+        ? movieDetail(app, title as Movie)
+        : seriesDetail(app, title as Series),
+  });
 }
 
 /**
@@ -76,8 +90,20 @@ export function startShell(container: HTMLElement, options: ShellOptions) {
         library = null;
       }
       stack.reset(
-        app.account ? home(app, { openAccount: account }) : signedOut(app),
+        app.account
+          ? home(app, { openSection, openAccount: account })
+          : signedOut(app),
       );
+    },
+    sessionRefused() {
+      // Only this session forgets the account; its stored record and data stay.
+      if (app.account) app.signOut({ refused: true });
+    },
+    signOut(screenOptions) {
+      library?.value.close();
+      library = null;
+      app.account = null;
+      stack.reset(signedOut(app, screenOptions));
     },
   };
 

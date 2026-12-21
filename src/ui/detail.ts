@@ -66,6 +66,15 @@ export function detailRequest<T>(
   const leave = () => app.stack.dismiss(screen);
 
   function fail(error: unknown) {
+    if (
+      error instanceof XtreamError &&
+      error.kind === "refused" &&
+      active &&
+      app.account === active
+    ) {
+      app.sessionRefused();
+      return;
+    }
     if (fallback?.(error)) return;
     status.set({
       kind: "error",

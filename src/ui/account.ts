@@ -1,7 +1,6 @@
 import { forgetAccount, loadAccount } from "../store/account";
 import type { App } from "./app";
 import { signIn } from "./sign-in";
-import { signedOut } from "./signed-out";
 import { action, FocusList, followFocus, type Screen } from "./stack";
 import { StatusView } from "./status";
 
@@ -123,8 +122,7 @@ export function account(app: App): Screen {
         // The record is gone, so the account is forgotten; check whether its data is too.
         cleanupFailed = !forgetAccount(app.storage);
       }
-      app.account = null;
-      app.stack.reset(signedOut(app, { cleanupFailed }));
+      app.signOut({ cleanupFailed });
     });
   });
 

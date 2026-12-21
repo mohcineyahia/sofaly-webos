@@ -1,5 +1,6 @@
 import type { ActiveAccount, StorageLike } from "../store/account";
 import type { Library } from "../store/library";
+import type { SignedOutOptions } from "./signed-out";
 import type { ScreenStack } from "./stack";
 
 /** What every screen may use. Screens are created by functions taking this context. */
@@ -17,6 +18,16 @@ export interface App {
   library(): Library;
   /** Replaces every layer with Home when signed in, otherwise with the signed-out root. */
   restart(): void;
+  /**
+   * The server refused the active account (C1): stop its requests, hide its catalog and
+   * require sign-in, without erasing anything it stored.
+   */
+  sessionRefused(): void;
+  /**
+   * Ends this session after Forget or a refusal: closes the account's catalog access, then
+   * shows the signed-out root. Stored data is the caller's business.
+   */
+  signOut(options?: SignedOutOptions): void;
 }
 
 /** "Version 0.1.0 (CI 1.1)": the visible identity of the installed build (V1). */
