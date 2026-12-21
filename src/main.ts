@@ -29,32 +29,29 @@ function collector(): string | null {
     : null;
 }
 
+// A run in progress reads the collector when it ends, so a relaunch during a run only updates the
+// launch parameters it will use. Back cancels the run and releases the guard.
 let probing = false;
 
 function home() {
-  showWelcome(app, version, import.meta.env.VITE_BUILD_MARK, () =>
-    probe(collector()),
-  );
+  probing = false;
+  showWelcome(app, version, import.meta.env.VITE_BUILD_MARK, probe);
 }
 
-function probe(target: string | null) {
+function probe() {
   if (probing) return;
   probing = true;
-  void showProbe(app, { version, collector: target, onBack: home }).finally(
-    () => {
-      probing = false;
-    },
-  );
+  void showProbe(app, { version, collector, onBack: home }).then((report) => {
+    if (report) probing = false;
+  });
 }
 
 document.addEventListener("webOSRelaunch", () => {
-  const target = collector();
-  if (target) probe(target);
+  if (collector()) probe();
 });
 
-const initial = collector();
-if (initial) {
-  probe(initial);
+if (collector()) {
+  probe();
 } else {
   home();
 }

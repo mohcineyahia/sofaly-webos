@@ -129,8 +129,17 @@ async function playClip(spec: ClipSpec, host: HTMLElement) {
   result.audioTracks = audioTracks(video);
   result.textTracks = textTracks(video);
   try {
-    await video.play();
-    result.plays = await advances(video);
+    // play() may never settle when the decoder stalls, so its start is bounded too.
+    const started = await Promise.race([
+      video.play().then(() => true),
+      sleep(5000).then(() => false),
+    ]);
+    if (started) {
+      result.plays = await advances(video);
+    } else {
+      video.pause();
+      result.error = "démarrage bloqué";
+    }
   } catch (error) {
     result.error = error instanceof Error ? error.name : "play() refusé";
   }
@@ -286,11 +295,20 @@ function mimeSupport(): MimeResult[] {
   }));
 }
 
+function stop(video: HTMLVideoElement) {
+  video.pause();
+  video.removeAttribute("src");
+  video.load();
+}
+
+// Runs every check in sequence. Setting cancel.cancelled stops after the current step and
+// resolves null, so an abandoned run never reports.
 export async function runProbe(
   app: string,
   host: HTMLElement,
   progress: (done: number, total: number, label: string) => void,
-): Promise<Report> {
+  cancel: { cancelled: boolean } = { cancelled: false },
+): Promise<Report | null> {
   const report: Report = {
     schema: 1,
     app,
@@ -303,8 +321,13 @@ export async function runProbe(
     switching: {},
   };
   for (const [index, spec] of CLIPS.entries()) {
+    if (cancel.cancelled) break;
     progress(index, CLIPS.length, spec.label);
     const { video, result } = await playClip(spec, host);
+    if (cancel.cancelled) {
+      stop(video);
+      break;
+    }
     decodedBytes(video, result);
     report.clips.push(result);
     if (result.metadata && spec.switching) {
@@ -316,11 +339,10 @@ export async function runProbe(
     if (result.metadata && spec.vtt) {
       report.externalVtt = await externalVtt(video);
     }
-    video.pause();
-    video.removeAttribute("src");
-    video.load();
+    stop(video);
   }
   host.replaceChildren();
+  if (cancel.cancelled) return null;
   progress(CLIPS.length, CLIPS.length, "");
   report.finishedAt = new Date().toISOString();
   return report;

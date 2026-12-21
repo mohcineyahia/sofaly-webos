@@ -88,3 +88,8 @@
 .report .ko {
   color: var(--color-ko);
 }
+
+.probe .results:focus {
+  border-radius: var(--radius);
+  box-shadow: var(--focus-ring);
+}

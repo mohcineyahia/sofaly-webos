@@ -35,6 +35,7 @@ const report: Report = {
         { language: "eng", label: "English", kind: "", active: false },
       ],
       textTracks: [],
+      audioBytes: 0,
     },
     {
       id: "mkv-dts",
@@ -69,6 +70,7 @@ test("renders a simulated report as French tables", () => {
   expect(text).toContain("fre*, eng");
   expect(text).toContain("MediaError 4");
   expect(text).toContain("Probable");
+  expect(text).toContain("non observé");
   expect(view.querySelectorAll("td.ko").length).toBeGreaterThan(0);
 });
 

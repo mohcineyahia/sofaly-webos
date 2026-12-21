@@ -101,10 +101,12 @@ export function renderReport(report: Report): HTMLElement {
       report.clips.map((clip) => [
         clip.label,
         [yesNo(clip.plays), clip.plays],
-        [
-          yesNo(clip.audioBytes === undefined ? null : clip.audioBytes > 0),
-          clip.audioBytes === undefined ? null : clip.audioBytes > 0,
-        ],
+        // A zero counter is inconclusive: the TV may decode outside Chromium.
+        clip.audioBytes === undefined
+          ? "—"
+          : clip.audioBytes > 0
+            ? ["Oui", true]
+            : "non observé",
         tracks(clip.audioTracks),
         tracks(clip.textTracks),
         clip.error ?? "",
@@ -165,10 +167,16 @@ export async function sendReport(
   }
 }
 
+// Opens the probe screen. Back cancels the run: playback stops and no report is sent. The
+// collector is read when the run ends, so a relaunch with a new address is honoured.
 export function showProbe(
   root: HTMLElement,
-  options: { version: string; collector: string | null; onBack: () => void },
-) {
+  options: {
+    version: string;
+    collector: () => string | null;
+    onBack: () => void;
+  },
+): Promise<Report | null> {
   root.className = "probe";
   const title = document.createElement("h1");
   title.textContent = "Capacités du téléviseur";
@@ -182,10 +190,15 @@ export function showProbe(
   root.replaceChildren(title, status, preview, results);
   results.focus();
 
+  const cancel = { cancelled: false };
   const onKey = (event: KeyboardEvent) => {
     if (isBack(event)) {
       event.preventDefault();
+      cancel.cancelled = true;
       document.removeEventListener("keydown", onKey);
+      for (const video of Array.from(preview.querySelectorAll("video"))) {
+        video.pause();
+      }
       options.onBack();
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
@@ -194,27 +207,26 @@ export function showProbe(
   };
   document.addEventListener("keydown", onKey);
 
-  return runProbe(options.version, preview, (done, total, label) => {
+  const progress = (done: number, total: number, label: string) => {
     status.textContent = label
       ? `Test en cours ${done + 1}/${total} : ${label}`
       : "";
-  }).then(async (report) => {
-    const summary = summarize(report);
-    status.textContent = `${summary.passed} clips lus sur ${summary.total}. Chromium ${report.environment.chromium ?? "inconnu"}.`;
-    results.replaceChildren(renderReport(report));
-    if (options.collector) {
-      status.textContent += " Envoi des résultats…";
-      const sent = await sendReport(options.collector, report);
-      status.textContent = status.textContent.replace(
-        " Envoi des résultats…",
-        sent
-          ? " Résultats envoyés à l’ordinateur."
-          : " Envoi impossible : prenez l’écran en photo.",
-      );
-    } else {
-      status.textContent +=
-        " Prenez l’écran en photo pour partager le résultat.";
-    }
-    return report;
-  });
+  };
+  return runProbe(options.version, preview, progress, cancel).then(
+    async (report) => {
+      if (!report || cancel.cancelled) return null;
+      const summary = summarize(report);
+      const base = `${summary.passed} clips lus sur ${summary.total}. Chromium ${report.environment.chromium ?? "inconnu"}.`;
+      results.replaceChildren(renderReport(report));
+      const collector = options.collector();
+      if (collector) {
+        status.textContent = `${base} Envoi des résultats…`;
+        const sent = await sendReport(collector, report);
+        status.textContent = `${base} ${sent ? "Résultats envoyés à l’ordinateur." : "Envoi impossible : prenez l’écran en photo."}`;
+      } else {
+        status.textContent = `${base} Prenez l’écran en photo pour partager le résultat.`;
+      }
+      return report;
+    },
+  );
 }
