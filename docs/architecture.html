@@ -940,12 +940,12 @@
       const DATA = {
         repo: "https://github.com/mohcineyahia/sofaly-webos",
         pages: "https://mohcineyahia.github.io/sofaly-webos/architecture.html",
-        snapshot: { date: "21 Dec 2026", main: "c7dcb3b" },
+        snapshot: { date: "21 Dec 2026", main: "49c5760" },
         today: "Remote-driven sign-in, Home, poster grids, details, seasons and episodes; TV probe; Xtream client",
 
         scope: [
-          { t: "Sign in to an Xtream account", ms: "M2-M3", st: ["wip", "TV check"] },
-          { t: "Browse movies, series, seasons, episodes", ms: "M3", st: ["wip", "TV check"] },
+          { t: "Sign in to an Xtream account", ms: "M2-M3", st: ["done", "Done"] },
+          { t: "Browse movies, series, seasons, episodes", ms: "M3", st: ["done", "Done"] },
           { t: "Play with the remote, jump 10 s", ms: "M4", st: ["tag", "Planned"] },
           { t: "Pick audio and subtitles, adjust timing", ms: "M4", st: ["tag", "Planned"] },
           { t: "Remember languages and resume playback", ms: "M5", st: ["tag", "Planned"] },
@@ -991,6 +991,7 @@
               "Sign-in, Home, category strip and poster grid, movie and series details, Account.",
               "Probe: runs the checks, shows result tables, posts the report.",
               "Lire opens a simulated playback layer; the real player comes in M4.",
+              "Checked on the C5 (#78): Back, grid edges and relaunch pass; seasons without an episode list come from the owner's server data, not Sofaly.",
             ],
             files: [
               "src/ui/shell.ts",
@@ -1279,8 +1280,8 @@
           { n: 1, id: "M0", title: "Setup", state: "closed", open: 0, closed: 16, exit: "Reproducible delivery (V1)." },
           { n: 2, id: "M1", title: "TV exploration", state: "closed", open: 0, closed: 8, exit: "Probes on the real TV (L1-L4, U3)." },
           { n: 3, id: "M2", title: "Xtream client", state: "closed", open: 0, closed: 4, exit: "Data rules and privacy (C1-C4, E1)." },
-          { n: 4, id: "M3", title: "TV UI", state: "open", focus: true, open: 1, closed: 13, exit: "Browsing and navigation (C1-C4, U1-U2, U4)." },
-          { n: 5, id: "M4", title: "Player", state: "open", open: 1, closed: 0, exit: "Playback, audio, subtitles (L1-L4, U1-U4, R4)." },
+          { n: 4, id: "M3", title: "TV UI", state: "closed", open: 0, closed: 15, exit: "Browsing and navigation (C1-C4, U1-U2, U4)." },
+          { n: 5, id: "M4", title: "Player", state: "open", focus: true, open: 1, closed: 0, exit: "Playback, audio, subtitles (L1-L4, U1-U4, R4)." },
           { n: 6, id: "M5", title: "Comfort", state: "open", open: 0, closed: 0, exit: "Favorites, progress, search (R1-R4)." },
           { n: 7, id: "M6", title: "Maintenance", state: "open", open: 0, closed: 0, exit: "Renewal and safe recovery (V2, R4)." },
         ],
