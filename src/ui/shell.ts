@@ -1,5 +1,6 @@
 import { loadAccount, type StorageLike } from "../store/account";
 import { MemoryStorage } from "../store/memory-storage";
+import { account } from "./account";
 import type { App } from "./app";
 import { home } from "./home";
 import { toKey } from "./keys";
@@ -38,7 +39,9 @@ export function startShell(container: HTMLElement, options: ShellOptions) {
     buildMark: options.buildMark,
     account: loadAccount(options.storage),
     restart() {
-      stack.reset(app.account ? home(app) : signedOut(app));
+      stack.reset(
+        app.account ? home(app, { openAccount: account }) : signedOut(app),
+      );
     },
   };
 
