@@ -162,7 +162,9 @@ function cli(responses = {}) {
 
 function steps(run) {
   return run.mock.calls.map(([command, args]) =>
-    command === "ares-install" ? "install" : args[2],
+    command === "ares-install" && !args[2].startsWith("--")
+      ? "install"
+      : args[2],
   );
 }
 
@@ -410,7 +412,7 @@ test("the installer gets a private copy of the verified bytes, even if the deliv
 test.each([
   [
     "an unknown running state",
-    { "ares-launch --running": { code: 0, stdout: "" } },
+    { "ares-launch --running": { code: 255, stdout: "" } },
     /running state is unknown/,
   ],
   [
@@ -419,7 +421,7 @@ test.each([
       "ares-launch --running": { code: 0, stdout: `${APP_ID}\n` },
       "ares-launch --close": { code: -1, stdout: "" },
     },
-    /closing the running instance failed/,
+    /closing the app failed/,
   ],
   [
     "a failed install",
@@ -595,8 +597,7 @@ test.each([
 
 test.each([
   ["a failed query", { code: 255, stdout: banner("tv") }],
-  ["an empty list", { code: 0, stdout: "" }],
-  ["the banner alone", { code: 0, stdout: banner("tv") }],
+  ["a lone line break", { code: 0, stdout: "\n" }],
   [
     "a banner for another alias",
     { code: 0, stdout: `${banner("other-tv")}${APP_ID}\n` },
@@ -640,24 +641,120 @@ test.each([
   },
 );
 
-test("a failed close stops before installation", async () => {
-  const data = ipk();
-  const run = cli({
-    "ares-launch --running": { code: 0, stdout: `${APP_ID}\n` },
-    "ares-launch --close": { code: -1, stdout: "" },
-  });
+test.each([
+  [
+    "running",
+    { "ares-launch --running": { code: 0, stdout: `${APP_ID}\n` } },
+    ["--running", "--close"],
+  ],
+  [
+    "installed",
+    {
+      "ares-launch --running": { code: 0, stdout: banner("tv") },
+      "ares-install --list": { code: 0, stdout: `${APP_ID}\n` },
+    },
+    ["--running", "--list", "--close"],
+  ],
+])(
+  "a failed close of the %s app stops before installation",
+  async (_, responses, expected) => {
+    const data = ipk();
+    const run = cli({
+      ...responses,
+      "ares-launch --close": { code: -1, stdout: "" },
+    });
 
-  await expect(
-    installOnTv({
+    await expect(
+      installOnTv({
+        ...delivered(data),
+        digest: sha256(data),
+        env: {},
+        run,
+        report: vi.fn(),
+      }),
+    ).rejects.toThrow(/closing the app failed \(exit code -1\)/);
+    expect(steps(run)).toEqual(expected);
+  },
+);
+
+// webOS 11 answers --running without a list, so the CLI prints its banner alone or nothing.
+test.each([
+  [
+    "",
+    `${banner("tv")}${APP_ID}\n`,
+    "yes",
+    ["--running", "--list", "--close", "install"],
+  ],
+  [
+    banner("tv"),
+    `com.example.synthetic\n${APP_ID}\n`,
+    "yes",
+    ["--running", "--list", "--close", "install"],
+  ],
+  [banner("tv"), banner("tv"), "no", ["--running", "--list", "install"]],
+  ["", "com.example.synthetic\n", "no", ["--running", "--list", "install"]],
+])(
+  "an empty running list (%j) is settled by the installed list (%j)",
+  async (running, list, installed, expected) => {
+    const data = ipk();
+    const run = cli({
+      "ares-launch --running": { code: 0, stdout: running },
+      "ares-install --list": { code: 0, stdout: list },
+    });
+    const report = vi.fn();
+
+    await installOnTv({
       ...delivered(data),
       digest: sha256(data),
       env: {},
       run,
-      report: vi.fn(),
-    }),
-  ).rejects.toThrow(/closing the running instance failed \(exit code -1\)/);
-  expect(steps(run)).toEqual(["--running", "--close"]);
-});
+      report,
+    });
+
+    for (const [, args] of run.mock.calls) {
+      expect(args.slice(0, 2)).toEqual(["--device", "tv"]);
+    }
+    expect(steps(run)).toEqual(expected);
+    expect(report.mock.calls.map(([line]) => line)).toEqual([
+      `verify: ok (${NAME})`,
+      "running: empty",
+      `installed: ${installed}`,
+      ...(installed === "yes" ? ["close: ok"] : []),
+      "install: ok",
+    ]);
+  },
+);
+
+test.each([
+  ["a failed query", { code: 255, stdout: banner("tv") }],
+  ["an empty line", { code: 0, stdout: `${banner("tv")}\n` }],
+  ["a repeated line", { code: 0, stdout: `${APP_ID}\n${APP_ID}\n` }],
+  ["an app without ID", { code: 0, stdout: "undefined\n" }],
+  ["a banner for another alias", { code: 0, stdout: banner("other-tv") }],
+  ["a running-list line", { code: 0, stdout: `${APP_ID} - display 0\n` }],
+])(
+  "%s from --list gives an unknown installed state and stops before installation",
+  async (_, list) => {
+    const data = ipk();
+    const run = cli({
+      "ares-launch --running": { code: 0, stdout: banner("tv") },
+      "ares-install --list": list,
+    });
+    const report = vi.fn();
+
+    await expect(
+      installOnTv({
+        ...delivered(data),
+        digest: sha256(data),
+        env: {},
+        run,
+        report,
+      }),
+    ).rejects.toThrow(/installed state is unknown/);
+    expect(steps(run)).toEqual(["--running", "--list"]);
+    expect(report).toHaveBeenLastCalledWith("installed: unknown");
+  },
+);
 
 test("failure messages never repeat local paths or arguments", async () => {
   const cwd = tempDir(`${MARKER}-`);
