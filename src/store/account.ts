@@ -1,0 +1,192 @@
+import { getSeriesCategories, getVodCategories } from "../api/catalog";
+import { XtreamError } from "../api/errors";
+import type { Account, RequestOptions } from "../api/xtream";
+
+/** The subset of `localStorage` the store needs, so tests can inject failures. */
+export type StorageLike = Pick<
+  Storage,
+  "getItem" | "setItem" | "removeItem" | "key" | "length"
+>;
+
+export interface ActiveAccount {
+  account: Account;
+  /** Random identifier that prefixes every key holding this account's local data. */
+  scope: string;
+}
+
+const ACCOUNT_KEY = "sofaly.account";
+const SCOPED = /^sofaly\.([0-9a-f]{16})\./;
+
+export function scopeKey(scope: string, name: string): string {
+  return `sofaly.${scope}.${name}`;
+}
+
+function newScope(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function decode(raw: string | null): ActiveAccount | null {
+  if (!raw) return null;
+  try {
+    const saved = JSON.parse(raw) as Record<string, unknown>;
+    const { scope, server, username, password } = saved;
+    if (
+      saved.version === 1 &&
+      typeof scope === "string" &&
+      /^[0-9a-f]{16}$/.test(scope) &&
+      typeof server === "string" &&
+      typeof username === "string" &&
+      typeof password === "string"
+    ) {
+      return { scope, account: { server, username, password } };
+    }
+  } catch {
+    // An unreadable record means no usable account; it is left in place, not erased.
+  }
+  return null;
+}
+
+/** Removes every scoped key except those of `keep`. Failures leave data unreachable, not mixed. */
+function clearScopes(storage: StorageLike, keep: string | null) {
+  const doomed: string[] = [];
+  for (let i = 0; i < storage.length; i++) {
+    const key = storage.key(i);
+    const scope = key && SCOPED.exec(key)?.[1];
+    if (key && scope && scope !== keep) doomed.push(key);
+  }
+  for (const key of doomed) {
+    try {
+      storage.removeItem(key);
+    } catch {
+      // Keys of another scope are never read, so a failed removal cannot leak into this account.
+    }
+  }
+}
+
+/**
+ * Reads the saved account on launch and removes leftovers of a previous account whose
+ * cleanup was interrupted.
+ */
+export function loadAccount(storage: StorageLike): ActiveAccount | null {
+  const active = decode(storage.getItem(ACCOUNT_KEY));
+  if (active) clearScopes(storage, active.scope);
+  return active;
+}
+
+export type Verification =
+  | { status: "confirmed" }
+  | { status: "unconfirmed" }
+  | { status: "refused" }
+  | { status: "unavailable" }
+  | { status: "canceled" };
+
+/**
+ * Confirms access only with a valid nonempty category list. An empty or unusable reply is
+ * "unconfirmed": it proves neither access nor refusal. Nothing is written.
+ */
+export async function verifyAccess(
+  account: Account,
+  options: RequestOptions = {},
+): Promise<Verification> {
+  const canceled = () => options.signal?.aborted === true;
+  try {
+    for (const read of [getVodCategories, getSeriesCategories]) {
+      const list = await read(account, options);
+      if (canceled()) return { status: "canceled" };
+      if (list.items.length > 0) return { status: "confirmed" };
+    }
+    return { status: "unconfirmed" };
+  } catch (error) {
+    if (canceled()) return { status: "canceled" };
+    const kind = error instanceof XtreamError ? error.kind : "invalid";
+    if (kind === "refused" || kind === "canceled") return { status: kind };
+    if (kind === "timeout" || kind === "unavailable")
+      return { status: "unavailable" };
+    return { status: "unconfirmed" };
+  }
+}
+
+export type ReplaceOutcome =
+  | { status: "switched"; active: ActiveAccount }
+  | { status: "not-verified"; verification: Verification }
+  | { status: "declined" }
+  | { status: "canceled" }
+  | { status: "save-failed" };
+
+export interface ReplaceOptions {
+  signal?: AbortSignal;
+  verify?: (account: Account, options: RequestOptions) => Promise<Verification>;
+  /**
+   * Asks the viewer to accept the loss of the current account's local data. Called only
+   * after the candidate is verified and only when an account is already configured.
+   */
+  confirm: () => Promise<boolean>;
+}
+
+/**
+ * Signs in or replaces the account in the C1 order: verify the candidate without touching
+ * the active account, obtain consent, save the new account in one write, then clear the
+ * old scope. Any cancellation or failure before the save leaves the previous account,
+ * and all its data, exactly as it was.
+ */
+export async function replaceAccount(
+  storage: StorageLike,
+  candidate: Account,
+  options: ReplaceOptions,
+): Promise<ReplaceOutcome> {
+  const { signal, verify = verifyAccess, confirm } = options;
+  const verification = await verify(candidate, { signal });
+  if (signal?.aborted || verification.status === "canceled")
+    return { status: "canceled" };
+  if (verification.status !== "confirmed")
+    return { status: "not-verified", verification };
+
+  const previousRaw = storage.getItem(ACCOUNT_KEY);
+  if (decode(previousRaw)) {
+    const accepted = await confirm();
+    if (signal?.aborted) return { status: "canceled" };
+    if (!accepted) return { status: "declined" };
+  }
+
+  const active: ActiveAccount = {
+    scope: newScope(),
+    account: { ...candidate },
+  };
+  const raw = JSON.stringify({
+    version: 1,
+    scope: active.scope,
+    ...active.account,
+  });
+  try {
+    storage.setItem(ACCOUNT_KEY, raw);
+    if (storage.getItem(ACCOUNT_KEY) !== raw) throw new Error("write not kept");
+  } catch {
+    restore(storage, previousRaw);
+    return { status: "save-failed" };
+  }
+  clearScopes(storage, active.scope);
+  return { status: "switched", active };
+}
+
+function restore(storage: StorageLike, previousRaw: string | null) {
+  try {
+    if (storage.getItem(ACCOUNT_KEY) === previousRaw) return;
+    if (previousRaw === null) storage.removeItem(ACCOUNT_KEY);
+    else storage.setItem(ACCOUNT_KEY, previousRaw);
+  } catch {
+    // Nothing more can be done; the next launch reads whatever record survived.
+  }
+}
+
+/** Forgets the account and all its local data. Returns false if the removal did not stick. */
+export function forgetAccount(storage: StorageLike): boolean {
+  try {
+    storage.removeItem(ACCOUNT_KEY);
+    if (storage.getItem(ACCOUNT_KEY) !== null) return false;
+  } catch {
+    return false;
+  }
+  clearScopes(storage, null);
+  return true;
+}
