@@ -355,6 +355,15 @@ test.each([
     [pax([["size", "7"]]), [`${APP_PATH}/plain.txt`, Buffer.from("x")]],
     /corrupt tar header/,
   ],
+  [
+    "consecutive PAX headers",
+    [
+      pax([["path", `${APP_PATH}/first.txt`]]),
+      pax([["comment", "synthetic metadata"]]),
+      [`${APP_PATH}/plain.txt`, Buffer.from("x")],
+    ],
+    /unsupported tar entry/,
+  ],
 ])("a package with %s is rejected", (_, extra, error) => {
   const data = ipk({ dataTar: tar([...appEntries(), ...extra]) });
   expect(() => inspectIpk(data, VERSION)).toThrow(error);
