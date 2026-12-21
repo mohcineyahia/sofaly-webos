@@ -26,11 +26,16 @@ export const REQUEST_TIMEOUT_MS = 10_000;
  */
 export function parseServer(input: string): string | null {
   const text = input.trim();
-  // A scheme must be followed by "//"; a bare colon is accepted only before a numeric port,
-  // so a typo such as "https:/host" is rejected instead of becoming another host.
+  // A scheme must be followed by "//" and a host; without a scheme, a colon is accepted
+  // only before a numeric port or inside a bracketed IPv6 literal. Typos such as
+  // "https:/host" or a bare path are rejected instead of becoming another host.
   const explicit = /^[a-z][a-z0-9+.-]*:\/\//i.test(text);
-  if (!explicit && /^[^/]*:/.test(text) && !/^[^:/]+:\d+(?:\/|$)/.test(text)) {
-    return null;
+  if (explicit && !/^[a-z][a-z0-9+.-]*:\/\/[^/\\]/i.test(text)) return null;
+  if (!explicit) {
+    if (!text || /^[/\\]/.test(text)) return null;
+    const bracketed = /^\[[0-9a-f:.]+\](?::\d+)?(?:\/|$)/i.test(text);
+    const port = /^[^:/[\]]+:\d+(?:\/|$)/.test(text);
+    if (/^[^/]*:/.test(text) && !bracketed && !port) return null;
   }
   const withScheme = explicit ? text : `http://${text}`;
   let url: URL;

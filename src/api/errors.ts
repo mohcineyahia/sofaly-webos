@@ -72,8 +72,11 @@ export function maskSecrets(
   }
   const hidden = new Uint8Array(text.length);
   for (const variant of variants) {
-    for (const match of text.matchAll(pattern(variant))) {
+    const regex = pattern(variant);
+    // Restart one character after each match so overlapping occurrences are all found.
+    for (let match = regex.exec(text); match; match = regex.exec(text)) {
       hidden.fill(1, match.index, match.index + match[0].length);
+      regex.lastIndex = match.index + 1;
     }
   }
   let masked = "";

@@ -43,6 +43,7 @@ test.each([
   ["HTTP://Example.invalid//", "http://example.invalid"],
   ["example.invalid:8080", "http://example.invalid:8080"],
   ["localhost:8787/", "http://localhost:8787"],
+  ["[2001:db8::1]:8080", "http://[2001:db8::1]:8080"],
 ])("parseServer normalizes %j", (input, expected) => {
   expect(parseServer(input)).toBe(expected);
 });
@@ -56,6 +57,8 @@ test.each([
   "http://example.invalid/#x",
   "http://",
   "https:/example.invalid",
+  "/catalog",
+  "https:///catalog",
   "https:example.invalid",
   "example.invalid:port",
 ])("parseServer rejects %j", (input) => {
@@ -314,4 +317,5 @@ test("maskSecrets covers JSON and strict encodings and overlapping secrets", () 
   expect(maskSecrets("x abc123456789 y", ["abc123", "123456789"])).toBe(
     "x *** y",
   );
+  expect(maskSecrets("ababa", ["aba"])).toBe("***");
 });
