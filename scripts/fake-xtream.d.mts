@@ -19,6 +19,8 @@ export interface FakeBehavior {
 export interface FakeXtream {
   origin: string;
   override(action?: string, behavior?: FakeBehavior): void;
+  /** Requests received so far for an action, so tests can wait until one is in flight. */
+  received(action: string): number;
   close(): Promise<void>;
 }
 
