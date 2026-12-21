@@ -412,10 +412,8 @@ function toRows(group: unknown): unknown[] | null {
   if (Array.isArray(group)) return group;
   if (!isObject(group)) return null;
   const entries = Object.entries(group);
-  if (
-    entries.length === 0 ||
-    !entries.every(([key, row]) => /^\d+$/.test(key) && isObject(row))
-  )
+  // Rows are checked one by one later, so one unusable row cannot hide its season.
+  if (entries.length === 0 || !entries.every(([key]) => /^\d+$/.test(key)))
     return null;
   return entries
     .sort(([a], [b]) => Number(a) - Number(b))

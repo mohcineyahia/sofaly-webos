@@ -403,6 +403,33 @@ test("a later season encoded as an object keyed by index keeps its episodes", ()
   expect(details.omittedEpisodes).toBe(0);
 });
 
+test("one unusable row drops only itself, whatever the season's shape", () => {
+  const details = parseSeriesDetails(
+    {
+      seasons: [{ season_number: 4 }, { season_number: 5 }],
+      episodes: {
+        "4": {
+          "30": null,
+          "31": { id: 401, episode_num: "1", info: null, season: 4 },
+          "33": { id: "402", episode_num: 2, info: [], season: "4" },
+        },
+        "5": [
+          { title: "No reference" },
+          { id: 501, episode_num: 1, container_extension: null },
+        ],
+      },
+    },
+    "9",
+  );
+  expect(
+    details.seasons.map((s) => [s.number, s.episodes?.map((e) => e.id)]),
+  ).toEqual([
+    [4, ["401", "402"]],
+    [5, ["501"]],
+  ]);
+  expect(details.omittedEpisodes).toBe(2);
+});
+
 test("an empty or mixed object group stays unknown, not empty", () => {
   const details = parseSeriesDetails(
     {
