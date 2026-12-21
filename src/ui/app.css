@@ -1,0 +1,126 @@
+/* Shared screen layout. Sizes follow the 1920 x 1080 layout in docs/DESIGN.md. */
+
+.screens {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  padding: var(--layout-margin) var(--layout-inline);
+  background: var(--color-bg);
+}
+
+.screen[hidden] {
+  display: none;
+}
+
+.screen h1 {
+  margin: 0;
+  font-size: var(--font-title);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.caption {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-caption);
+  letter-spacing: 0.08em;
+}
+
+.action {
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-body);
+  cursor: pointer;
+}
+
+.status-view {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.status-view[hidden] {
+  display: none;
+}
+
+.status-message {
+  margin: 0;
+  max-width: 1100px;
+  color: var(--color-text-muted);
+  line-height: 1.4;
+}
+
+/* Roots: wordmark centered in the room. */
+
+.signed-out,
+.home {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  text-align: center;
+}
+
+.signed-out h1,
+.home h1 {
+  font-size: var(--font-display);
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.signed-out h1::after,
+.home h1::after {
+  content: "";
+  display: block;
+  width: 64px;
+  height: 3px;
+  margin: var(--space-3) auto 0;
+  border-radius: 2px;
+  background: var(--color-accent);
+}
+
+.signed-out .action {
+  margin-top: var(--space-4);
+}
+
+.signed-out .status-view {
+  align-items: center;
+}
+
+/* Simulated playback (U4): unmistakably not a player. */
+
+.playback-simulated {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.playback-simulated .caption {
+  color: var(--color-accent);
+  text-transform: uppercase;
+}
+
+.playback-simulated p:not(.caption) {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.playback-simulated .action {
+  margin-top: var(--space-4);
+}
