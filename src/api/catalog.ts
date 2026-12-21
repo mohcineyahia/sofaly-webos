@@ -138,12 +138,14 @@ function toSafeUrl(value: unknown): string | null {
 }
 
 function toDuration(info: Data): number | null {
+  // Zero is how providers often say "unknown", so it is not a duration.
   const seconds = toCount(info.duration_secs);
-  if (seconds !== null) return seconds;
+  if (seconds) return seconds;
   const match = /^(\d+):([0-5]\d):([0-5]\d)$/.exec(toText(info.duration) ?? "");
-  return match
+  const total = match
     ? Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3])
-    : null;
+    : 0;
+  return total || null;
 }
 
 function categoryIds(entry: Data): Ref[] {
@@ -515,8 +517,18 @@ export function streamUrl(
 ): string {
   const ext = toExtension(extension);
   if (!ext || toRef(id) !== id) throw new XtreamError("invalid");
-  const user = encodeURIComponent(account.username);
-  const pass = encodeURIComponent(account.password);
+  // URL parsers read "." and ".." (even percent-encoded) as path steps, which would
+  // send the request elsewhere, so such credentials cannot form a playback address.
+  const segment = (value: string) => {
+    if (/^\.{1,2}$/.test(value)) throw new XtreamError("invalid");
+    try {
+      return encodeURIComponent(value);
+    } catch {
+      throw new XtreamError("invalid");
+    }
+  };
+  const user = segment(account.username);
+  const pass = segment(account.password);
   return `${account.server}/${kind}/${user}/${pass}/${id}.${ext}`;
 }
 

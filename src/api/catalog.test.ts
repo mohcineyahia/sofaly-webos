@@ -523,3 +523,39 @@ test("compatible duplicate episodes pool their subtitle sources", () => {
     ineligible: 1,
   });
 });
+
+test("dot-only credentials cannot form a playback address", () => {
+  const owner = {
+    server: "http://example.invalid/base",
+    username: "..",
+    password: "p",
+  };
+  expect(kindOf(() => streamUrl(owner, "movie", "15", "mkv"))).toBe("invalid");
+  expect(
+    kindOf(() =>
+      streamUrl(
+        { ...owner, username: "u", password: "." },
+        "movie",
+        "15",
+        "mkv",
+      ),
+    ),
+  ).toBe("invalid");
+  expect(
+    streamUrl(
+      { ...owner, username: "u", password: "..." },
+      "movie",
+      "15",
+      "mkv",
+    ),
+  ).toBe("http://example.invalid/base/movie/u/.../15.mkv");
+});
+test("a zero duration is unknown, not a useful detail", () => {
+  for (const info of [
+    { duration_secs: 0 },
+    { duration: "00:00:00" },
+    { duration_secs: "0" },
+  ]) {
+    expect(kindOf(() => parseMovieDetails({ info }, "15"))).toBe("invalid");
+  }
+});
