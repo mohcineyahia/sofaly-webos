@@ -33,7 +33,9 @@ export function signedOut(app: App, options: SignedOutOptions = {}): Screen {
   const release = document.createElement("p");
   release.className = "caption";
   release.textContent = versionLabel(app);
-  const open = action("Se connecter", () =>
+  const open = action("Se connecter", () => {
+    // Opening the form ends a running check, so a late reply cannot replace the form.
+    if (checking) stopCheck(false);
     app.stack.push(
       options.refused
         ? signIn(app, {
@@ -47,8 +49,8 @@ export function signedOut(app: App, options: SignedOutOptions = {}): Screen {
               ),
           })
         : signIn(app),
-    ),
-  );
+    );
+  });
   const status = new StatusView();
   element.append(title, release, open, status.element);
 
@@ -70,6 +72,11 @@ export function signedOut(app: App, options: SignedOutOptions = {}): Screen {
       { kind: "error", message, retry: recheck, leave: () => {} },
       focusStatus,
     );
+  function stopCheck(focusStatus: boolean) {
+    checking?.abort();
+    checking = null;
+    refused(REFUSED, focusStatus);
+  }
   // The saved account comes back only once the server confirms it again (C1 continuity).
   function recheck() {
     const saved = loadAccount(app.storage);
@@ -86,11 +93,7 @@ export function signedOut(app: App, options: SignedOutOptions = {}): Screen {
       {
         kind: "loading",
         message: "Vérification de l'accès…",
-        cancel: () => {
-          controller.abort();
-          checking = null;
-          refused(REFUSED, true);
-        },
+        cancel: () => stopCheck(true),
       },
       true,
     );

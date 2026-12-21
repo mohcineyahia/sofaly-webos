@@ -131,6 +131,26 @@ test("Retry restores the saved account only once the server confirms it", async 
   expect(storage.getItem("sofaly.account")).not.toBeNull();
 });
 
+test("opening sign-in during a Retry check cancels the check", async () => {
+  const { app, press } = await signedIn();
+  fake.override("get_vod_streams", { body: { user_info: { auth: 0 } } });
+  press("ok");
+  await settle("Se connecter");
+
+  fake.override("get_vod_categories", { delayMs: 300 });
+  press("down", "ok");
+  expect(focused()).toBe("Annuler");
+  press("up", "ok");
+  expect(document.querySelector(".sign-in")).not.toBeNull();
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  expect(document.querySelector(".sign-in")).not.toBeNull();
+  expect(app.account).toBeNull();
+
+  press("back");
+  expect(focused()).toBe("Se connecter");
+  expect(document.body.textContent).toContain("Réessayer");
+});
+
 test("signing out closes the account's catalog access", async () => {
   const { app } = await signedIn();
   const library = app.library();
