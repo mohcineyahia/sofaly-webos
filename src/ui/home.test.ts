@@ -82,6 +82,19 @@ test("Back from a secondary entry restores that entry", () => {
   expect(focused()).toBe("Films");
 });
 
+test("native focus changes (Tab on a PC) update the remembered entry", () => {
+  const openSection = vi.fn((_app: App, section: string) => child(section));
+  const press = start({ openSection });
+  const buttons = [...document.querySelectorAll<HTMLElement>(".home button")];
+  buttons[1].focus();
+  press("ok");
+  press("back");
+  expect(focused()).toBe("Séries");
+  buttons[2].focus();
+  expect(press("up")).toBe(true);
+  expect(focused()).toBe("Séries");
+});
+
 test("Back on Home is left to the platform", () => {
   const press = start();
   expect(press("back")).toBe(false);

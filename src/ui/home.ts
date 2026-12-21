@@ -75,17 +75,31 @@ export function home(app: App, options: HomeOptions = {}): Screen {
   const secondary = new FocusList([account]);
   let row: FocusList = sections;
 
-  const enter = (next: FocusList) => {
-    row = next;
+  const mark = () =>
     // The section to return to stays marked while the focus is in the secondary row.
     sectionButtons.forEach((button, index) =>
       button.classList.toggle(
         "is-current",
-        next === secondary && index === sections.index,
+        row === secondary && index === sections.index,
       ),
     );
+
+  const enter = (next: FocusList) => {
+    row = next;
+    mark();
     row.focus();
   };
+
+  // Focus can also move natively (Tab on a PC); keep the remembered entry in step with it.
+  for (const list of [sections, secondary]) {
+    list.items.forEach((item, index) =>
+      item.addEventListener("focus", () => {
+        row = list;
+        list.index = index;
+        mark();
+      }),
+    );
+  }
 
   return {
     element,
