@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/mohcineyahia/sofaly-webos/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/mohcineyahia/sofaly-webos/actions/workflows/ci.yml)
 
-**Project guide:** [mohcineyahia.github.io/sofaly-webos](https://mohcineyahia.github.io/sofaly-webos/), an interactive page on how the app is built and how the project lives. It is published from [docs/index.html](docs/index.html) and is not part of the TV app.
+**Project guide:** [mohcineyahia.github.io/sofaly-webos/architecture.html](https://mohcineyahia.github.io/sofaly-webos/architecture.html), an interactive page on how the app is built and how the project lives. It is published from [docs/architecture.html](docs/architecture.html) and is not part of the TV app.
 
 Sofaly is a personal webOS application planned for one LG C5. It targets webOS 25; the TV's actual version remains to be confirmed in M1. It will browse movies and series from an Xtream Codes server and aims to provide reliable audio-track selection and synchronized subtitles.
 
