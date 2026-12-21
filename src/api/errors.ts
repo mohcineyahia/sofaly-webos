@@ -68,7 +68,12 @@ export function maskSecrets(
       );
     }
     variants.add(new URLSearchParams({ s: secret }).toString().slice(2));
-    variants.add(JSON.stringify(secret).slice(1, -1));
+    const url = new URL("http://mask.invalid/");
+    url.search = `s=${secret}`;
+    variants.add(url.search.slice(3));
+    const json = JSON.stringify(secret).slice(1, -1);
+    variants.add(json);
+    variants.add(json.replaceAll("/", "\\/"));
   }
   const hidden = new Uint8Array(text.length);
   for (const variant of variants) {

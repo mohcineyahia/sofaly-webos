@@ -58,6 +58,7 @@ test.each([
   "http://",
   "https:/example.invalid",
   "/catalog",
+  "http://\t/example.invalid",
   "https:///catalog",
   "https:example.invalid",
   "example.invalid:port",
@@ -318,4 +319,10 @@ test("maskSecrets covers JSON and strict encodings and overlapping secrets", () 
     "x *** y",
   );
   expect(maskSecrets("ababa", ["aba"])).toBe("***");
+  expect(maskSecrets("q=fixture%20pass/word", ["fixture pass/word"])).toBe(
+    "q=***",
+  );
+  expect(maskSecrets('{"p":"fixture\\/pass"}', ["fixture/pass"])).toBe(
+    '{"p":"***"}',
+  );
 });

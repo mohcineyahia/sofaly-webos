@@ -26,6 +26,8 @@ export const REQUEST_TIMEOUT_MS = 10_000;
  */
 export function parseServer(input: string): string | null {
   const text = input.trim();
+  // The URL parser drops tabs and line breaks, which could move the host.
+  if (/[\t\n\r]/.test(text)) return null;
   // A scheme must be followed by "//" and a host; without a scheme, a colon is accepted
   // only before a numeric port or inside a bracketed IPv6 literal. Typos such as
   // "https:/host" or a bare path are rejected instead of becoming another host.
