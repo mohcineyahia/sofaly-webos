@@ -29,7 +29,7 @@ Live TV and EPG, multiple accounts or profiles, parental controls, LG Content St
 - Use TypeScript, Vite and native DOM, without a UI framework; use Vitest, ESLint and Prettier.
 - Develop on a PC against a small Node-based fake Xtream server. Use the same synthetic data and original media for checks on the C5.
 - Use `@webos-tools/cli` for packaging, installation and launch. Planned GitHub Actions checks cover lint, type checks, unit tests, build and packaging, with the `.ipk` available as an artifact.
-- Confirm the C5's Chromium version in M1 before selecting the Vite build target.
+- The C5 runs Chromium 132 (measured in M1); the Vite build targets `chrome132`.
 - Keep the repository private during setup. Change its visibility only if the owner explicitly approves (V1).
 
 ## Architecture
@@ -114,7 +114,7 @@ M0 is the current stage; these milestones describe planned work, not completed f
 
 ## Open questions
 
-- What are the exact webOS and Chromium versions on the C5?
+- What are the exact webOS and Chromium versions on the C5? Measured in M1: Chromium 132 and firmware 43.22.04 ([TV capabilities](TV_CAPABILITIES.md)); the app does not see the exact webOS release.
 - Which extensions, containers and audio codecs does the server actually provide?
 - Can `get_vod_info` identify an eligible external subtitle file for a movie and its exact cut?
 - Independently, can `get_series_info` identify one for a specific episode and cut?

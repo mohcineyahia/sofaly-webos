@@ -74,7 +74,7 @@ export default defineConfig({
   base: "./",
   plugins: [classicEntryTags(), webosAppinfo(packageJson.version)],
   build: {
-    target: "es2017", // Provisional; to be confirmed in M1 on the C5.
+    target: "chrome132", // Chromium measured on the LG C5 (docs/TV_CAPABILITIES.md).
     cssCodeSplit: false,
     modulePreload: false,
     rolldownOptions: {
