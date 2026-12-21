@@ -47,8 +47,11 @@ function decode(raw: string | null): ActiveAccount | null {
   return null;
 }
 
-/** Removes every scoped key except those of `keep`. Failures leave data unreachable, not mixed. */
-function clearScopes(storage: StorageLike, keep: string | null) {
+/**
+ * Removes every scoped key except those of `keep` and reports whether none remain.
+ * Failures leave data unreachable, not mixed.
+ */
+function clearScopes(storage: StorageLike, keep: string | null): boolean {
   const doomed: string[] = [];
   for (let i = 0; i < storage.length; i++) {
     const key = storage.key(i);
@@ -62,6 +65,7 @@ function clearScopes(storage: StorageLike, keep: string | null) {
       // Keys of another scope are never read, so a failed removal cannot leak into this account.
     }
   }
+  return doomed.every((key) => storage.getItem(key) === null);
 }
 
 /**
@@ -69,8 +73,11 @@ function clearScopes(storage: StorageLike, keep: string | null) {
  * cleanup was interrupted.
  */
 export function loadAccount(storage: StorageLike): ActiveAccount | null {
-  const active = decode(storage.getItem(ACCOUNT_KEY));
-  if (active) clearScopes(storage, active.scope);
+  const raw = storage.getItem(ACCOUNT_KEY);
+  const active = decode(raw);
+  // Without any record, leftovers of a forgotten account are retried; an unreadable
+  // record keeps everything in place.
+  if (active || raw === null) clearScopes(storage, active?.scope ?? null);
   return active;
 }
 
@@ -136,7 +143,9 @@ export async function replaceAccount(
   options: ReplaceOptions,
 ): Promise<ReplaceOutcome> {
   const { signal, verify = verifyAccess, confirm } = options;
-  const verification = await verify(candidate, { signal });
+  // The same snapshot is verified and saved, whatever the caller does meanwhile.
+  const account: Account = { ...candidate };
+  const verification = await verify({ ...account }, { signal });
   if (signal?.aborted || verification.status === "canceled")
     return { status: "canceled" };
   if (verification.status !== "confirmed")
@@ -151,7 +160,7 @@ export async function replaceAccount(
 
   const active: ActiveAccount = {
     scope: newScope(),
-    account: { ...candidate },
+    account,
   };
   const raw = JSON.stringify({
     version: 1,
@@ -187,6 +196,5 @@ export function forgetAccount(storage: StorageLike): boolean {
   } catch {
     return false;
   }
-  clearScopes(storage, null);
-  return true;
+  return clearScopes(storage, null);
 }

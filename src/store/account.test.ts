@@ -228,3 +228,31 @@ test("forget removes the account and its data, and reports a failed removal", as
   expect(forgetAccount(stuck)).toBe(false);
   expect(stuck.data).toEqual(snapshot);
 });
+
+test("the verified snapshot is saved even if the caller edits the candidate meanwhile", async () => {
+  const { storage } = await signedInAsA();
+  const candidate = { ...b };
+  const outcome = await replaceAccount(storage, candidate, {
+    confirm: async () => {
+      candidate.password = "edited-after-verification";
+      return true;
+    },
+  });
+  expect(outcome.status).toBe("switched");
+  expect(loadAccount(storage)?.account).toEqual(b);
+});
+
+test("forget reports leftover records and the next launch retries their removal", async () => {
+  const { storage } = await signedInAsA();
+  const remove = storage.removeItem.bind(storage);
+  storage.removeItem = (key: string) => {
+    if (key !== "sofaly.account") return;
+    remove(key);
+  };
+  expect(forgetAccount(storage)).toBe(false);
+  expect(storage.getItem("sofaly.account")).toBeNull();
+
+  storage.removeItem = remove;
+  expect(loadAccount(storage)).toBeNull();
+  expect(storage.length).toBe(0);
+});
