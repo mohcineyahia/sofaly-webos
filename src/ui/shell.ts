@@ -20,6 +20,15 @@ export function deviceStorage(): StorageLike {
   return new MemoryStorage();
 }
 
+/** Whether OK on `element` can run an action: a button, link or form field. */
+function isControl(element: Element | null): boolean {
+  return (
+    element !== null &&
+    ["BUTTON", "A", "INPUT", "SELECT", "TEXTAREA"].includes(element.tagName) &&
+    !element.hasAttribute("disabled")
+  );
+}
+
 export interface ShellOptions {
   version: string;
   buildMark: string | undefined;
@@ -59,11 +68,10 @@ export function startShell(container: HTMLElement, options: ShellOptions) {
     const focus = container.ownerDocument.activeElement;
     const top = stack.top;
     const effective = stack.handleKey(key);
-    hint.record(
-      effective ||
-        container.ownerDocument.activeElement !== focus ||
-        stack.top !== top,
-    );
+    const changed =
+      container.ownerDocument.activeElement !== focus || stack.top !== top;
+    // OK on an element without an action (a focused title) is consumed but changes nothing.
+    hint.record(changed || (effective && (key !== "ok" || isControl(focus))));
     // An unused Back on the root belongs to the platform; other keys never scroll the page.
     if (effective || key !== "back") event.preventDefault();
   });

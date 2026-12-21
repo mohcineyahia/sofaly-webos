@@ -71,3 +71,29 @@ test("in the shell the hint never takes focus or intercepts Back", () => {
   expect(app.stack.depth).toBe(1);
   expect(hint?.hidden).toBe(true);
 });
+
+test("repeated OK on an element without an action still counts as blockage", () => {
+  const container = document.createElement("div");
+  document.body.replaceChildren(container);
+  const { app } = startShell(container, {
+    version: "1.0.0",
+    buildMark: undefined,
+    storage: new MemoryStorage(),
+  });
+  const element = document.createElement("section");
+  const title = document.createElement("h1");
+  title.tabIndex = -1;
+  element.append(title);
+  app.stack.push({
+    element,
+    show: () => title.focus(),
+    handleKey: () => false,
+  });
+  for (let i = 0; i <= 10; i++) {
+    press("Enter");
+    vi.advanceTimersByTime(1_000);
+  }
+  expect(container.querySelector<HTMLElement>(".blockage-hint")?.hidden).toBe(
+    false,
+  );
+});
