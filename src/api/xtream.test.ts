@@ -55,6 +55,9 @@ test.each([
   "http://example.invalid/?username=x",
   "http://example.invalid/#x",
   "http://",
+  "https:/example.invalid",
+  "https:example.invalid",
+  "example.invalid:port",
 ])("parseServer rejects %j", (input) => {
   expect(parseServer(input)).toBeNull();
 });
@@ -292,4 +295,23 @@ test("maskSecrets matches lowercase escapes and survives unpaired surrogates", (
   const odd = "a\uD800b";
   expect(() => maskSecrets("x", [odd])).not.toThrow();
   expect(maskSecrets(`raw ${odd}`, [odd])).toBe("raw ***");
+});
+
+test("errors thrown by fetch are replaced, so their details cannot leak", async () => {
+  const leaky = vi.fn<typeof fetch>(async (url) => {
+    throw Object.assign(new XtreamError("refused"), { cause: String(url) });
+  });
+  const error = await failure(
+    callAction(account, "get_vod_categories", {}, { fetch: leaky }),
+  );
+  expect(error.kind).toBe("unavailable");
+  expect(error.cause).toBeUndefined();
+});
+
+test("maskSecrets covers JSON and strict encodings and overlapping secrets", () => {
+  expect(maskSecrets('{"p":"a\\"b\\\\c"}', ['a"b\\c'])).toBe('{"p":"***"}');
+  expect(maskSecrets("p=it%27s%20me", ["it's me"])).toBe("p=***");
+  expect(maskSecrets("x abc123456789 y", ["abc123", "123456789"])).toBe(
+    "x *** y",
+  );
 });

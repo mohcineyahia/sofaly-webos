@@ -44,7 +44,11 @@ function pattern(variant: string): RegExp {
   return new RegExp(source, "g");
 }
 
-/** Replaces every occurrence of the given secrets, raw or URL-encoded, before text is shown or logged. */
+/**
+ * Replaces every occurrence of the given secrets before text is shown or logged: raw,
+ * URL-encoded (loose and strict), form-encoded and JSON-escaped. Matches are found in the
+ * original text and their union is masked, so overlapping secrets cannot uncover each other.
+ */
 export function maskSecrets(
   text: string,
   secrets: readonly (string | undefined)[],
@@ -54,12 +58,28 @@ export function maskSecrets(
     if (!secret) continue;
     variants.add(secret);
     const uri = encoded(secret);
-    if (uri) variants.add(uri);
+    if (uri) {
+      variants.add(uri);
+      variants.add(
+        uri.replace(
+          /[!'()*]/g,
+          (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+        ),
+      );
+    }
     variants.add(new URLSearchParams({ s: secret }).toString().slice(2));
+    variants.add(JSON.stringify(secret).slice(1, -1));
   }
-  let masked = text;
-  for (const variant of [...variants].sort((a, b) => b.length - a.length)) {
-    masked = masked.replace(pattern(variant), "***");
+  const hidden = new Uint8Array(text.length);
+  for (const variant of variants) {
+    for (const match of text.matchAll(pattern(variant))) {
+      hidden.fill(1, match.index, match.index + match[0].length);
+    }
+  }
+  let masked = "";
+  for (let i = 0; i < text.length; i++) {
+    if (!hidden[i]) masked += text[i];
+    else if (!hidden[i - 1] || i === 0) masked += "***";
   }
   return masked;
 }

@@ -2,7 +2,7 @@
 // invented accounts and listens on the loopback interface; it is never a real provider.
 import { createServer } from "node:http";
 import process from "node:process";
-import { setTimeout } from "node:timers";
+import { clearTimeout, setTimeout } from "node:timers";
 import { pathToFileURL, URL } from "node:url";
 
 export const FAKE_ACCOUNTS = Object.freeze({
@@ -121,7 +121,13 @@ export function startFakeXtream({ port = 0 } = {}) {
   const overrides = new Map();
   const sockets = new Set();
   const server = createServer((request, response) => {
-    const url = new URL(request.url ?? "/", "http://fake.invalid");
+    let url;
+    try {
+      url = new URL(request.url ?? "/", "http://fake.invalid");
+    } catch {
+      response.writeHead(400).end();
+      return;
+    }
     if (url.pathname !== "/player_api.php") {
       response.writeHead(404).end();
       return;
@@ -143,8 +149,12 @@ export function startFakeXtream({ port = 0 } = {}) {
       });
       response.end(body);
     };
-    if (behavior.delayMs) setTimeout(send, behavior.delayMs);
-    else send();
+    if (behavior.delayMs) {
+      const timer = setTimeout(send, behavior.delayMs);
+      response.on("close", () => clearTimeout(timer));
+    } else {
+      send();
+    }
   });
   server.on("connection", (socket) => {
     sockets.add(socket);

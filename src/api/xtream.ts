@@ -26,9 +26,13 @@ export const REQUEST_TIMEOUT_MS = 10_000;
  */
 export function parseServer(input: string): string | null {
   const text = input.trim();
-  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(text)
-    ? text
-    : `http://${text}`;
+  // A scheme must be followed by "//"; a bare colon is accepted only before a numeric port,
+  // so a typo such as "https:/host" is rejected instead of becoming another host.
+  const explicit = /^[a-z][a-z0-9+.-]*:\/\//i.test(text);
+  if (!explicit && /^[^/]*:/.test(text) && !/^[^:/]+:\d+(?:\/|$)/.test(text)) {
+    return null;
+  }
+  const withScheme = explicit ? text : `http://${text}`;
   let url: URL;
   try {
     url = new URL(withScheme);
@@ -100,6 +104,7 @@ export async function callAction(
 
   try {
     let text: string;
+    let statusKind: "refused" | "unavailable" = "unavailable";
     try {
       const response = await Promise.race([
         fetchImpl(`${account.server}/player_api.php?${query}`, {
@@ -114,17 +119,15 @@ export async function callAction(
       if (!response.ok) {
         // The status alone decides; an error body is never read.
         void response.body?.cancel().catch(() => {});
-        throw new XtreamError(
-          response.status === 401 || response.status === 403
-            ? "refused"
-            : "unavailable",
-        );
+        if (response.status === 401 || response.status === 403) {
+          statusKind = "refused";
+        }
+        throw new Error();
       }
       text = await Promise.race([response.text(), aborted]);
-    } catch (error) {
-      throw failure(
-        error instanceof XtreamError ? error : new XtreamError("unavailable"),
-      );
+    } catch {
+      // Always a fresh error: whatever was thrown may carry the request address.
+      throw failure(new XtreamError(statusKind));
     }
     if (signal?.aborted || timedOut)
       throw failure(new XtreamError("unavailable"));
