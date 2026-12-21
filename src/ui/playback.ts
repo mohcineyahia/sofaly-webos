@@ -1,4 +1,9 @@
-import { streamUrl, type Ref, type TextSources } from "../api/catalog";
+import {
+  streamUrl,
+  type Ref,
+  type TextSource,
+  type TextSources,
+} from "../api/catalog";
 import {
   audioConfirmed,
   audioInventory,
@@ -46,11 +51,25 @@ function trackLabel(
   index: number,
 ) {
   const code = languageOf(track.language);
-  return (
-    track.label ||
-    (code &&
-      (LANGUAGES[code as keyof typeof LANGUAGES] ?? code.toUpperCase())) ||
-    `Piste ${index + 1} (langue inconnue)`
+  const language =
+    code && (LANGUAGES[code as keyof typeof LANGUAGES] ?? code.toUpperCase());
+  const label = track.label?.trim();
+  if (!label) return language || `Piste ${index + 1} (langue inconnue)`;
+  const normalizedLabel = label.toLowerCase();
+  if (
+    language &&
+    normalizedLabel !== language.toLowerCase() &&
+    normalizedLabel !== code
+  )
+    return `${label} · ${language}`;
+  return label;
+}
+
+function distinctLabels(labels: string[]) {
+  return labels.map((label, i) =>
+    labels.indexOf(label) === labels.lastIndexOf(label)
+      ? label
+      : `${label} · piste ${i + 1}`,
   );
 }
 
@@ -453,16 +472,11 @@ export function playback(
 
   function chooseAudio(reason: string, choices: readonly AudioTrack[]) {
     phase = "choose";
-    const labels = choices.map(trackLabel);
+    const labels = distinctLabels(choices.map(trackLabel));
     showOpening(`${reason} Choisissez la piste audio pour cette lecture.`, [
-      ...choices.map((track, i) => {
-        const label = labels[i];
-        const distinct =
-          labels.indexOf(label) === labels.lastIndexOf(label)
-            ? label
-            : `${label} · piste ${i + 1}`;
-        return action(distinct, () => selectAudio(track, true));
-      }),
+      ...choices.map((track, i) =>
+        action(labels[i], () => selectAudio(track, true)),
+      ),
       action("Retour", leaving),
     ]);
   }
@@ -677,6 +691,12 @@ export function playback(
     content.append(heading, info, buttons);
     layer.append(content);
     const list = new FocusList([]);
+    type TextOption = TextTrack | TextSource | "off" | "preferred" | "back";
+    const textOptions = new WeakMap<HTMLElement, TextOption>();
+    const textOption = (button: HTMLButtonElement, key: TextOption) => {
+      textOptions.set(button, key);
+      return button;
+    };
     followFocus(buttons, () => list);
     const leave = () => app.stack.dismiss(layerScreen);
     let first = true;
@@ -707,6 +727,7 @@ export function playback(
         selection !== errorDismissed;
       const clock = `${offset > 0 ? "+" : ""}${(offset / 10).toFixed(1).replace(".", ",")} s`;
       const next: HTMLButtonElement[] = [];
+      const previousTextOption = list.current && textOptions.get(list.current);
       let activeIndex = -1;
       adjustment = false;
       if (troublesome) {
@@ -717,11 +738,11 @@ export function playback(
         );
       } else if (name === "audio") {
         info.textContent = selectionMessage(name) || audioNote;
+        const tracks = audioTracks(video);
+        const labels = distinctLabels(tracks.map(trackLabel));
         next.push(
-          ...audioTracks(video).map((track, i) => {
-            const button = action(trackLabel(track, i), () =>
-              selectAudio(track),
-            );
+          ...tracks.map((track, i) => {
+            const button = action(labels[i], () => selectAudio(track));
             const selected = audio === track && audioConfirmed(video, track);
             button.setAttribute("aria-pressed", String(selected));
             if (selected) activeIndex = i;
@@ -730,18 +751,23 @@ export function playback(
         );
       } else if (name === "subtitles") {
         const choices = subtitleChoices();
+        const labels = distinctLabels(choices.map(subtitleLabel));
         info.textContent =
           selectionMessage(name) ||
           textNote ||
           (subtitles ? subtitleLabel(subtitles, 0) : "Sous-titres désactivés");
-        const off = action("Désactiver", () => chooseText(null));
+        const off = textOption(
+          action("Désactiver", () => chooseText(null)),
+          "off",
+        );
         off.setAttribute("aria-pressed", String(subtitles === null));
         if (!subtitles) activeIndex = 0;
         next.push(
           off,
           ...choices.map((choice, i) => {
-            const button = action(subtitleLabel(choice, i), () =>
-              chooseText(choice),
+            const button = textOption(
+              action(labels[i], () => chooseText(choice)),
+              choice.kind === "embedded" ? choice.track : choice.source,
             );
             const selected = sameSubtitle(subtitles, choice);
             button.setAttribute("aria-pressed", String(selected));
@@ -751,10 +777,13 @@ export function playback(
         );
         if (textNote && defaults.subtitles !== "off")
           next.push(
-            action("Réessayer la langue préférée", () => {
-              viewerSelectedText = false;
-              chooseDefaultText();
-            }),
+            textOption(
+              action("Réessayer la langue préférée", () => {
+                viewerSelectedText = false;
+                chooseDefaultText();
+              }),
+              "preferred",
+            ),
           );
       } else if (subtitles) {
         adjustment = true;
@@ -778,12 +807,23 @@ export function playback(
         info.textContent = "Aucune piste audio lisible n’est disponible.";
         next.push(action("Réessayer", () => refresh(true)));
       }
-      if (!troublesome && !adjustment) next.push(action("Retour", leave));
+      if (!troublesome && !adjustment) {
+        const back = action("Retour", leave);
+        next.push(name === "subtitles" ? textOption(back, "back") : back);
+      }
       const restore =
         first || forceFocus || buttons.contains(document.activeElement);
+      const keptTextIndex =
+        previousTextOption === undefined
+          ? -1
+          : next.findIndex(
+              (button) => textOptions.get(button) === previousTextOption,
+            );
       list.items = next;
       if (troublesome && (first || forceFocus)) list.index = 0;
-      else if (first) list.index = Math.max(0, activeIndex);
+      else if (keptTextIndex >= 0) list.index = keptTextIndex;
+      else if (first || (!troublesome && previousTextOption !== undefined))
+        list.index = Math.max(0, activeIndex);
       first = false;
       buttons.replaceChildren(...next);
       if (restore) list.focus();

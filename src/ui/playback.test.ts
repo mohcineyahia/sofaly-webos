@@ -325,6 +325,20 @@ test("a missing audio confirmation times out at 5 s without stealing focus", asy
   ).toBe("EN");
 });
 
+test("the audio panel distinguishes identical labels with known languages", async () => {
+  const fr = track("fr", "Stereo");
+  const en = track("en", "Stereo");
+  const { press } = mounted([fr, en]);
+  await vi.advanceTimersByTimeAsync(50);
+  press("red");
+  expect(focused()).toBe("Stereo · Français");
+  press("down");
+  expect(focused()).toBe("Stereo · Anglais");
+  press("ok");
+  await vi.advanceTimersByTimeAsync(50);
+  expect([fr.enabled, en.enabled]).toEqual([false, true]);
+});
+
 function embedded(language: string, text: string) {
   return Object.assign(new EventTarget(), {
     kind: "subtitles",
@@ -334,6 +348,39 @@ function embedded(language: string, text: string) {
     cues: [{ startTime: 10, endTime: 12, text }],
   }) as unknown as TextTrack;
 }
+
+test("an arriving embedded subtitle does not move focus off the chosen external option", async () => {
+  const tracks = notifying<TextTrack>([]);
+  const sidecar = {
+    language: "en",
+    format: "vtt" as const,
+    url: `${fixture.fake.origin}/fixture/en.vtt`,
+  };
+  vi.stubGlobal(
+    "fetch",
+    async () => new Response("WEBVTT\n\n00:10.000 --> 00:12.000\nSidecar EN"),
+  );
+  const { press, caption, seeked } = mounted(
+    [track("fr", "FR")],
+    { audio: "fr", subtitles: "off" },
+    {
+      embedded: tracks,
+      textSources: { status: "listed", eligible: [sidecar], ineligible: 0 },
+    },
+  );
+  await vi.advanceTimersByTimeAsync(50);
+  press("green");
+  press("down");
+  expect(focused()).toBe("Anglais · fichier externe");
+  tracks.push(embedded("fr", "Embedded FR"));
+  tracks.dispatch("addtrack");
+  expect(focused()).toBe("Anglais · fichier externe");
+  press("ok");
+  await vi.advanceTimersByTimeAsync(0);
+  press("back");
+  seeked(10);
+  expect(caption().textContent).toBe("Sidecar EN");
+});
 
 test.each([false, true])(
   "late text readiness respects manual Off (%s)",
