@@ -39,6 +39,8 @@ npm ci
 npm run dev
 ```
 
+For catalog work, `npm run fake:xtream` starts the synthetic Xtream server on `127.0.0.1:8787` (pass another port as an argument). It serves only invented data for the synthetic accounts in `scripts/fake-xtream.mjs`; tests start their own instance. Never point the app or tests at a real provider.
+
 Open the local app at 1920 x 1080 without using a mouse. Check that the title and version fit, and that the single focus outline is visible immediately. Use Tab and Shift+Tab to leave and return to the greeting. Arrow keys, Enter and Escape should not open anything or move focus to another app element. Stop the server with Ctrl+C.
 
 ## Check a clean build
