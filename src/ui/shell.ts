@@ -1,0 +1,75 @@
+import { loadAccount, type StorageLike } from "../store/account";
+import { MemoryStorage } from "../store/memory-storage";
+import type { App } from "./app";
+import { home } from "./home";
+import { toKey } from "./keys";
+import { signedOut } from "./signed-out";
+import { ScreenStack } from "./stack";
+
+/** The TV's local storage, or memory when it is missing or refused. */
+export function deviceStorage(): StorageLike {
+  try {
+    const storage = (globalThis as { localStorage?: StorageLike }).localStorage;
+    // A store that exists but refuses reads would otherwise break startup.
+    storage?.getItem("sofaly.account");
+    if (storage) return storage;
+  } catch {
+    // Access can throw when storage is disabled; the session then lives in memory.
+  }
+  return new MemoryStorage();
+}
+
+export interface ShellOptions {
+  version: string;
+  buildMark: string | undefined;
+  storage: StorageLike;
+}
+
+/**
+ * Starts the interface in `container`: Home for a saved account, otherwise the signed-out
+ * root. One key listener routes the remote to the top layer.
+ */
+export function startShell(container: HTMLElement, options: ShellOptions) {
+  const stack = new ScreenStack(container);
+  const app: App = {
+    stack,
+    storage: options.storage,
+    version: options.version,
+    buildMark: options.buildMark,
+    account: loadAccount(options.storage),
+    restart() {
+      stack.reset(app.account ? home(app) : signedOut(app));
+    },
+  };
+
+  let paused = false;
+  container.ownerDocument.addEventListener("keydown", (event) => {
+    if (paused) return;
+    const key = toKey(event);
+    if (!key) return;
+    // A held Back or OK repeats; only the physical press counts, so one press closes or
+    // opens exactly one layer. Arrows keep repeating to scroll.
+    if (event.repeat && (key === "back" || key === "ok")) {
+      event.preventDefault();
+      return;
+    }
+    const effective = stack.handleKey(key);
+    // An unused Back on the root belongs to the platform; other keys never scroll the page.
+    if (effective || key !== "back") event.preventDefault();
+  });
+
+  app.restart();
+  return {
+    app,
+    /** Hands the remote to another surface (the M1 probe) until `resume`. */
+    pause() {
+      paused = true;
+      container.hidden = true;
+    },
+    resume() {
+      paused = false;
+      container.hidden = false;
+      stack.top?.show();
+    },
+  };
+}

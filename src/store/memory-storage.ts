@@ -1,6 +1,9 @@
 import type { StorageLike } from "./account";
 
-/** In-memory storage for tests: survives a simulated relaunch and can refuse writes. */
+/**
+ * In-memory storage: the fallback when the device refuses local storage, and the test double
+ * that survives a simulated relaunch and can refuse writes.
+ */
 export class MemoryStorage implements StorageLike {
   readonly data = new Map<string, string>();
   failWrites = false;

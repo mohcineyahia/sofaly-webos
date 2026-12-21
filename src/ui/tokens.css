@@ -23,6 +23,15 @@
   --font-title: 64px;
   --font-display: 112px;
 
+  /* 1920 x 1080 layout (U1): 48 + 144 + 360 + 16 + 360 + 104 + 48 = 1080. */
+  --layout-margin: 48px;
+  --layout-inline: 96px;
+  --layout-header: 144px;
+  --layout-row: 360px;
+  --layout-gap: 16px;
+  --layout-footer: 104px;
+  --grid-columns: 6;
+
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --duration: 200ms;
   --focus-ring: 0 0 0 3px var(--color-focus), 0 0 24px rgb(212 168 87 / 35%);

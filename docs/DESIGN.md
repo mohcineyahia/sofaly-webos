@@ -30,6 +30,13 @@ The tokens live in `src/ui/tokens.css` as CSS custom properties. Screens use the
 | `--font-body`             | 28 px                            | Body text                                    |
 | `--font-title`            | 64 px                            | Screen titles                                |
 | `--font-display`          | 112 px                           | Wordmark on the home screen                  |
+| `--layout-margin`         | `48px`                           | Top and bottom screen margin                 |
+| `--layout-inline`         | `96px`                           | Left and right screen margin                 |
+| `--layout-header`         | `144px`                          | Header and category strip                    |
+| `--layout-row`            | `360px`                          | One poster row, label and outline included   |
+| `--layout-gap`            | `16px`                           | Gap between the two poster rows              |
+| `--layout-footer`         | `104px`                          | Footer with the focused title                |
+| `--grid-columns`          | `6`                              | Poster columns (five is the fallback)        |
 | `--ease`                  | `cubic-bezier(0.2, 0.8, 0.2, 1)` | All transitions                              |
 | `--duration`              | `200ms`                          | Default transition (150 to 250 ms range)     |
 
@@ -38,6 +45,12 @@ Sizes are in px for a 1920 x 1080 layout; webOS renders web apps at that resolut
 ## Focus
 
 A focused element scales to 1.04, lifts onto `--color-surface-raised` and gets a soft gold glow (`0 0 0 3px` gold ring plus a 24 px gold halo at low opacity). The transition uses `--duration` and `--ease`. Focus is never shown by color alone: the scale and ring change too.
+
+## Navigation
+
+- Each screen owns its focus; `src/ui/stack.ts` stacks screens and overlays. One Back press closes exactly one layer, and the revealed screen restores its own focus. Back on a root (Home or signed out) is left to the platform.
+- Poster grids use `moveInGrid` (`src/ui/grid.ts`): six columns, two visible rows, no wrap-around, and the followed column survives a short last row until a horizontal move. An edge returns no move, so the screen decides what lies beyond it.
+- OK activates the focused control. Loading shows Cancel, a recoverable error Retry, an unrecoverable one Return (`src/ui/status.ts`).
 
 ## Typography
 
