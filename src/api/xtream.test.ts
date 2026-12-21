@@ -326,3 +326,13 @@ test("maskSecrets covers JSON and strict encodings and overlapping secrets", () 
     '{"p":"***"}',
   );
 });
+
+test("maskSecrets covers Unicode-escaped JSON spellings of non-ASCII secrets", () => {
+  const secret = "café/ü😀";
+  expect(
+    maskSecrets('{"p":"caf\\u00e9\\/\\u00fc\\ud83d\\ude00"}', [secret]),
+  ).toBe('{"p":"***"}');
+  expect(
+    maskSecrets('{"p":"caf\\u00E9/\\u00FC\\uD83D\\uDE00"}', [secret]),
+  ).toBe('{"p":"***"}');
+});
