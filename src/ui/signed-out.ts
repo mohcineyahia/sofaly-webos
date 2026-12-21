@@ -1,4 +1,9 @@
-import { forgetAccount, loadAccount, verifyAccess } from "../store/account";
+import {
+  clearRefused,
+  forgetAccount,
+  loadAccount,
+  verifyAccess,
+} from "../store/account";
 import { lossWarning } from "./account";
 import { versionLabel, type App } from "./app";
 import { signIn } from "./sign-in";
@@ -106,6 +111,7 @@ export function signedOut(app: App, options: SignedOutOptions = {}): Screen {
           verification.status === "confirmed" &&
           current?.scope === saved.scope
         ) {
+          clearRefused(app.storage, current.scope);
           app.account = current;
           app.restart();
         } else if (verification.status === "unavailable")

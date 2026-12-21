@@ -196,6 +196,56 @@ function restore(storage: StorageLike, previousRaw: string | null) {
   }
 }
 
+/**
+ * Records that the server refused this account, so a relaunch keeps it signed out (C1).
+ * The marker lives in the account's scope: replacing or forgetting the account removes it.
+ * Under a full quota the account's catalog cache gives way: it can be fetched again, and
+ * without it a relaunch cannot show a catalog before the server answers. History,
+ * favorites and settings stay. Returns whether the marker was kept.
+ */
+export function markRefused(storage: StorageLike, scope: string): boolean {
+  const key = scopeKey(scope, "refused");
+  const write = () => {
+    try {
+      storage.setItem(key, "1");
+      return storage.getItem(key) !== null;
+    } catch {
+      return false;
+    }
+  };
+  if (write()) return true;
+  const cache = scopeKey(scope, "cache.");
+  try {
+    const doomed: string[] = [];
+    for (let i = 0; i < storage.length; i++) {
+      const name = storage.key(i);
+      if (name?.startsWith(cache)) doomed.push(name);
+    }
+    for (const name of doomed) storage.removeItem(name);
+  } catch {
+    // Sign-out goes on; the session itself no longer exposes the account.
+  }
+  return write();
+}
+
+/** Whether the account was refused and not confirmed since. An unreadable marker counts. */
+export function isRefused(storage: StorageLike, scope: string): boolean {
+  try {
+    return storage.getItem(scopeKey(scope, "refused")) !== null;
+  } catch {
+    return true;
+  }
+}
+
+/** Clears the refusal once the server confirms the account again. */
+export function clearRefused(storage: StorageLike, scope: string): void {
+  try {
+    storage.removeItem(scopeKey(scope, "refused"));
+  } catch {
+    // The next launch shows the refusal again; Retry can clear it then.
+  }
+}
+
 /** Forgets the account and all its local data. Returns false if the removal did not stick. */
 export function forgetAccount(storage: StorageLike): boolean {
   try {

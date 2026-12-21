@@ -5,7 +5,7 @@ import {
   startFakeXtream,
   type FakeXtream,
 } from "../../scripts/fake-xtream.mjs";
-import { replaceAccount } from "../store/account";
+import { replaceAccount, scopeKey } from "../store/account";
 import { MemoryStorage } from "../store/memory-storage";
 import type { Key } from "./keys";
 import { startShell } from "./shell";
@@ -78,6 +78,7 @@ function snapshot(storage: MemoryStorage) {
 
 test("a refused session requires sign-in, stops pending requests and keeps the saved account and its data", async () => {
   const { app, storage, press } = await signedIn();
+  const scope = app.account?.scope;
   press("ok");
   await settle("Tout");
   press("down");
@@ -104,7 +105,70 @@ test("a refused session requires sign-in, stops pending requests and keeps the s
   expect(focused()).toBe("Se connecter");
   expect(await pending).toMatchObject({ kind: "canceled" });
   await new Promise((resolve) => setTimeout(resolve, 400));
-  expect(snapshot(storage)).toEqual(before);
+  // Only the refusal marker is added; the account record and its data are untouched.
+  expect(snapshot(storage)).toEqual({
+    ...before,
+    [scopeKey(scope ?? "", "refused")]: "1",
+  });
+});
+
+test("a refused account stays signed out after a relaunch until Retry confirms it", async () => {
+  const { app, storage, press } = await signedIn();
+  const scope = app.account?.scope ?? "";
+  fake.override("get_vod_streams", { body: { user_info: { auth: 0 } } });
+  press("ok");
+  await settle("Se connecter");
+
+  const relaunch = () => {
+    const container = document.createElement("div");
+    document.body.replaceChildren(container);
+    return startShell(container, {
+      version: "1.0.0",
+      buildMark: undefined,
+      storage,
+    }).app;
+  };
+  fake.override();
+  const requests = fake.received("get_vod_streams");
+  const next = relaunch();
+  expect(next.account).toBeNull();
+  expect(document.querySelector(".home")).toBeNull();
+  expect(focused()).toBe("Se connecter");
+  expect(document.body.textContent).toContain("Réessayer");
+  expect(fake.received("get_vod_streams")).toBe(requests);
+
+  next.stack.handleKey("down");
+  next.stack.handleKey("ok");
+  await settle("Films");
+  expect(next.account?.scope).toBe(scope);
+  expect(storage.getItem(scopeKey(scope, "refused"))).toBeNull();
+  expect(relaunch().account?.scope).toBe(scope);
+});
+
+test("a refusal under a full quota still keeps the account signed out after a relaunch", async () => {
+  const { app, storage, press } = await signedIn();
+  const scope = app.account?.scope ?? "";
+  press("ok");
+  await settle("Tout");
+  storage.setItem(scopeKey(scope, "history"), '{"movie:15":120}');
+  storage.quota = [...storage.data].reduce(
+    (used, [key, value]) => used + key.length + value.length,
+    0,
+  );
+  fake.override("get_vod_info", { body: { user_info: { auth: 0 } } });
+  press("down", "ok");
+  await settle("Se connecter");
+
+  const container = document.createElement("div");
+  document.body.replaceChildren(container);
+  const next = startShell(container, {
+    version: "1.0.0",
+    buildMark: undefined,
+    storage,
+  }).app;
+  expect(next.account).toBeNull();
+  expect(document.body.textContent).toContain("Réessayer");
+  expect(storage.getItem(scopeKey(scope, "history"))).not.toBeNull();
 });
 
 test("Retry restores the saved account only once the server confirms it", async () => {
