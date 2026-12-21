@@ -13,13 +13,20 @@ if (!root) {
 const app = root;
 
 // The collector address comes only from launch parameters (or ?collector= on a desktop
-// browser), so no address is ever built into the package.
+// browser), so no address is ever built into the package. Globals are read defensively because the
+// CI package check runs this entry with a document only.
 function collector(): string | null {
-  const palm = (window as { PalmSystem?: { launchParams?: string } })
-    .PalmSystem;
-  if (palm?.launchParams) return launchCollector(palm.launchParams);
-  const query = new URLSearchParams(location.search).get("collector");
-  return query ? launchCollector({ collector: query }) : null;
+  const scope = globalThis as {
+    PalmSystem?: { launchParams?: string };
+    location?: { search: string };
+  };
+  if (scope.PalmSystem?.launchParams) {
+    return launchCollector(scope.PalmSystem.launchParams);
+  }
+  const query = /[?&]collector=([^&]*)/.exec(scope.location?.search ?? "");
+  return query
+    ? launchCollector({ collector: decodeURIComponent(query[1]) })
+    : null;
 }
 
 let probing = false;
