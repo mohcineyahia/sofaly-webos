@@ -32,14 +32,25 @@ function encoded(secret: string): string | null {
   }
 }
 
-/** Matches a variant literally, except that percent-escape hex digits may use either case. */
+function anyCase(hex: string): string {
+  return [...hex]
+    .map((digit) => `[${digit.toLowerCase()}${digit.toUpperCase()}]`)
+    .join("");
+}
+
+/**
+ * Matches a variant literally, except that the hex digits of percent escapes and JSON
+ * \uXXXX escapes may use either case.
+ */
 function pattern(variant: string): RegExp {
   const source = variant
-    .split(/(%[0-9A-Fa-f]{2})/)
+    .split(/(%[0-9A-Fa-f]{2}|\\u[0-9A-Fa-f]{4})/)
     .map((part, index) =>
-      index % 2
-        ? `%${[...part.slice(1)].map((digit) => `[${digit.toLowerCase()}${digit.toUpperCase()}]`).join("")}`
-        : part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+      index % 2 === 0
+        ? part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+        : part.startsWith("%")
+          ? `%${anyCase(part.slice(1))}`
+          : `\\\\u${anyCase(part.slice(2))}`,
     )
     .join("");
   return new RegExp(source, "g");
@@ -47,7 +58,8 @@ function pattern(variant: string): RegExp {
 
 /**
  * Replaces every occurrence of the given secrets before text is shown or logged: raw,
- * URL-encoded (loose and strict), form-encoded and JSON-escaped. Matches are found in the
+ * URL-encoded (loose and strict), form-encoded and JSON-escaped (including \uXXXX escapes
+ * of non-ASCII characters). Matches are found in the
  * original text and their union is masked, so overlapping secrets cannot uncover each other.
  */
 export function maskSecrets(
@@ -73,8 +85,15 @@ export function maskSecrets(
     url.search = `s=${secret}`;
     variants.add(url.search.slice(3));
     const json = JSON.stringify(secret).slice(1, -1);
-    variants.add(json);
-    variants.add(json.replaceAll("/", "\\/"));
+    // PHP's json_encode writes non-ASCII code units as \uXXXX by default.
+    const ascii = json.replace(
+      /[\u0080-\uffff]/g,
+      (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
+    );
+    for (const spelling of [json, ascii]) {
+      variants.add(spelling);
+      variants.add(spelling.replaceAll("/", "\\/"));
+    }
   }
   const hidden = new Uint8Array(text.length);
   for (const variant of variants) {
