@@ -61,6 +61,7 @@ function syntheticApp(id = APP_ID) {
     icon: "icon.png",
     largeIcon: "largeIcon.png",
     requiredACG: [],
+    disableBackHistoryAPI: true,
   };
   return new Map([
     ["appinfo.json", Buffer.from(`${JSON.stringify(appinfo)}\n`)],
@@ -177,6 +178,16 @@ test("a dist referencing a missing resource is rejected without repeating the re
   );
   expect(() => checkApp(app, VERSION)).toThrow(
     /^a CSS file references a missing resource$/,
+  );
+});
+
+test("an app that leaves Back to the webOS history API is rejected", () => {
+  const app = syntheticApp();
+  const appinfo = JSON.parse(app.get("appinfo.json").toString("utf8"));
+  delete appinfo.disableBackHistoryAPI;
+  app.set("appinfo.json", Buffer.from(JSON.stringify(appinfo)));
+  expect(() => checkApp(app, VERSION)).toThrow(
+    /^appinfo.json disableBackHistoryAPI must be true$/,
   );
 });
 

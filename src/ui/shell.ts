@@ -32,6 +32,25 @@ export function deviceStorage(): StorageLike {
   return new MemoryStorage();
 }
 
+type PlatformBridge = { platformBack?: () => void };
+
+/**
+ * Hands Back to webOS (the quit prompt on webOS 6+, as webOSTV.js `platformBack` does).
+ * Returns false outside webOS, where the browser keeps its default.
+ */
+function platformBack(view: Window | null): boolean {
+  const bridges = view as {
+    webOSSystem?: PlatformBridge;
+    PalmSystem?: PlatformBridge;
+  } | null;
+  const bridge = [bridges?.webOSSystem, bridges?.PalmSystem].find(
+    (candidate) => typeof candidate?.platformBack === "function",
+  );
+  if (!bridge) return false;
+  bridge.platformBack!();
+  return true;
+}
+
 /** Whether OK on `element` can run an action: a button, link or form field. */
 function isControl(element: Element | null): boolean {
   return (
@@ -121,7 +140,8 @@ export function startShell(container: HTMLElement, options: ShellOptions) {
   const hint = new BlockageHint();
   container.append(hint.element);
   container.ownerDocument.addEventListener("keydown", (event) => {
-    if (paused) return;
+    // A shell whose container left the page (tests start several) no longer owns the remote.
+    if (paused || !container.isConnected) return;
     const key = toKey(event);
     if (!key) return;
     // A held Back or OK repeats; only the physical press counts, so one press closes or
@@ -137,8 +157,14 @@ export function startShell(container: HTMLElement, options: ShellOptions) {
       container.ownerDocument.activeElement !== focus || stack.top !== top;
     // OK on an element without an action (a focused title) is consumed but changes nothing.
     hint.record(changed || (effective && (key !== "ok" || isControl(focus))));
-    // An unused Back on the root belongs to the platform; other keys never scroll the page.
-    if (effective || key !== "back") event.preventDefault();
+    // An unused Back on the root belongs to the platform: with disableBackHistoryAPI the
+    // app must ask for it (quit prompt on webOS 6+). Other keys never scroll the page.
+    if (!effective && key === "back") {
+      if (platformBack(container.ownerDocument.defaultView))
+        event.preventDefault();
+      return;
+    }
+    event.preventDefault();
   });
 
   if (refused) stack.reset(signedOut(app, { refused: true }));

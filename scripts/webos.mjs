@@ -158,6 +158,8 @@ export function checkApp(files, expectedVersion) {
     title: APP_TITLE,
     type: "web",
     main: "index.html",
+    // The app closes its own layers with Back; see vite.config.ts.
+    disableBackHistoryAPI: true,
   };
   for (const [key, value] of Object.entries(expected)) {
     if (appinfo[key] !== value) {
