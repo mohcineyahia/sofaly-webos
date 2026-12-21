@@ -1,8 +1,8 @@
 import { versionLabel, type App } from "./app";
+import { signIn } from "./sign-in";
 import { action, type Screen } from "./stack";
-import { StatusView } from "./status";
 
-/** Signed-out root (C1). Sign-in itself arrives with #54. */
+/** Signed-out root (C1): OK on "Se connecter" opens the sign-in form. */
 export function signedOut(app: App): Screen {
   const element = document.createElement("section");
   element.className = "screen signed-out";
@@ -11,17 +11,11 @@ export function signedOut(app: App): Screen {
   const release = document.createElement("p");
   release.className = "caption";
   release.textContent = versionLabel(app);
-  const status = new StatusView();
-  const signIn = action("Se connecter", () =>
-    status.set({
-      kind: "notice",
-      message: "La connexion arrive avec la prochaine version.",
-    }),
-  );
-  element.append(title, release, signIn, status.element);
+  const open = action("Se connecter", () => app.stack.push(signIn(app)));
+  element.append(title, release, open);
   return {
     element,
-    show: () => signIn.focus(),
+    show: () => open.focus(),
     handleKey: () => false,
   };
 }
