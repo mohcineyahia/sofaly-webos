@@ -136,10 +136,11 @@ Each block runs only if the previous block succeeded in the same PowerShell wind
 
    **Then it asks the TV which apps are running:**
    - If Sofaly is listed, it closes it first. If the close fails, it stops without installing.
-   - If the list is complete and Sofaly is not in it, it installs directly.
-   - In any other case, it prints `running: unknown` and stops without installing.
+   - If the list names other apps but not Sofaly, it installs directly.
+   - If the list is empty (`running: empty`), it asks the TV which Developer Mode apps are installed. With `installed: yes`, it closes Sofaly first and stops without installing if the close fails. With `installed: no`, it installs directly.
+   - In any other case, it prints `running: unknown` or `installed: unknown` and stops without installing.
 
-   The pinned CLI prints the same empty list when nothing runs and when it cannot read the answer. If the state is unknown, open another app on the TV and paste this block again once. If it is still unknown, stop. The script prints only the step, its result and exit codes.
+   The pinned CLI prints an empty running list both when nothing runs and when the TV answers without a list, as webOS 11 does, so the installed list decides. The TV may refuse to close Sofaly when it is not open: open Sofaly on the TV, then paste this block again. If a state is unknown, paste this block again once. If it is still unknown, stop. The script prints only the step, its result and exit codes.
 
 5. **Launch it and check the first screen.** This must end with `launch: ok`, then `launch step: ok`:
 

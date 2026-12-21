@@ -17,6 +17,8 @@ import {
 
 // The forms printed by the pinned ares-launch --running: "<app id>" or "<app id> - display <n>".
 const RUNNING_LINE = /^([A-Za-z0-9][A-Za-z0-9._+-]*)(?: - display \d+)?$/;
+// The form printed by the pinned ares-install --list: "<app id>".
+const INSTALLED_LINE = /^([A-Za-z0-9][A-Za-z0-9._+-]*)$/;
 // A neutral relative path such as delivery/<run>/com.mohcineyahia.sofaly_<version>_all.ipk.
 const PACKAGE_PATH =
   /^(?:[A-Za-z0-9_][A-Za-z0-9._-]*[\\/])*([A-Za-z0-9_][A-Za-z0-9._-]*)$/;
@@ -27,37 +29,66 @@ function targetBanners(alias) {
   return [banner, `\x1b[32m${banner}\x1b[39m`];
 }
 
-// Reports whether the app is running: "present", "absent" or "unknown" (state not established).
-// The pinned CLI prints nothing after its banner both when nothing runs and when the TV answer
-// cannot be read, so absence needs a non-empty list made only of distinct, well-formed lines.
+// Returns the app IDs listed after the optional target banner, [] when nothing follows it, or
+// undefined unless every line is a distinct, well-formed entry.
+function listedApps(alias, stdout, pattern) {
+  const lines =
+    stdout === "" ? [] : stdout.replace(/\r?\n$/, "").split(/\r?\n/);
+  if (targetBanners(alias).includes(lines[0])) {
+    lines.shift();
+  }
+  if (new Set(lines).size !== lines.length) {
+    return undefined;
+  }
+  const apps = [];
+  for (const line of lines) {
+    const match = pattern.exec(line);
+    if (!match || match[1] === "undefined" || match[1] === "null") {
+      return undefined;
+    }
+    apps.push(match[1]);
+  }
+  return apps;
+}
+
+// Reports whether the app is running: "present", "absent", "empty" or "unknown" (state not
+// established). The pinned CLI prints nothing after its banner both when nothing runs and when the
+// TV answers without a list, as webOS 11 does, so an empty list settles nothing by itself.
 export async function runningState(alias, run = runCli, env = process.env) {
   const { code, stdout } = await run(
     "ares-launch",
     ["--device", alias, "--running"],
     env,
   );
-  if (code !== 0) {
+  const running =
+    code === 0 ? listedApps(alias, stdout, RUNNING_LINE) : undefined;
+  if (!running) {
     return "unknown";
   }
-  const lines = stdout.replace(/\r?\n$/, "").split(/\r?\n/);
-  if (targetBanners(alias).includes(lines[0])) {
-    lines.shift();
-  }
-  if (lines.length === 0 || new Set(lines).size !== lines.length) {
-    return "unknown";
-  }
-  const running = [];
-  for (const line of lines) {
-    const match = RUNNING_LINE.exec(line);
-    if (!match || match[1] === "undefined" || match[1] === "null") {
-      return "unknown";
-    }
-    running.push(match[1]);
+  if (running.length === 0) {
+    return "empty";
   }
   return running.includes(APP_ID) ? "present" : "absent";
 }
 
-// Verifies the given package against the CI digest, then closes any running instance and installs it.
+// Reports whether the app is installed: "yes", "no" or "unknown" (state not established). The pinned
+// CLI fails unless the TV answers with a list, so an empty list means no Developer Mode app.
+export async function installedState(alias, run = runCli, env = process.env) {
+  const { code, stdout } = await run(
+    "ares-install",
+    ["--device", alias, "--list"],
+    env,
+  );
+  const installed =
+    code === 0 ? listedApps(alias, stdout, INSTALLED_LINE) : undefined;
+  if (!installed) {
+    return "unknown";
+  }
+  return installed.includes(APP_ID) ? "yes" : "no";
+}
+
+// Verifies the given package against the CI digest, then closes the app when it may be running and
+// installs it.
 // The CLI installs a private copy written from the verified bytes, so later changes to the delivered
 // file cannot reach the TV; the copy is removed once the CLI calls end, whatever their outcome.
 export async function installOnTv({
@@ -115,13 +146,26 @@ export async function installOnTv({
   }
 }
 
+// An installed app that may be running is closed too, so an empty running list never lets an
+// update replace a running instance.
 async function closeAndInstall(alias, copy, { env, run, report }) {
   const state = await runningState(alias, run, env);
   report(`running: ${state}`);
   if (state === "unknown") {
     throw new CheckError("the running state is unknown; nothing was installed");
   }
-  if (state === "present") {
+  let close = state === "present";
+  if (state === "empty") {
+    const installed = await installedState(alias, run, env);
+    report(`installed: ${installed}`);
+    if (installed === "unknown") {
+      throw new CheckError(
+        "the installed state is unknown; nothing was installed",
+      );
+    }
+    close = installed === "yes";
+  }
+  if (close) {
     const { code } = await run(
       "ares-launch",
       ["--device", alias, "--close", APP_ID],
@@ -129,7 +173,7 @@ async function closeAndInstall(alias, copy, { env, run, report }) {
     );
     if (code !== 0) {
       throw new CheckError(
-        `closing the running instance failed (exit code ${code}); nothing was installed`,
+        `closing the app failed (exit code ${code}); nothing was installed`,
       );
     }
     report("close: ok");
