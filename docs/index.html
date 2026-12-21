@@ -1,0 +1,1705 @@
+<!doctype html>
+<!--
+  Sofaly project guide. One self-contained file, no network requests, no build step.
+  Published by GitHub Pages from main /docs. Not part of the TV app.
+  Maintenance: edit the DATA object at the top of the script, then merge.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta
+      name="description"
+      content="Sofaly: how the LG C5 app is built and how the project lives."
+    />
+    <link rel="icon" href="data:," />
+    <title>Sofaly - project guide</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --sf-bg: #0e0c0b;
+        --sf-surface: #1a1614;
+        --sf-raised: #241e1b;
+        --sf-text: #f4ede4;
+        --sf-muted: #b8ada2;
+        --sf-gold: #d4a857;
+        --sf-terra: #c2643f;
+        --sf-ok: #8faf7a;
+        --sf-glow: #1d1816;
+        --sf-line: rgb(244 237 228 / 10%);
+        --sf-line-strong: rgb(244 237 228 / 22%);
+        --sf-radius: 16px;
+        --sf-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+        --sf-dur: 200ms;
+        --sf-font: "LG Smart UI", "Segoe UI", system-ui, sans-serif;
+        --sf-mono: ui-monospace, "Cascadia Code", Consolas, "Courier New", monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        font-size: 16px;
+        scroll-behavior: smooth;
+        -webkit-text-size-adjust: 100%;
+      }
+      @media (min-width: 1600px) {
+        html {
+          font-size: 20px;
+        }
+      }
+      body {
+        margin: 0;
+        color: var(--sf-text);
+        font: 400 1rem/1.55 var(--sf-font);
+        background:
+          radial-gradient(90rem 36rem at 50% -10rem, var(--sf-glow), transparent 70%) no-repeat,
+          var(--sf-bg);
+      }
+      .wrap {
+        width: min(100% - 2.5rem, 72rem);
+        margin-inline: auto;
+      }
+      a {
+        color: var(--sf-text);
+        text-decoration-color: var(--sf-line-strong);
+        text-underline-offset: 3px;
+        transition: text-decoration-color var(--sf-dur) var(--sf-ease);
+      }
+      a:hover {
+        text-decoration-color: var(--sf-terra);
+      }
+      :focus-visible {
+        outline: 3px solid var(--sf-gold);
+        outline-offset: 3px;
+        border-radius: 8px;
+      }
+      .mono {
+        font-family: var(--sf-mono);
+      }
+      .muted {
+        color: var(--sf-muted);
+      }
+      .cap {
+        font-size: 0.75rem;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--sf-muted);
+      }
+      .skip {
+        position: absolute;
+        left: 1rem;
+        top: -4rem;
+        padding: 0.5rem 1rem;
+        background: var(--sf-raised);
+        border-radius: 8px;
+        z-index: 20;
+      }
+      .skip:focus {
+        top: 0.75rem;
+      }
+
+      .top {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        background: var(--sf-bg);
+        border-bottom: 1px solid var(--sf-line);
+      }
+      .top .wrap {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        min-height: 3.5rem;
+      }
+      .brand {
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        text-decoration: none;
+      }
+      .top nav {
+        display: flex;
+        gap: 0.25rem;
+        margin-left: auto;
+      }
+      .top nav a {
+        padding: 0.4rem 0.8rem;
+        border-radius: 999px;
+        color: var(--sf-muted);
+        text-decoration: none;
+        transition:
+          color var(--sf-dur) var(--sf-ease),
+          background var(--sf-dur) var(--sf-ease);
+      }
+      .top nav a:hover {
+        color: var(--sf-text);
+        background: var(--sf-surface);
+      }
+
+      .hero {
+        padding: clamp(2.5rem, 7vw, 5.5rem) 0 1rem;
+      }
+      .hero h1 {
+        margin: 0 0 1rem;
+        font-size: clamp(2.75rem, 9vw, 5.5rem);
+        line-height: 1;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+      }
+      .hero .lead {
+        margin: 0;
+        max-width: 38rem;
+        font-size: clamp(1.1rem, 2.4vw, 1.5rem);
+        color: var(--sf-muted);
+      }
+      .facts {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+        gap: 1rem;
+        margin: 2.5rem 0 1rem;
+      }
+      .fact {
+        padding: 1rem 1.25rem;
+        background: var(--sf-surface);
+        border: 1px solid var(--sf-line);
+        border-radius: var(--sf-radius);
+      }
+      .fact strong {
+        display: block;
+        margin-top: 0.15rem;
+        font-size: 1.15rem;
+        font-weight: 600;
+      }
+      .snapshot {
+        font-size: 0.9rem;
+        color: var(--sf-muted);
+      }
+
+      .sec {
+        padding: 3.5rem 0 0.5rem;
+        scroll-margin-top: 3.5rem;
+      }
+      h2 {
+        margin: 0.25rem 0 0;
+        font-size: clamp(1.9rem, 4.5vw, 2.9rem);
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+      h3 {
+        margin: 0;
+        font-size: 1.15rem;
+        font-weight: 600;
+      }
+      .block {
+        margin-top: 3.25rem;
+        scroll-margin-top: 4rem;
+      }
+      .block > h3 {
+        font-size: 1.45rem;
+      }
+      .sub {
+        margin: 0.25rem 0 1.25rem;
+        color: var(--sf-muted);
+      }
+      .card {
+        padding: 1.25rem;
+        background: var(--sf-surface);
+        border: 1px solid var(--sf-line);
+        border-radius: var(--sf-radius);
+      }
+
+      .chips,
+      .filechips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.1rem 0.6rem;
+        font-size: 0.75rem;
+        letter-spacing: 0.03em;
+        white-space: nowrap;
+        border: 1px solid var(--sf-line-strong);
+        border-radius: 999px;
+      }
+      .chip::before {
+        content: "";
+        width: 0.5rem;
+        height: 0.5rem;
+        border-radius: 50%;
+        border: 1px solid var(--dot, var(--sf-muted));
+        background: var(--dot, transparent);
+      }
+      .chip.done {
+        --dot: var(--sf-ok);
+      }
+      .chip.wip {
+        --dot: var(--sf-terra);
+      }
+      .chip.tag {
+        color: var(--sf-muted);
+      }
+      .chip.tag::before {
+        display: none;
+      }
+      .chip.you {
+        color: var(--sf-bg);
+        background: var(--sf-text);
+        border-color: var(--sf-text);
+        font-weight: 600;
+      }
+      .chip.you::before {
+        display: none;
+      }
+
+      .file {
+        display: inline-block;
+        padding: 0.15rem 0.55rem;
+        font: 0.8rem var(--sf-mono);
+        overflow-wrap: break-word;
+        text-decoration: none;
+        background: var(--sf-raised);
+        border: 1px solid var(--sf-line);
+        border-radius: 8px;
+        transition: border-color var(--sf-dur) var(--sf-ease);
+      }
+      .file:hover {
+        border-color: var(--sf-muted);
+      }
+
+      .sel {
+        font: inherit;
+        color: inherit;
+        text-align: left;
+        cursor: pointer;
+        padding: 0.8rem 1rem;
+        background: var(--sf-surface);
+        border: 1px solid var(--sf-line);
+        border-radius: var(--sf-radius);
+        transition:
+          transform var(--sf-dur) var(--sf-ease),
+          background var(--sf-dur) var(--sf-ease),
+          border-color var(--sf-dur) var(--sf-ease);
+      }
+      .sel:hover {
+        background: var(--sf-raised);
+      }
+      .sel[aria-pressed="true"] {
+        background: var(--sf-raised);
+        border-color: var(--sf-terra);
+        box-shadow: inset 0 0 0 1px var(--sf-terra);
+      }
+      .sel:focus-visible {
+        transform: scale(1.02);
+      }
+
+      .split {
+        display: grid;
+        gap: 1.25rem;
+        align-items: start;
+      }
+      @media (min-width: 56rem) {
+        .split {
+          grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+          gap: 2rem;
+        }
+        .split .panel {
+          position: sticky;
+          top: 4.5rem;
+        }
+      }
+      .panel {
+        display: grid;
+        gap: 0.9rem;
+        min-height: 14rem;
+      }
+      .panel-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+      }
+      .panel p {
+        margin: 0;
+      }
+      .panel .summary {
+        font-size: 1.1rem;
+      }
+      .points {
+        margin: 0;
+        padding-left: 1.1rem;
+        color: var(--sf-muted);
+      }
+      .points li + li {
+        margin-top: 0.3rem;
+      }
+
+      .scope {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+        gap: 0.75rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .scope li {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.8rem 1rem;
+        background: var(--sf-surface);
+        border: 1px solid var(--sf-line);
+        border-radius: var(--sf-radius);
+      }
+      .scope .ms {
+        color: var(--sf-muted);
+        font: 0.8rem var(--sf-mono);
+      }
+
+      .diagram {
+        display: grid;
+      }
+      .dnode {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.3rem;
+        padding: 0.7rem 0.4rem;
+        text-align: center;
+      }
+      .dnode .path {
+        font: 0.75rem var(--sf-mono);
+        color: var(--sf-muted);
+        overflow-wrap: anywhere;
+      }
+      .dnode.solo {
+        width: min(100%, 24rem);
+        margin-inline: auto;
+      }
+      .dgrid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.6rem;
+      }
+      .arrow {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.4rem;
+        min-height: 2rem;
+        font-size: 0.8rem;
+        color: var(--sf-muted);
+      }
+      .tvbox {
+        position: relative;
+        display: grid;
+        padding: 1.6rem 0.8rem 0.4rem;
+        border: 1px dashed var(--sf-line-strong);
+        border-radius: calc(var(--sf-radius) + 4px);
+      }
+      .tvlabel {
+        position: absolute;
+        top: 0.45rem;
+        left: 0.9rem;
+        font-size: 0.7rem;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--sf-muted);
+      }
+
+      .tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.6rem;
+        margin-bottom: 1.25rem;
+      }
+      .tabs .sel {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+      }
+      .steps,
+      .pipe {
+        display: grid;
+        gap: 0.75rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .steps {
+        grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+      }
+      .steps li,
+      .pipe li {
+        position: relative;
+        display: grid;
+        gap: 0.5rem;
+        align-content: start;
+        padding: 1rem;
+        background: var(--sf-surface);
+        border: 1px solid var(--sf-line);
+        border-radius: var(--sf-radius);
+      }
+      .steps.planned li {
+        border-style: dashed;
+        border-color: var(--sf-line-strong);
+      }
+      .steps p,
+      .pipe p {
+        margin: 0;
+      }
+      .num {
+        display: inline-grid;
+        flex: none;
+        place-items: center;
+        width: 1.7rem;
+        height: 1.7rem;
+        font-size: 0.85rem;
+        color: var(--sf-bg);
+        background: var(--sf-muted);
+        border-radius: 50%;
+      }
+      .pipe {
+        grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+      }
+      .pipe h4 {
+        margin: 0;
+        font-size: 1.05rem;
+      }
+      .pipe .muted {
+        font-size: 0.92rem;
+      }
+      @media (min-width: 64rem) {
+        .pipe {
+          grid-template-columns: repeat(6, minmax(0, 1fr));
+          gap: 1.4rem;
+        }
+        .pipe li:not(:last-child)::after {
+          content: "\2192";
+          position: absolute;
+          right: -1.25rem;
+          top: 1.2rem;
+          color: var(--sf-muted);
+        }
+      }
+
+      .actors,
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+        gap: 0.75rem;
+      }
+      .actor {
+        display: grid;
+        gap: 0.5rem;
+        align-content: start;
+      }
+      .actor p {
+        margin: 0;
+        color: var(--sf-muted);
+      }
+      .note {
+        margin: 1rem 0 0;
+        font-size: 0.92rem;
+        color: var(--sf-muted);
+      }
+
+      .lifelist {
+        display: grid;
+        gap: 0.5rem;
+      }
+      .lifelist .sel {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+      }
+      .lifelist .sel > span:last-child {
+        margin-left: auto;
+      }
+
+      .loop {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .loop li {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+      .loop li:not(:last-child)::after {
+        content: "\2192";
+        color: var(--sf-muted);
+      }
+      .loop .step {
+        padding: 0.45rem 0.9rem;
+        background: var(--sf-surface);
+        border: 1px solid var(--sf-line);
+        border-radius: 999px;
+      }
+      .loop .step.you {
+        color: var(--sf-bg);
+        background: var(--sf-text);
+        border-color: var(--sf-text);
+        font-weight: 600;
+      }
+
+      .mss {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+        gap: 0.75rem;
+      }
+      .ms-card {
+        display: grid;
+        gap: 0.6rem;
+      }
+      .ms-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+      }
+      .bar {
+        height: 0.4rem;
+        overflow: hidden;
+        background: var(--sf-raised);
+        border-radius: 999px;
+      }
+      .bar i {
+        display: block;
+        width: var(--p, 0%);
+        height: 100%;
+        background: var(--sf-terra);
+      }
+      .bar.done i {
+        background: var(--sf-ok);
+      }
+      .ms-card p {
+        margin: 0;
+        font-size: 0.9rem;
+        color: var(--sf-muted);
+      }
+
+      a.doc {
+        display: grid;
+        gap: 0.35rem;
+        align-content: start;
+        padding: 1rem 1.1rem;
+        text-decoration: none;
+        background: var(--sf-surface);
+        border: 1px solid var(--sf-line);
+        border-radius: var(--sf-radius);
+        transition:
+          transform var(--sf-dur) var(--sf-ease),
+          background var(--sf-dur) var(--sf-ease);
+      }
+      a.doc:hover {
+        background: var(--sf-raised);
+      }
+      a.doc:focus-visible {
+        transform: scale(1.02);
+      }
+      a.doc strong {
+        font: 600 0.9rem var(--sf-mono);
+        overflow-wrap: break-word;
+      }
+      a.doc span {
+        color: var(--sf-muted);
+        font-size: 0.92rem;
+      }
+
+      .pairs {
+        display: grid;
+        gap: 0.5rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .pairs li {
+        display: grid;
+        gap: 0.25rem 1.25rem;
+        padding: 0.8rem 1rem;
+        background: var(--sf-surface);
+        border: 1px solid var(--sf-line);
+        border-radius: var(--sf-radius);
+      }
+      @media (min-width: 48rem) {
+        .pairs li {
+          grid-template-columns: minmax(0, 1fr) 1.5rem minmax(0, 1fr);
+          align-items: center;
+        }
+        .pairs li > span:nth-child(2) {
+          text-align: center;
+        }
+      }
+      .pairs .arr,
+      .pairs .rule {
+        color: var(--sf-muted);
+      }
+      .pairs .arr {
+        display: none;
+      }
+      @media (min-width: 48rem) {
+        .pairs .arr {
+          display: block;
+        }
+      }
+
+      .guards {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+        gap: 0.75rem;
+      }
+      .guard {
+        display: grid;
+        gap: 0.6rem;
+        align-content: start;
+      }
+      .guard p {
+        margin: 0;
+        color: var(--sf-muted);
+      }
+      .roles {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+        gap: 0.75rem;
+      }
+      .roles ul {
+        margin: 0.75rem 0 0;
+        padding-left: 1.1rem;
+      }
+      .roles li + li {
+        margin-top: 0.35rem;
+      }
+      .roles .gold h3 {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+      }
+
+      .tools {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.75rem;
+        margin-bottom: 1rem;
+      }
+      .search {
+        flex: 1 1 16rem;
+        padding: 0.65rem 1rem;
+        font: inherit;
+        color: var(--sf-text);
+        background: var(--sf-surface);
+        border: 1px solid var(--sf-line-strong);
+        border-radius: 999px;
+      }
+      .search::placeholder {
+        color: var(--sf-muted);
+      }
+      .areas {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+      }
+      .areas .sel {
+        padding: 0.4rem 0.9rem;
+        font-size: 0.9rem;
+        border-radius: 999px;
+      }
+      .count {
+        margin: 0 0 0.75rem;
+        font-size: 0.9rem;
+        color: var(--sf-muted);
+      }
+      .files {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        border: 1px solid var(--sf-line);
+        border-radius: var(--sf-radius);
+        overflow: hidden;
+      }
+      .files li {
+        display: grid;
+        gap: 0.15rem;
+        padding: 0.7rem 1rem;
+        border-top: 1px solid var(--sf-line);
+      }
+      .files li:first-child {
+        border-top: 0;
+      }
+      .files .role {
+        color: var(--sf-muted);
+        font-size: 0.95rem;
+      }
+      .files a {
+        font: 0.85rem var(--sf-mono);
+        overflow-wrap: break-word;
+      }
+      @media (min-width: 48rem) {
+        .files li {
+          grid-template-columns: minmax(0, 20rem) minmax(0, 1fr) 7rem;
+          gap: 1rem;
+          align-items: baseline;
+        }
+        .files .chips {
+          justify-content: flex-end;
+        }
+      }
+      .empty {
+        padding: 1.25rem 1rem;
+        color: var(--sf-muted);
+      }
+
+      footer {
+        margin-top: 4rem;
+        padding: 2rem 0 3rem;
+        font-size: 0.9rem;
+        color: var(--sf-muted);
+        border-top: 1px solid var(--sf-line);
+      }
+      footer p {
+        margin: 0.25rem 0;
+      }
+      noscript p {
+        padding: 1rem;
+        margin: 1rem 0;
+        background: var(--sf-surface);
+        border-radius: var(--sf-radius);
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+          scroll-behavior: auto !important;
+        }
+        .sel:focus-visible,
+        a.doc:focus-visible {
+          transform: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="top">
+      <div class="wrap">
+        <a class="brand" href="#top">Sofaly</a>
+        <nav aria-label="Sections">
+          <a href="#app">Application</a>
+          <a href="#project">Project</a>
+          <a href="#files">Files</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main">
+      <div class="hero" id="top">
+        <div class="wrap">
+          <h1>Sofaly</h1>
+          <p class="lead">A personal LG C5 app for Xtream movies and series.</p>
+          <div class="facts" id="facts"></div>
+          <p class="snapshot" id="snapshot"></p>
+          <noscript><p>This guide needs JavaScript. The same facts live in the README and docs on GitHub.</p></noscript>
+        </div>
+      </div>
+
+      <section class="sec" id="app" aria-labelledby="app-h">
+        <div class="wrap">
+          <span class="cap">Part 1</span>
+          <h2 id="app-h">The application</h2>
+
+          <div class="block" id="scope-block">
+            <h3>What it does</h3>
+            <p class="sub">Version 1 scope and where each piece stands.</p>
+            <ul class="scope" id="scope"></ul>
+            <p class="note" id="scope-note"></p>
+          </div>
+
+          <div class="block">
+            <h3>Layers</h3>
+            <p class="sub">Select a box. The app talks to the server directly; nothing sits in between.</p>
+            <div class="split" id="layers"></div>
+          </div>
+
+          <div class="block">
+            <h3>Follow a flow</h3>
+            <p class="sub">Solid cards exist on main. Dashed cards are planned.</p>
+            <div id="flows"></div>
+          </div>
+
+          <div class="block">
+            <h3>From source to TV</h3>
+            <p class="sub">The same app takes six forms. Only the first is edited by hand.</p>
+            <ol class="pipe" id="pipe"></ol>
+          </div>
+
+          <div class="block">
+            <h3>What the TV taught us</h3>
+            <p class="sub">Measured on the real C5 with the probe.</p>
+            <ul class="pairs" id="findings"></ul>
+            <p class="note" id="findings-note"></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="sec" id="project" aria-labelledby="project-h">
+        <div class="wrap">
+          <span class="cap">Part 2</span>
+          <h2 id="project-h">How the project lives</h2>
+
+          <div class="block">
+            <h3>Who does what</h3>
+            <p class="sub">People and agents share one repository.</p>
+            <div class="actors" id="actors"></div>
+            <p class="note" id="actors-note"></p>
+          </div>
+
+          <div class="block">
+            <h3>Life of a change</h3>
+            <p class="sub">Select a step. Steps marked <span class="chip you">You</span> need your decision.</p>
+            <div class="split" id="life"></div>
+          </div>
+
+          <div class="block">
+            <h3>Adding a feature later</h3>
+            <p class="sub">The same loop, shortened.</p>
+            <ol class="loop" id="feature"></ol>
+          </div>
+
+          <div class="block">
+            <h3>Milestones</h3>
+            <p class="sub" id="ms-sub"></p>
+            <div class="mss" id="milestones"></div>
+          </div>
+
+          <div class="block">
+            <h3>Specs and docs</h3>
+            <p class="sub">Each file answers one question.</p>
+            <div class="grid" id="docs"></div>
+          </div>
+
+          <div class="block">
+            <h3>Guardrails</h3>
+            <div class="guards" id="guards"></div>
+          </div>
+
+          <div class="block">
+            <h3>You decide, agents do</h3>
+            <div class="roles" id="roles"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="sec" id="files" aria-labelledby="files-h">
+        <div class="wrap">
+          <span class="cap">Reference</span>
+          <h2 id="files-h">File map</h2>
+          <p class="sub">Every file on main, one line each. Press <kbd class="mono">/</kbd> to filter.</p>
+          <div class="tools">
+            <input
+              class="search"
+              id="q"
+              type="search"
+              placeholder="Filter files, e.g. main.ts"
+              aria-label="Filter files"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <div class="areas" id="areas" role="group" aria-label="Area"></div>
+          </div>
+          <p class="count" id="count" aria-live="polite"></p>
+          <ul class="files" id="filelist"></ul>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <p id="foot"></p>
+        <p>
+          Static page, not live. Update the DATA object in <span class="mono">docs/index.html</span> when the
+          repository changes.
+        </p>
+      </div>
+    </footer>
+
+    <script>
+      "use strict";
+
+      // Single source of truth. Every fact below was checked against main at the snapshot commit.
+      const DATA = {
+        repo: "https://github.com/mohcineyahia/sofaly-webos",
+        pages: "https://mohcineyahia.github.io/sofaly-webos/",
+        snapshot: { date: "21 Dec 2026", main: "24cb05e" },
+        today: "Home screen and TV probe",
+
+        scope: [
+          { t: "Sign in to an Xtream account", ms: "M2", st: ["wip", "In progress"] },
+          { t: "Browse movies, series, seasons, episodes", ms: "M3", st: ["tag", "Planned"] },
+          { t: "Play with the remote, jump 10 s", ms: "M4", st: ["tag", "Planned"] },
+          { t: "Pick audio and subtitles, adjust timing", ms: "M4", st: ["tag", "Planned"] },
+          { t: "Remember languages and resume playback", ms: "M5", st: ["tag", "Planned"] },
+          { t: "Prove what the C5 can play", ms: "M1", st: ["done", "Done"] },
+        ],
+        outOfScope: "Outside v1: live TV, multiple profiles, store publication, a transcoding server.",
+
+        nodes: [
+          {
+            id: "remote",
+            name: "Remote",
+            chips: [["done", "On main"]],
+            summary: "Arrows, OK and Back drive every screen.",
+            points: [
+              "Back is key 461, Escape, Backspace or GoBack. OK is Enter.",
+              "Focus is always visible, in gold.",
+              "Grid navigation arrives with the real screens (M3).",
+            ],
+            files: ["src/ui/keys.ts", "docs/DESIGN.md"],
+          },
+          {
+            id: "main",
+            name: "main.ts",
+            path: "src/main.ts",
+            chips: [["done", "On main"]],
+            summary: "The entry point. It picks the first screen.",
+            points: [
+              "A collector address in the launch parameters opens the probe.",
+              "Otherwise the home screen opens.",
+              "A relaunch with a collector address restarts the probe.",
+            ],
+            files: ["src/main.ts", "index.html"],
+          },
+          {
+            id: "ui",
+            name: "UI",
+            path: "src/ui/",
+            chips: [["done", "On main"], ["tag", "More planned"]],
+            summary: "Screens, remote keys and the look.",
+            points: [
+              "Home: wordmark, version, build mark, one button.",
+              "Probe: runs the checks, shows result tables, posts the report.",
+              "Design tokens live in tokens.css. Sign-in, catalog and player screens come in M3-M4.",
+            ],
+            files: [
+              "src/ui/welcome.ts",
+              "src/ui/probe.ts",
+              "src/ui/keys.ts",
+              "src/ui/tokens.css",
+              "src/ui/welcome.css",
+              "src/ui/probe.css",
+            ],
+          },
+          {
+            id: "player",
+            name: "Player",
+            path: "src/player/",
+            chips: [["done", "Probe only"], ["tag", "Player planned"]],
+            summary: "Video, audio tracks and subtitles.",
+            points: [
+              "Today: the capability probe plays synthetic clips, switches audio and loads WebVTT.",
+              "report.ts holds the report types and pure helpers.",
+              "Later: real playback, 10 s jumps, subtitle timing (M4).",
+            ],
+            files: ["src/player/probe.ts", "src/player/report.ts", "public/media/"],
+          },
+          {
+            id: "store",
+            name: "Store",
+            path: "src/store/",
+            chips: [["tag", "Placeholder"]],
+            summary: "Local state on the TV, kept in localStorage.",
+            points: [
+              "Planned: account, language choices, resume positions, catalog cache.",
+              "Credentials stay on the TV. localStorage is not a vault; this is a personal-device trade-off.",
+            ],
+            files: ["src/store/", "docs/SPEC.md"],
+          },
+          {
+            id: "api",
+            name: "API",
+            path: "src/api/",
+            chips: [["tag", "Placeholder"], ["wip", "M2 in progress"]],
+            summary: "A typed client for the Xtream player_api.php.",
+            points: [
+              "Six actions: movie and series categories, lists and details.",
+              "Builds playback URLs. They hold credentials, so they are never logged.",
+              "Tested only against a fake server with synthetic data.",
+            ],
+            files: ["src/api/", "docs/SPEC.md", "docs/ACCEPTANCE.md"],
+          },
+          {
+            id: "server",
+            name: "Xtream server",
+            chips: [["tag", "External"]],
+            summary: "Your provider. The app calls it directly.",
+            points: [
+              "Catalog over player_api.php, streams over movie and series URLs.",
+              "No relay of our own in v1.",
+              "Never contacted by tests or CI.",
+            ],
+            files: ["docs/SPEC.md", "docs/TV_CAPABILITIES.md"],
+          },
+        ],
+
+        flows: [
+          {
+            name: "Start-up",
+            status: ["done", "On main"],
+            steps: [
+              { t: "webOS opens the app page.", files: ["index.html"] },
+              { t: "main.ts reads the launch parameters.", files: ["src/main.ts"] },
+              { t: "No collector address: the home screen shows.", files: ["src/ui/welcome.ts"] },
+              { t: "The button Tester le téléviseur opens the probe.", files: ["src/ui/probe.ts"] },
+            ],
+          },
+          {
+            name: "TV probe",
+            status: ["done", "On main"],
+            steps: [
+              { t: "PC: npm run probe:tv starts a one-shot collector on the LAN.", files: ["scripts/probe-tv.mjs"] },
+              { t: "PC relaunches the app with the collector address.", files: ["scripts/webos.mjs"] },
+              { t: "The app sees the address and runs the probe.", files: ["src/main.ts", "src/player/probe.ts"] },
+              { t: "Synthetic clips play; audio switches; WebVTT loads.", files: ["public/media/"] },
+              { t: "The report is posted back to the collector.", files: ["src/ui/probe.ts"] },
+              { t: "The PC saves it (git-ignored). Findings go into the docs.", files: ["docs/TV_CAPABILITIES.md"] },
+            ],
+          },
+          {
+            name: "Watch a movie",
+            status: ["tag", "Planned"],
+            steps: [
+              { t: "Sign in once. Details stay on the TV.", files: ["src/store/"] },
+              { t: "API fetches categories and lists.", files: ["src/api/"] },
+              { t: "UI shows the catalog; the remote moves focus.", files: ["src/ui/"] },
+              { t: "Player streams the file straight from the server.", files: ["src/player/"] },
+              { t: "Subtitles load as external WebVTT.", files: ["docs/TV_CAPABILITIES.md"] },
+              { t: "Store keeps languages and the resume point.", files: ["src/store/"] },
+            ],
+          },
+        ],
+
+        pipeline: [
+          {
+            name: "Source",
+            where: "In git",
+            text: "What people and agents edit: TypeScript, CSS, media.",
+            files: ["src/main.ts", "index.html"],
+          },
+          {
+            name: "Vite output",
+            where: "Ignored: dist/",
+            text: "Plain files that also open from disk. appinfo.json is generated here.",
+            files: ["vite.config.ts"],
+          },
+          {
+            name: ".ipk",
+            where: "Ignored: ipk/",
+            text: "dist/ wrapped as one webOS package, then re-read and checked.",
+            files: ["scripts/package.mjs"],
+          },
+          {
+            name: "CI",
+            where: "GitHub Actions",
+            text: "Rebuilds from the commit, verifies it, keeps the .ipk for 14 days.",
+            files: [".github/workflows/ci.yml", "scripts/verify-ci-package.mjs"],
+          },
+          {
+            name: "Install",
+            where: "Your PC",
+            text: "Scripts install the checked package and launch it.",
+            files: ["scripts/tv.mjs", "docs/INSTALL_ON_TV.md"],
+          },
+          {
+            name: "TV",
+            where: "Real C5",
+            text: "Version and build mark match. Then the criteria run on the device.",
+            files: ["docs/ACCEPTANCE.md"],
+          },
+        ],
+
+        findings: [
+          ["MKV plays and its audio tracks switch", "Play files directly in video. No relay in v1."],
+          ["Embedded MKV subtitles are not exposed", "Load subtitles as external WebVTT."],
+          ["DTS and TrueHD do not play", "Known limit. No transcoding in v1."],
+          ["canPlayType answers empty for MKV", "Never gate playback on it."],
+          ["The runtime is Chromium 132", "Vite builds for chrome132."],
+        ],
+
+        actors: [
+          {
+            name: "You",
+            chip: ["you", "Human"],
+            text: "Ideas, priorities, approvals. Checks everything on the real TV.",
+            files: ["docs/ACCEPTANCE.md"],
+          },
+          {
+            name: "Project coordinator",
+            chip: ["tag", "Agent"],
+            text: "Copilot app in Project mode. Splits work into issues and delegates.",
+            files: [".github/copilot-instructions.md"],
+          },
+          {
+            name: "Child sessions",
+            chip: ["tag", "Agent"],
+            text: "One per issue: branch, small pull request, tests, docs.",
+            files: [".github/copilot-instructions.md"],
+          },
+          {
+            name: "Copilot review",
+            chip: ["tag", "Automation"],
+            text: "Reviews every pull request before merge.",
+            files: [],
+          },
+          {
+            name: "CI",
+            chip: ["tag", "Automation"],
+            text: "The required check ci runs on each pull request and on main.",
+            files: [".github/workflows/ci.yml"],
+          },
+        ],
+        actorsNote:
+          "The coordinator and child sessions run in the Copilot app, not in the repository. The repository keeps their rules and everything they produce: issues, branches, pull requests.",
+
+        life: [
+          {
+            name: "Idea",
+            gate: true,
+            summary: "You say what you want, in plain words.",
+            points: [
+              "Agents turn it into a scoped issue.",
+              "Ideas outside v1 wait: live TV, profiles, a store release, a relay.",
+            ],
+            files: ["docs/SPEC.md"],
+          },
+          {
+            name: "Issue",
+            summary: "One intent, one milestone.",
+            points: [
+              "Pass or fail criteria come from the acceptance doc.",
+              "The milestone shows where it sits on the roadmap.",
+            ],
+            files: ["docs/ACCEPTANCE.md", "docs/SPEC.md"],
+          },
+          {
+            name: "Plan",
+            gate: true,
+            summary: "The agent proposes a short plan and waits.",
+            points: [
+              "No implementation before your approval.",
+              "Options come with their trade-offs, so you can choose.",
+            ],
+            files: [".github/copilot-instructions.md"],
+          },
+          {
+            name: "Build",
+            summary: "A child session works on its own branch.",
+            points: [
+              "Small change, one intent.",
+              "Remote-first UI with visible focus.",
+              "Tests use the fake Xtream server and synthetic data only.",
+            ],
+            files: [".github/copilot-instructions.md", "docs/DESIGN.md"],
+          },
+          {
+            name: "Pull request",
+            summary: "Everything reaches main through a pull request.",
+            points: ["The ruleset blocks force-pushes and deleting main."],
+            files: [".github/copilot-instructions.md"],
+            ext: [["Ruleset on GitHub", "/rules"]],
+          },
+          {
+            name: "Review",
+            summary: "Copilot reviews the diff.",
+            points: [
+              "Real defects are fixed in the same pull request.",
+              "Theoretical remarks become follow-up issues.",
+            ],
+            files: [],
+          },
+          {
+            name: "CI",
+            summary: "The required check ci must pass.",
+            points: [
+              "Lint, typecheck, tests, build, package, verify.",
+              "The verified .ipk is uploaded as an artifact.",
+            ],
+            files: [".github/workflows/ci.yml", "scripts/verify-ci-package.mjs"],
+          },
+          {
+            name: "Merge",
+            gate: true,
+            summary: "You approve. The ruleset enforces a green ci.",
+            points: ["Merge commit into main.", "Merging is impossible while ci fails."],
+            files: [".github/copilot-instructions.md"],
+          },
+          {
+            name: "TV check",
+            gate: true,
+            summary: "Only the real C5 settles it.",
+            points: [
+              "Install the CI package; compare version and build mark.",
+              "Run the probe or the acceptance steps with the real remote.",
+              "Evidence goes into the docs.",
+            ],
+            files: ["docs/INSTALL_ON_TV.md", "docs/ACCEPTANCE.md", "docs/TV_CAPABILITIES.md"],
+          },
+        ],
+
+        feature: [
+          ["Your idea", true],
+          ["Issue and criteria", false],
+          ["Plan you approve", true],
+          ["Build, review, ci", false],
+          ["TV check", true],
+        ],
+
+        milestones: [
+          { n: 1, id: "M0", title: "Setup", state: "closed", open: 0, closed: 16, exit: "Reproducible delivery (V1)." },
+          { n: 2, id: "M1", title: "TV exploration", state: "closed", open: 0, closed: 8, exit: "Probes on the real TV (L1-L4, U3)." },
+          { n: 3, id: "M2", title: "Xtream client", state: "open", open: 4, closed: 0, exit: "Data rules and privacy (C1-C4, E1)." },
+          { n: 4, id: "M3", title: "TV UI", state: "open", open: 0, closed: 0, exit: "Browsing and navigation (C1-C4, U1-U2, U4)." },
+          { n: 5, id: "M4", title: "Player", state: "open", open: 1, closed: 0, exit: "Playback, audio, subtitles (L1-L4, U1-U4, R4)." },
+          { n: 6, id: "M5", title: "Comfort", state: "open", open: 0, closed: 0, exit: "Favorites, progress, search (R1-R4)." },
+          { n: 7, id: "M6", title: "Maintenance", state: "open", open: 0, closed: 0, exit: "Renewal and safe recovery (V2, R4)." },
+        ],
+
+        docs: [
+          ["README.md", "Entry point: scope, status, commands."],
+          ["docs/SPEC.md", "What v1 is: modules, data, limits."],
+          ["docs/ACCEPTANCE.md", "Pass or fail criteria and how evidence is kept."],
+          ["docs/TV_CAPABILITIES.md", "What the C5 was measured to play."],
+          ["docs/DESIGN.md", "Colors, type and focus."],
+          ["docs/INSTALL_ON_TV.md", "The safe order: ZIP, package, TV."],
+          [".github/copilot-instructions.md", "The rules every agent follows."],
+        ],
+
+        guards: [
+          {
+            name: "Ruleset on main",
+            text: "Pull request required. Check ci required. No force-push, no deletion.",
+            files: [],
+            ext: [["View rules", "/rules"]],
+          },
+          {
+            name: "CI",
+            text: "Pinned Node, npm ci, lint, typecheck, test, build, package, verify, upload.",
+            files: [".github/workflows/ci.yml"],
+          },
+          {
+            name: "Dependabot",
+            text: "Weekly updates for npm and GitHub Actions, grouped to keep pull requests few.",
+            files: [".github/dependabot.yml"],
+          },
+          {
+            name: "Privacy",
+            text: "No credentials, server URLs or TV addresses in the repository. Stream URLs are never logged.",
+            files: [".github/copilot-instructions.md", "docs/ACCEPTANCE.md"],
+          },
+        ],
+
+        you: [
+          "Ideas and priorities",
+          "Approve each plan and each merge",
+          "Check on the real C5 with the real remote",
+          "Type account details, only in the app on the TV",
+          "Spending and paid services",
+          "Repository visibility and security settings",
+          "Anything irreversible",
+          "Keep Developer Mode active on the TV",
+        ],
+        agents: [
+          "Write issues and specs",
+          "Implement in small pull requests",
+          "Test with synthetic data only",
+          "Fix review and CI findings",
+          "Prepare packages and evidence",
+          "Keep the docs current",
+        ],
+
+        areas: ["App", "Build", "Scripts", "Repo", "Docs", "Assets"],
+        files: [
+          ["src/main.ts", "App", "Entry point: opens the probe or the home screen."],
+          ["src/ui/welcome.ts", "App", "Home screen: wordmark, version, build mark, probe button."],
+          ["src/ui/welcome.css", "App", "Home screen styles."],
+          ["src/ui/welcome.test.ts", "App", "Tests for the home screen.", "test"],
+          ["src/ui/probe.ts", "App", "Probe screen: runs checks, shows tables, posts the report."],
+          ["src/ui/probe.css", "App", "Probe screen styles."],
+          ["src/ui/probe.test.ts", "App", "Tests for the probe screen.", "test"],
+          ["src/ui/keys.ts", "App", "Remote key helpers for Back and OK."],
+          ["src/ui/tokens.css", "App", "Design tokens: colors, spacing, type, focus."],
+          ["src/player/probe.ts", "App", "Capability probe: MIME checks, clips, audio switch, WebVTT."],
+          ["src/player/report.ts", "App", "Probe report types and pure helpers."],
+          ["src/player/report.test.ts", "App", "Tests for the report helpers.", "test"],
+          ["src/api/", "App", "Xtream client. Empty until M2 lands.", "placeholder"],
+          ["src/store/", "App", "Local state and persistence. Empty until later.", "placeholder"],
+          ["public/media/", "Assets", "Synthetic clips and subtitle files used by the probe."],
+          ["public/icon.png", "Assets", "App icon."],
+          ["public/largeIcon.png", "Assets", "Large app icon."],
+          ["index.html", "Build", "Page the TV loads; mounts the app."],
+          ["vite.config.ts", "Build", "Build setup: relative paths, chrome132, appinfo.json."],
+          ["vite.config.test.ts", "Build", "Checks the production build opens from disk.", "test"],
+          ["package.json", "Build", "Scripts, dependencies, Node pin."],
+          ["package-lock.json", "Build", "Exact dependency versions for npm ci."],
+          ["tsconfig.json", "Build", "Strict TypeScript settings."],
+          ["eslint.config.js", "Build", "Lint rules."],
+          [".nvmrc", "Build", "Node version used locally and in CI."],
+          [".editorconfig", "Build", "Shared editor settings."],
+          [".gitignore", "Build", "Keeps node_modules, dist, ipk, env files and probe results out."],
+          ["scripts/package.mjs", "Scripts", "Builds and verifies the .ipk from dist/."],
+          ["scripts/webos.mjs", "Scripts", "Shared helpers: read the .ipk, run checks, call the webOS CLI."],
+          ["scripts/webos.test.mjs", "Scripts", "Tests for the shared helpers.", "test"],
+          ["scripts/tv.mjs", "Scripts", "install:tv and launch:tv on the TV."],
+          ["scripts/probe-tv.mjs", "Scripts", "probe:tv: collects the probe report on the LAN."],
+          ["scripts/probe-tv.test.mjs", "Scripts", "Tests for probe:tv.", "test"],
+          ["scripts/verify-ci-package.mjs", "Scripts", "CI check: build mark and package match dist."],
+          ["scripts/verify-ci-package.test.mjs", "Scripts", "Tests for the CI check.", "test"],
+          ["scripts/make-clips.mjs", "Scripts", "Generates the synthetic clips with ffmpeg."],
+          [".github/workflows/ci.yml", "Repo", "The ci job on pull requests and main."],
+          [".github/dependabot.yml", "Repo", "Weekly dependency and Actions updates."],
+          [".github/copilot-instructions.md", "Repo", "Working rules for agents."],
+          ["README.md", "Repo", "Entry point and status."],
+          ["LICENSE", "Repo", "MIT license."],
+          ["docs/SPEC.md", "Docs", "Product scope and architecture."],
+          ["docs/ACCEPTANCE.md", "Docs", "Criteria, evidence rules, milestone exits."],
+          ["docs/TV_CAPABILITIES.md", "Docs", "What the C5 was measured to play."],
+          ["docs/DESIGN.md", "Docs", "Visual and interaction principles."],
+          ["docs/INSTALL_ON_TV.md", "Docs", "Install and verify on the TV, step by step."],
+          ["docs/index.html", "Docs", "This guide. A static snapshot, not part of the TV app."],
+        ],
+      };
+
+      const $ = (s, r = document) => r.querySelector(s);
+      const el = (tag, props, ...kids) => {
+        const n = document.createElement(tag);
+        for (const [k, v] of Object.entries(props || {})) {
+          if (v == null || v === false) continue;
+          if (k === "class") n.className = v;
+          else if (k === "text") n.textContent = v;
+          else n.setAttribute(k, v === true ? "" : v);
+        }
+        for (const kid of kids.flat()) if (kid != null && kid !== false) n.append(kid);
+        return n;
+      };
+      const url = (p) => `${DATA.repo}/${p.endsWith("/") ? "tree" : "blob"}/main/${p.replace(/\/$/, "")}`;
+      // Paths may only break after a slash, never inside a name.
+      const wrap = (p) =>
+        p.split("/").flatMap((s, i, a) => (i < a.length - 1 ? [`${s}/`, document.createElement("wbr")] : [s]));
+      const link = (p) => el("a", { class: "file", href: url(p), target: "_blank", rel: "noopener" }, wrap(p));
+      const ext = (label, path) =>
+        el("a", { class: "file", href: DATA.repo + path, target: "_blank", rel: "noopener" }, label);
+      const chip = (kind, text) => el("span", { class: `chip ${kind}` }, text);
+      const num = (i) => el("span", { class: "num", "aria-hidden": "true", text: String(i + 1) });
+
+      // Selection group: one pressed button, arrow keys move between buttons.
+      function bindGroup(buttons, onSelect) {
+        const select = (i, focus) => {
+          buttons.forEach((b, j) => b.setAttribute("aria-pressed", String(i === j)));
+          if (focus) buttons[i].focus();
+          onSelect(i);
+        };
+        buttons.forEach((b, i) => {
+          b.addEventListener("click", () => select(i));
+          b.addEventListener("keydown", (e) => {
+            const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+            if (!d) return;
+            e.preventDefault();
+            select((i + d + buttons.length) % buttons.length, true);
+          });
+        });
+        return select;
+      }
+
+      function fillPanel(host, p) {
+        const files = p.files || [];
+        const extras = p.ext || [];
+        host.replaceChildren(
+          ...[
+            el("div", { class: "panel-head" }, el("h3", { text: p.name }), el("div", { class: "chips" }, p.chips.map(([k, t]) => chip(k, t)))),
+            p.path ? el("p", { class: "mono muted", text: p.path }) : null,
+            el("p", { class: "summary", text: p.summary }),
+            el("ul", { class: "points" }, p.points.map((t) => el("li", { text: t }))),
+            files.length || extras.length
+              ? el(
+                  "div",
+                  {},
+                  el("span", { class: "cap", text: "Files" }),
+                  el("div", { class: "filechips" }, [...files.map(link), ...extras.map(([l, q]) => ext(l, q))]),
+                )
+              : null,
+          ].filter(Boolean),
+        );
+      }
+
+      function renderHero() {
+        const done = DATA.milestones.filter((m) => m.state === "closed").length;
+        const next = DATA.milestones.find((m) => m.state === "open");
+        const fact = (cap, val) => el("div", { class: "fact" }, el("span", { class: "cap", text: cap }), el("strong", { text: val }));
+        $("#facts").append(
+          fact("On main today", DATA.today),
+          fact("Milestones done", `${done} of ${DATA.milestones.length}`),
+          fact("Current focus", `${next.id} - ${next.title}`),
+        );
+        $("#snapshot").append(
+          `Snapshot of main, ${DATA.snapshot.date}, commit `,
+          el("a", { href: `${DATA.repo}/commit/${DATA.snapshot.main}`, target: "_blank", rel: "noopener", class: "mono", text: DATA.snapshot.main }),
+          ". ",
+          el("a", { href: DATA.repo, target: "_blank", rel: "noopener", text: "Open the repository" }),
+          ".",
+        );
+        $("#foot").append(
+          "Published from ",
+          el("span", { class: "mono", text: "main /docs" }),
+          " by GitHub Pages at ",
+          el("a", { href: DATA.pages, text: DATA.pages.replace("https://", "") }),
+          ".",
+        );
+      }
+
+      function renderScope() {
+        $("#scope").append(
+          ...DATA.scope.map((s) => el("li", {}, el("span", { text: s.t }), el("span", { class: "chips" }, el("span", { class: "ms", text: s.ms }), chip(...s.st)))),
+        );
+        $("#scope-note").textContent = DATA.outOfScope;
+      }
+
+      function renderLayers() {
+        const host = $("#layers");
+        const N = Object.fromEntries(DATA.nodes.map((n) => [n.id, n]));
+        const node = (id, solo) => {
+          const n = N[id];
+          return el(
+            "button",
+            { type: "button", class: `sel dnode${solo ? " solo" : ""}`, "aria-pressed": "false" },
+            el("strong", { text: n.name }),
+            n.path ? el("span", { class: "path", text: n.path }) : null,
+            chip(...n.chips[0]),
+          );
+        };
+        const arrow = (t) =>
+          el("div", { class: "arrow" }, el("span", { "aria-hidden": "true", text: "\u2193" }), t ? el("span", { text: t }) : null);
+        const row3 = (a, b, c) => el("div", { class: "dgrid" }, [a, b, c].map((t) => (t == null ? el("span") : arrow(t))));
+        const diagram = el(
+          "div",
+          { class: "diagram" },
+          node("remote", true),
+          arrow("key events"),
+          el(
+            "div",
+            { class: "tvbox" },
+            el("span", { class: "tvlabel", text: "LG C5 - webOS - one web app" }),
+            node("main"),
+            arrow("opens a screen"),
+            node("ui"),
+            row3("plays", "saves", "asks"),
+            el("div", { class: "dgrid" }, node("player"), node("store"), node("api")),
+            row3("streams", null, "catalog"),
+          ),
+          node("server", true),
+        );
+        const panel = el("div", { class: "panel card", "aria-live": "polite" });
+        const buttons = [...diagram.querySelectorAll("button.dnode")];
+        const select = bindGroup(buttons, (i) => fillPanel(panel, N[["remote", "main", "ui", "player", "store", "api", "server"][i]]));
+        host.append(diagram, panel);
+        select(2);
+      }
+
+      function renderFlows() {
+        const host = $("#flows");
+        const tabs = el("div", { class: "tabs", role: "group", "aria-label": "Flows" });
+        const out = el("div", { "aria-live": "polite" });
+        const buttons = DATA.flows.map((f) => el("button", { type: "button", class: "sel", "aria-pressed": "false" }, el("strong", { text: f.name }), chip(...f.status)));
+        tabs.append(...buttons);
+        const select = bindGroup(buttons, (i) => {
+          const f = DATA.flows[i];
+          out.replaceChildren(
+            el(
+              "ol",
+              { class: `steps${f.status[0] === "done" ? "" : " planned"}` },
+              f.steps.map((s, n) => el("li", {}, num(n), el("p", { text: s.t }), el("div", { class: "filechips" }, s.files.map(link)))),
+            ),
+          );
+        });
+        host.append(tabs, out);
+        select(0);
+      }
+
+      function renderPipeline() {
+        $("#pipe").append(
+          ...DATA.pipeline.map((s, n) =>
+            el("li", {}, num(n), el("h4", { text: s.name }), chip("tag", s.where), el("p", { class: "muted", text: s.text }), el("div", { class: "filechips" }, s.files.map(link))),
+          ),
+        );
+      }
+
+      function renderFindings() {
+        $("#findings").append(
+          ...DATA.findings.map(([a, b]) => el("li", {}, el("span", { text: a }), el("span", { class: "arr", "aria-hidden": "true", text: "\u2192" }), el("span", { class: "rule", text: b }))),
+        );
+        $("#findings-note").append(
+          "Source: ",
+          link("docs/TV_CAPABILITIES.md"),
+          " Audible audio switching is still unverified: ",
+          el("a", { href: `${DATA.repo}/issues/39`, target: "_blank", rel: "noopener", text: "issue #39" }),
+          ".",
+        );
+      }
+
+      function renderActors() {
+        $("#actors").append(
+          ...DATA.actors.map((a) =>
+            el("div", { class: "card actor" }, el("div", { class: "panel-head" }, el("h3", { text: a.name }), chip(...a.chip)), el("p", { text: a.text }), a.files.length ? el("div", { class: "filechips" }, a.files.map(link)) : null),
+          ),
+        );
+        $("#actors-note").textContent = DATA.actorsNote;
+      }
+
+      function renderLife() {
+        const host = $("#life");
+        const list = el("div", { class: "lifelist", role: "group", "aria-label": "Steps" });
+        const panel = el("div", { class: "panel card", "aria-live": "polite" });
+        const buttons = DATA.life.map((s, i) =>
+          el("button", { type: "button", class: "sel", "aria-pressed": "false" }, num(i), el("strong", { text: s.name }), s.gate ? chip("you", "You") : el("span")),
+        );
+        list.append(...buttons);
+        const select = bindGroup(buttons, (i) => {
+          const s = DATA.life[i];
+          fillPanel(panel, { ...s, chips: s.gate ? [["you", "You decide"]] : [["tag", "Agents and automation"]] });
+        });
+        host.append(list, panel);
+        select(0);
+      }
+
+      function renderFeature() {
+        $("#feature").append(...DATA.feature.map(([t, you]) => el("li", {}, el("span", { class: `step${you ? " you" : ""}`, text: t }))));
+      }
+
+      function renderMilestones() {
+        const done = DATA.milestones.filter((m) => m.state === "closed").length;
+        $("#ms-sub").append(
+          `${done} of ${DATA.milestones.length} done at the snapshot. `,
+          el("a", { href: `${DATA.repo}/milestones`, target: "_blank", rel: "noopener", text: "Live status on GitHub" }),
+          ".",
+        );
+        $("#milestones").append(
+          ...DATA.milestones.map((m) => {
+            const total = m.open + m.closed;
+            const pct = total ? Math.round((m.closed / total) * 100) : 0;
+            const isDone = m.state === "closed";
+            const counts = total ? `${m.closed} of ${total} issues closed` : "No issues yet";
+            return el(
+              "div",
+              { class: "card ms-card" },
+              el(
+                "div",
+                { class: "ms-top" },
+                el("h3", {}, el("a", { href: `${DATA.repo}/milestone/${m.n}`, target: "_blank", rel: "noopener", text: `${m.id} ${m.title}` })),
+                chip(isDone ? "done" : m.open ? "wip" : "tag", isDone ? "Done" : m.open ? "In progress" : "Planned"),
+              ),
+              el("div", { class: `bar${isDone ? " done" : ""}`, style: `--p:${pct}%`, role: "img", "aria-label": `${pct}% closed` }, el("i")),
+              el("p", { text: `${counts}. ${m.exit}` }),
+            );
+          }),
+        );
+      }
+
+      function renderDocs() {
+        $("#docs").append(
+          ...DATA.docs.map(([p, t]) => el("a", { class: "doc", href: url(p), target: "_blank", rel: "noopener" }, el("strong", {}, wrap(p)), el("span", { text: t }))),
+        );
+      }
+
+      function renderGuards() {
+        $("#guards").append(
+          ...DATA.guards.map((g) =>
+            el("div", { class: "card guard" }, el("h3", { text: g.name }), el("p", { text: g.text }), el("div", { class: "filechips" }, [...g.files.map(link), ...(g.ext || []).map(([l, q]) => ext(l, q))])),
+          ),
+        );
+      }
+
+      function renderRoles() {
+        const list = (items) => el("ul", {}, items.map((t) => el("li", { text: t })));
+        $("#roles").append(
+          el("div", { class: "card gold" }, el("h3", {}, chip("you", "You"), "decide"), list(DATA.you)),
+          el("div", { class: "card" }, el("h3", { text: "Agents do" }), list(DATA.agents)),
+        );
+      }
+
+      function renderFiles() {
+        const state = { area: "All", q: "" };
+        const names = ["All", ...DATA.areas];
+        const areaBtns = names.map((a) => el("button", { type: "button", class: "sel", "aria-pressed": "false" }, a));
+        $("#areas").append(...areaBtns);
+        const input = $("#q");
+        const list = $("#filelist");
+        const count = $("#count");
+        const draw = () => {
+          const q = state.q.trim().toLowerCase();
+          const rows = DATA.files.filter(([p, a, t, k]) => (state.area === "All" || a === state.area) && (!q || `${p} ${t} ${a} ${k || ""}`.toLowerCase().includes(q)));
+          list.replaceChildren(
+            ...(rows.length
+              ? rows.map(([p, a, t, k]) =>
+                  el(
+                    "li",
+                    {},
+                    el("a", { href: url(p), target: "_blank", rel: "noopener" }, wrap(p)),
+                    el("span", { class: "role", text: t }),
+                    el("span", { class: "chips" }, chip("tag", a), k ? chip("tag", k === "test" ? "Test" : "Placeholder") : null),
+                  ),
+                )
+              : [el("li", { class: "empty", text: "No file matches. Clear the filter to see all." })]),
+          );
+          count.textContent = `${rows.length} of ${DATA.files.length} files`;
+        };
+        const select = bindGroup(areaBtns, (i) => {
+          state.area = names[i];
+          draw();
+        });
+        input.addEventListener("input", () => {
+          state.q = input.value;
+          draw();
+        });
+        input.addEventListener("keydown", (e) => {
+          if (e.key === "Escape" && input.value) {
+            input.value = "";
+            state.q = "";
+            draw();
+          }
+        });
+        document.addEventListener("keydown", (e) => {
+          const t = e.target;
+          if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+          if (t instanceof HTMLElement && (t.isContentEditable || /^(input|textarea|select)$/i.test(t.tagName))) return;
+          e.preventDefault();
+          $("#files").scrollIntoView();
+          input.focus();
+        });
+        select(0);
+      }
+
+      renderHero();
+      renderScope();
+      renderLayers();
+      renderFlows();
+      renderPipeline();
+      renderFindings();
+      renderActors();
+      renderLife();
+      renderFeature();
+      renderMilestones();
+      renderDocs();
+      renderGuards();
+      renderRoles();
+      renderFiles();
+    </script>
+  </body>
+</html>
