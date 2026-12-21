@@ -60,6 +60,15 @@
   color: var(--color-text-muted);
 }
 
+.detail-summary:focus {
+  outline: 3px solid var(--color-focus);
+  outline-offset: var(--space-1);
+}
+
+.detail-summary-cue {
+  font-size: var(--font-caption);
+}
+
 .detail-controls {
   flex: 0 0 auto;
 }

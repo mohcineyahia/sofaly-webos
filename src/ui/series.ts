@@ -32,6 +32,11 @@ export function seriesDetail(app: App, series: Series): Screen {
   seasonRow.setAttribute("role", "group");
   seasonRow.setAttribute("aria-label", "Saisons");
   seasonRow.hidden = true;
+  const summaryCue = document.createElement("p");
+  summaryCue.className = "status-message detail-summary-cue";
+  summaryCue.hidden = true;
+  summaryCue.textContent = "Haut : lire le résumé";
+  view.summary.tabIndex = -1;
   const omitted = document.createElement("p");
   omitted.className = "status-message detail-omitted";
   omitted.hidden = true;
@@ -41,6 +46,7 @@ export function seriesDetail(app: App, series: Series): Screen {
   episodeColumn.setAttribute("aria-label", "Épisodes");
   episodeColumn.hidden = true;
   view.controls.replaceChildren(
+    summaryCue,
     seasonRow,
     omitted,
     view.status.element,
@@ -53,16 +59,31 @@ export function seriesDetail(app: App, series: Series): Screen {
   const leave = () => app.stack.dismiss(screen);
   let applied: number | null = null;
   let inEpisodes = false;
+  let readingSummary = false;
+  let details: SeriesDetails | undefined;
+
+  function summaryOverflows() {
+    return !!details && view.summary.scrollHeight > view.summary.clientHeight;
+  }
+
+  function updateSummaryCue() {
+    summaryCue.hidden = !readingSummary && (inEpisodes || !summaryOverflows());
+    summaryCue.textContent = readingSummary
+      ? "Haut / Bas : défiler · OK ou Retour : quitter le résumé"
+      : "Haut : lire le résumé";
+  }
 
   function focusSeason() {
     if (applied !== null) seasons.index = applied;
     inEpisodes = false;
+    updateSummaryCue();
     seasons.focus();
   }
 
   function enterEpisodes() {
     if (episodes.items.length === 0) return false;
     inEpisodes = true;
+    updateSummaryCue();
     episodes.focus();
     return true;
   }
@@ -114,7 +135,6 @@ export function seriesDetail(app: App, series: Series): Screen {
     focusSeason();
   }
 
-  let details: SeriesDetails | undefined;
   function render(result: SeriesDetails) {
     if (
       result.id !== series.id ||
@@ -158,13 +178,30 @@ export function seriesDetail(app: App, series: Series): Screen {
       if (!started) {
         started = true;
         void request.start();
-      } else if (inEpisodes) {
+        return;
+      }
+      updateSummaryCue();
+      if (inEpisodes) {
         episodes.focus();
       } else if (!view.status.focus()) {
         seasons.focus();
       }
     },
     handleKey(key) {
+      if (readingSummary) {
+        if (key === "back" || key === "ok") {
+          readingSummary = false;
+          updateSummaryCue();
+          if (!view.status.focus()) seasons.focus();
+          return true;
+        }
+        if (key === "up" || key === "down") {
+          const before = view.summary.scrollTop;
+          view.summary.scrollTop += key === "down" ? 160 : -160;
+          return view.summary.scrollTop !== before;
+        }
+        return false;
+      }
       if (inEpisodes) {
         if (key === "back" || (key === "up" && episodes.index === 0)) {
           focusSeason();
@@ -181,6 +218,11 @@ export function seriesDetail(app: App, series: Series): Screen {
           }
           return moved;
         }
+      } else if (key === "up" && summaryOverflows()) {
+        readingSummary = true;
+        updateSummaryCue();
+        view.summary.focus({ preventScroll: true });
+        return true;
       } else if (seasons.current) {
         if (key === "left" || key === "right") {
           return seasons.move(key === "left" ? -1 : 1);

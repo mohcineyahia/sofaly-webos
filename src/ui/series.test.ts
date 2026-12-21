@@ -98,6 +98,38 @@ test("unknown lists and omitted episodes are disclosed separately, and unknown f
   );
 });
 
+test("Up opens a clipped summary for remote scrolling and Back restores the strip", async () => {
+  const { app, fake } = fixture;
+  fake.override("get_series_info", {
+    body: {
+      info: { plot: "Synopsis synthétique. ".repeat(120) },
+      seasons: [{ season_number: 1 }],
+    },
+  });
+  const detail = seriesDetail(app, series);
+  const poster = openFromPoster(app, detail);
+  const summary = detail.element.querySelector("header");
+  if (!summary) throw new Error("Missing summary");
+  Object.defineProperties(summary, {
+    clientHeight: { value: 300 },
+    scrollHeight: { value: 960 },
+  });
+  await expectFocus("Saison 1");
+  const season = document.activeElement;
+  const press = app.stack.handleKey.bind(app.stack);
+  expect(detail.element.querySelector(".detail-summary-cue")?.textContent).toBe(
+    "Haut : lire le résumé",
+  );
+  expect(press("up")).toBe(true);
+  expect(document.activeElement).toBe(summary);
+  expect(press("down")).toBe(true);
+  expect(summary.scrollTop).toBeGreaterThan(0);
+  expect(press("back")).toBe(true);
+  expect(document.activeElement).toBe(season);
+  press("back");
+  expect(document.activeElement).toBe(poster);
+});
+
 test("a reply arriving after Back cannot populate the dismissed series or steal focus", async () => {
   const { app } = fixture;
   const fetch = globalThis.fetch;
