@@ -114,7 +114,7 @@ M0 is the current stage; these milestones describe planned work, not completed f
 
 ## Open questions
 
-- ~~What are the exact webOS and Chromium versions on the C5?~~ Answered in M1: Chromium 132, firmware 43.22.04 ([TV capabilities](TV_CAPABILITIES.md)).
+- What are the exact webOS and Chromium versions on the C5? Measured in M1: Chromium 132 and firmware 43.22.04 ([TV capabilities](TV_CAPABILITIES.md)); the app does not see the exact webOS release.
 - Which extensions, containers and audio codecs does the server actually provide?
 - Can `get_vod_info` identify an eligible external subtitle file for a movie and its exact cut?
 - Independently, can `get_series_info` identify one for a specific episode and cut?

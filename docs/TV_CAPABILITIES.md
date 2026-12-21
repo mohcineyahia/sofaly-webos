@@ -4,52 +4,52 @@ Measured on 21 December 2026 with the M1 capability probe (`npm run probe:tv`) o
 
 ## Summary
 
-| Question from the brief | Answer on the C5 |
-|---|---|
-| webOS and Chromium version | Chromium **132.0.6834.207** (user agent `Web0S; Linux/SmartTV … Chrome/132.0.6834.207 … WebAppManager`). The webOS bridge reports firmware 43.22.04 and model `OLED65C54LA`. |
-| `HTMLMediaElement.audioTracks` | **Supported.** `audioTracks` and `videoTracks` exist; language tags from the container are exposed (`fr`, `en`). |
-| MKV playback | **Plays** (H.264 + AAC/AC3/EAC3/Opus/FLAC), although `canPlayType("video/x-matroska")` returns `""` and MediaSource rejects it. Do not gate playback on `canPlayType` for MKV. |
-| MKV embedded audio tracks | **Exposed and switchable.** The MKV with FR AAC + EN AC3 lists two tracks, FR enabled first. |
-| Track switching FR → EN → FR, before and after a seek | **Works** for MKV and MP4: each switch reads back as enabled and playback keeps advancing; the seek completes. Audible output was not checked (see limits). |
-| MKV embedded subtitles (SRT, ASS) | **Not exposed.** `textTracks` is empty. Same for MP4 `mov_text`. |
-| External WebVTT | **Works.** `<track>` with a packaged `.vtt` loads (3 cues each) and FR/EN switching works. |
-| Video codecs | H.264, HEVC (`hvc1` and `hev1`), AV1 and VP9 all report `probably`, are accepted by MediaSource and play. |
-| Audio codecs | AAC, AC3, EAC3, Opus and FLAC play and expose a track. **DTS and TrueHD are not supported:** `canPlayType` is `""`, and in MKV the video plays but no audio track is exposed. |
-| HLS | `canPlayType` returns `maybe`; MediaSource does not accept the HLS MIME type. Not exercised with a stream. |
+| Question from the brief                               | Answer on the C5                                                                                                                                                                                                                                   |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| webOS and Chromium version                            | Chromium **132.0.6834.207** (user agent `Web0S; Linux/SmartTV … Chrome/132.0.6834.207 … WebAppManager`). The webOS bridge reports firmware 43.22.04 and model `OLED65C54LA`. The exact webOS release is not visible to the app and remains open.   |
+| `HTMLMediaElement.audioTracks`                        | **Supported.** `audioTracks` and `videoTracks` exist; language tags from the container are exposed (`fr`, `en`).                                                                                                                                   |
+| MKV playback                                          | **Plays** (H.264 + AAC/AC3/EAC3/Opus/FLAC), although `canPlayType("video/x-matroska")` returns `""` and MediaSource rejects it. Do not gate playback on `canPlayType` for MKV.                                                                     |
+| MKV embedded audio tracks                             | **Exposed and switchable.** The MKV with FR AAC + EN AC3 lists two tracks, FR enabled first.                                                                                                                                                       |
+| Track switching FR → EN → FR, before and after a seek | **Works** for MKV and MP4: each switch reads back as enabled and playback keeps advancing; the seek completes. Audible output was not checked (see limits).                                                                                        |
+| MKV embedded subtitles (SRT, ASS)                     | **Not exposed in the tested files.** `textTracks` was empty for the MKV (SRT + ASS) and the MP4 (`mov_text`).                                                                                                                                      |
+| External WebVTT                                       | **Loads.** A packaged `.vtt` in `<track>` fired `load` with 3 cues for FR and for EN. On-screen rendering, timing and visible FR/EN switching were not checked.                                                                                    |
+| Video codecs                                          | The H.264, HEVC (`hvc1`), AV1 and VP9 clips play. `canPlayType` and `MediaSource.isTypeSupported` also accept HEVC `hev1`, but no `hev1` clip and no MediaSource playback were tested.                                                             |
+| Audio codecs                                          | The AAC, AC3, EAC3, Opus and FLAC clips play and expose an audio track; sound was not checked. **DTS and TrueHD look unsupported:** `canPlayType` is `""`, and in the tested MKVs the video played with no audio track listed at `loadedmetadata`. |
+| HLS                                                   | `canPlayType` returns `maybe`; MediaSource does not accept the HLS MIME type. Not exercised with a stream.                                                                                                                                         |
 
 ## Details
 
 ### Announced formats
 
-| Format | MIME type | `canPlayType` | MediaSource |
-|---|---|---|---|
-| H.264 (MP4) | `video/mp4; codecs="avc1.4D401E"` | probably | yes |
-| HEVC hvc1 (MP4) | `video/mp4; codecs="hvc1.1.6.L93.B0"` | probably | yes |
-| HEVC hev1 (MP4) | `video/mp4; codecs="hev1.1.6.L93.B0"` | probably | yes |
-| AV1 (MP4) | `video/mp4; codecs="av01.0.05M.08"` | probably | yes |
-| VP9 (WebM) | `video/webm; codecs="vp9"` | probably | yes |
-| AAC | `audio/mp4; codecs="mp4a.40.2"` | probably | yes |
-| AC3 | `audio/mp4; codecs="ac-3"` | probably | yes |
-| EAC3 | `audio/mp4; codecs="ec-3"` | probably | yes |
-| DTS / DTS-HD | `audio/mp4; codecs="dtsc"` / `"dtsh"` | — | no |
-| TrueHD | `audio/mp4; codecs="mlpa"` | — | no |
-| Opus | `audio/webm` and `audio/mp4; codecs="opus"` | probably | yes |
-| FLAC | `audio/mp4; codecs="flac"` | probably | yes |
-| MKV | `video/x-matroska`, `audio/x-matroska` | — | no |
-| HLS | `application/vnd.apple.mpegurl` | maybe | no |
+| Format          | MIME type                                   | `canPlayType` | MediaSource |
+| --------------- | ------------------------------------------- | ------------- | ----------- |
+| H.264 (MP4)     | `video/mp4; codecs="avc1.4D401E"`           | probably      | yes         |
+| HEVC hvc1 (MP4) | `video/mp4; codecs="hvc1.1.6.L93.B0"`       | probably      | yes         |
+| HEVC hev1 (MP4) | `video/mp4; codecs="hev1.1.6.L93.B0"`       | probably      | yes         |
+| AV1 (MP4)       | `video/mp4; codecs="av01.0.05M.08"`         | probably      | yes         |
+| VP9 (WebM)      | `video/webm; codecs="vp9"`                  | probably      | yes         |
+| AAC             | `audio/mp4; codecs="mp4a.40.2"`             | probably      | yes         |
+| AC3             | `audio/mp4; codecs="ac-3"`                  | probably      | yes         |
+| EAC3            | `audio/mp4; codecs="ec-3"`                  | probably      | yes         |
+| DTS / DTS-HD    | `audio/mp4; codecs="dtsc"` / `"dtsh"`       | —             | no          |
+| TrueHD          | `audio/mp4; codecs="mlpa"`                  | —             | no          |
+| Opus            | `audio/webm` and `audio/mp4; codecs="opus"` | probably      | yes         |
+| FLAC            | `audio/mp4; codecs="flac"`                  | probably      | yes         |
+| MKV             | `video/x-matroska`, `audio/x-matroska`      | —             | no          |
+| HLS             | `application/vnd.apple.mpegurl`             | maybe         | no          |
 
 ### Clip playback
 
 All 13 clips loaded metadata and played (current time advanced). Audio tracks listed by the element:
 
-| Clip | Audio tracks |
-|---|---|
-| MP4 H.264, HEVC, AV1 + AAC | 1 (no language) |
-| WebM VP9 + Opus | 1 (`und`) |
+| Clip                            | Audio tracks                        |
+| ------------------------------- | ----------------------------------- |
+| MP4 H.264, HEVC, AV1 + AAC      | 1 (no language)                     |
+| WebM VP9 + Opus                 | 1 (`und`)                           |
 | MP4 two AAC tracks + `mov_text` | `fr` (enabled), `en`; no text track |
 | MKV AAC FR + AC3 EN + SRT + ASS | `fr` (enabled), `en`; no text track |
-| MKV AAC, AC3, EAC3, Opus, FLAC | 1 (`und`) |
-| MKV DTS, TrueHD | **none** (video only) |
+| MKV AAC, AC3, EAC3, Opus, FLAC  | 1 (`und`)                           |
+| MKV DTS, TrueHD                 | **none** (video only)               |
 
 Chromium's decoder byte counters stayed at 0 for every clip, including working ones: the TV decodes in its platform media pipeline, so these counters cannot prove or disprove audio decoding on webOS.
 
@@ -61,8 +61,8 @@ Chromium's decoder byte counters stayed at 0 for every clip, including working o
 
 - **Build target:** Vite and TypeScript now target Chromium 132 (`chrome132`, ES2022), replacing the provisional `es2017`.
 - **Player (M4):** play MP4 and MKV directly through `<video>`; choose audio with `audioTracks` by language. Never rely on `canPlayType` for MKV.
-- **Subtitles:** embedded MKV/MP4 subtitles are not available to the app. v1 subtitles must come from an external WebVTT file (or a source converted to WebVTT in the app). Cross-origin `.vtt` from a server will additionally need CORS or a fetch-and-cue path; this was not tested.
-- **DTS and TrueHD:** a movie whose only audio is DTS or TrueHD will play without sound. The player must detect a missing audio track and tell the viewer, or select another track when one exists.
+- **Subtitles:** the tested embedded subtitles were not exposed, so in practice the SPEC order (usable embedded text first, otherwise an eligible external file) will mostly fall back to external WebVTT. A `.vtt` fetched from another origin still needs the server to allow that read; this was not tested.
+- **DTS and TrueHD:** a movie whose only audio is DTS or TrueHD will probably play without sound. An empty or pending track list stays "unknown" (L2), not proof of absence; the player should prefer another language-matching track when one is listed and tell the viewer when none is.
 - **Plan B:** the FFmpeg relay (PC or NAS converting to HLS + WebVTT) remains **out of v1**. It is the documented path for DTS/TrueHD-only files and for embedded-only subtitles if external WebVTT proves insufficient with the real server.
 
 ## Limits and open questions
