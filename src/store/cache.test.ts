@@ -129,3 +129,26 @@ test("entry names cannot escape the cache prefix", () => {
   const { cache } = setup();
   expect(() => cache.write("../account", movies(1))).toThrow();
 });
+
+test("storage read failures become a miss or a memory fallback", () => {
+  const { storage, cache } = setup();
+  cache.write("other", movies(1));
+  const fresh = new CatalogCache(storage, SCOPE);
+  storage.getItem = () => {
+    throw new Error("read failed");
+  };
+  expect(fresh.read("vod")).toBeNull();
+  expect(fresh.write("vod", movies(2))).toBe(false);
+  expect(fresh.read("vod")).toMatchObject({ stored: false, data: movies(2) });
+});
+
+test("a removal that does not stick is not counted, so the budget still holds", () => {
+  const { storage, cache, clock } = setup();
+  const big = movies(12000);
+  expect(cache.write("one", big)).toBe(true);
+  storage.removeItem = () => {};
+  clock.now += 1;
+  expect(cache.write("two", big)).toBe(false);
+  expect(cache.size()).toBeLessThanOrEqual(CACHE_BUDGET_BYTES);
+  expect(cache.read("two")).toMatchObject({ stored: false, data: big });
+});

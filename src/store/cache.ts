@@ -50,7 +50,13 @@ export class CatalogCache {
     const key = this.key(name);
     let entry = this.memory.get(name);
     if (!entry) {
-      const saved = this.decode(this.storage.getItem(key));
+      let raw: string | null;
+      try {
+        raw = this.storage.getItem(key);
+      } catch {
+        return null; // An unreadable store is a cache miss.
+      }
+      const saved = this.decode(raw);
       if (!saved) return null;
       entry = { ...saved, stored: true };
       this.memory.set(name, entry);
@@ -71,13 +77,17 @@ export class CatalogCache {
     const value = JSON.stringify({ savedAt, data });
     const size = bytes(key, value);
     let stored = false;
-    if (size <= CACHE_BUDGET_BYTES) {
-      this.evict(CACHE_BUDGET_BYTES - size, key);
-      stored = this.trySet(key, value);
-      if (!stored) {
-        this.evict(0, key);
+    try {
+      // Write only when eviction confirmed enough room, so the budget holds.
+      if (
+        size <= CACHE_BUDGET_BYTES &&
+        this.evict(CACHE_BUDGET_BYTES - size, key)
+      ) {
         stored = this.trySet(key, value);
+        if (!stored && this.evict(0, key)) stored = this.trySet(key, value);
       }
+    } catch {
+      stored = false; // Enumeration failed: fall back to memory.
     }
     if (!stored) this.remove(key);
     this.memory.set(name, { data, savedAt, stored });
@@ -86,7 +96,11 @@ export class CatalogCache {
 
   clear() {
     this.memory.clear();
-    for (const { key } of this.entries()) this.remove(key);
+    try {
+      for (const { key } of this.entries()) this.remove(key);
+    } catch {
+      // Leftovers stay scoped to this account and are removed with it.
+    }
   }
 
   /** Serialized UTF-8 size of the persisted entries. */
@@ -134,8 +148,11 @@ export class CatalogCache {
     return found;
   }
 
-  /** Removes the oldest other entries (unreadable dates first) until at most `limit` bytes remain. */
-  private evict(limit: number, except: string) {
+  /**
+   * Removes the oldest other entries (unreadable dates first) until at most `limit` bytes
+   * remain, counting only confirmed removals. Returns whether the limit was reached.
+   */
+  private evict(limit: number, except: string): boolean {
     const others = this.entries()
       .filter((entry) => entry.key !== except)
       .sort(
@@ -146,12 +163,13 @@ export class CatalogCache {
     let total = others.reduce((sum, entry) => sum + entry.size, 0);
     for (const entry of others) {
       if (total <= limit) break;
-      this.remove(entry.key);
+      if (!this.remove(entry.key)) continue;
       total -= entry.size;
       for (const [name, cached] of this.memory) {
         if (this.prefix + name === entry.key) cached.stored = false;
       }
     }
+    return total <= limit;
   }
 
   private trySet(key: string, value: string): boolean {
@@ -163,11 +181,13 @@ export class CatalogCache {
     }
   }
 
-  private remove(key: string) {
+  /** Returns whether the key is confirmed gone. */
+  private remove(key: string): boolean {
     try {
       this.storage.removeItem(key);
+      return this.storage.getItem(key) === null;
     } catch {
-      // A leftover entry is still bounded by the next write's eviction.
+      return false;
     }
   }
 }
