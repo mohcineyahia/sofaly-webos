@@ -144,6 +144,24 @@ export function section(
   let started = false;
   const missing = new Set<string>();
 
+  // Focus moved by other means (pointer, Tab) updates the remembered position, so the
+  // next arrow or Back starts from the control that actually has focus.
+  element.addEventListener("focusin", (event) => {
+    const target = event.target as HTMLElement;
+    const chip = chips.items.indexOf(target);
+    if (chip >= 0) {
+      chips.index = chip;
+      zone = "strip";
+    } else if (target.classList.contains("tile")) {
+      const index = Number(target.dataset.index);
+      if (index !== focus.index) focus = { index, column: index % COLUMNS };
+      zone = "grid";
+    } else {
+      return;
+    }
+    updateFooter();
+  });
+
   const screen: Screen = {
     element,
     show() {

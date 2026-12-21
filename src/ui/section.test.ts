@@ -216,3 +216,14 @@ test("an empty list with ignored entries is called incomplete, not empty", async
     "la liste est incomplète",
   );
 });
+
+test("focus moved without the remote updates where arrows and Back start", async () => {
+  const { app } = await open("large");
+  await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
+  (document.querySelector('.tile[data-index="8"]') as HTMLElement).focus();
+  expect(footer()).toContain("9 sur 3 001");
+  press(app, "right");
+  expect(focused().dataset.index).toBe("9");
+  press(app, "back");
+  expect(focused().textContent).toBe("Tout");
+});
