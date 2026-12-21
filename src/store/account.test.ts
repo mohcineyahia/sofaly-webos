@@ -164,15 +164,17 @@ test("a late reply to a canceled verification changes nothing", async () => {
   controller.abort();
   await expect(pending).resolves.toEqual({ status: "canceled" });
 
+  const fresh = new AbortController();
   const late = vi.fn(async () => {
-    controller.abort();
+    fresh.abort();
     return new Response(JSON.stringify([{ category_id: "1" }]));
   });
   const verify = (account: Account) =>
-    verifyAccess(account, { signal: controller.signal, fetch: late });
+    verifyAccess(account, { signal: fresh.signal, fetch: late });
   await expect(
     replaceAccount(storage, b, { confirm, verify }),
   ).resolves.toEqual({ status: "canceled" });
+  expect(late).toHaveBeenCalledOnce();
   await new Promise((resolve) => setTimeout(resolve, 150));
   expect(confirm).not.toHaveBeenCalled();
   expect(storage.data).toEqual(snapshot);
@@ -255,4 +257,20 @@ test("forget reports leftover records and the next launch retries their removal"
   storage.removeItem = remove;
   expect(loadAccount(storage)).toBeNull();
   expect(storage.length).toBe(0);
+});
+
+test("a stale replacement cannot overwrite one that finished while it awaited consent", async () => {
+  const { storage } = await signedInAsA();
+  const c = { ...a, username: "synthetic-c" };
+  const verify = async () => ({ status: "confirmed" as const });
+  const outcome = await replaceAccount(storage, b, {
+    verify,
+    confirm: async () => {
+      const other = await replaceAccount(storage, c, { verify, confirm: yes });
+      expect(other.status).toBe("switched");
+      return true;
+    },
+  });
+  expect(outcome).toEqual({ status: "canceled" });
+  expect(loadAccount(storage)?.account).toEqual(c);
 });

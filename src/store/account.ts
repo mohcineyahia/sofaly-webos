@@ -157,6 +157,9 @@ export async function replaceAccount(
     if (signal?.aborted) return { status: "canceled" };
     if (!accepted) return { status: "declined" };
   }
+  // Another replacement may have finished while this one waited; never overwrite it.
+  if (storage.getItem(ACCOUNT_KEY) !== previousRaw)
+    return { status: "canceled" };
 
   const active: ActiveAccount = {
     scope: newScope(),
