@@ -2,7 +2,7 @@ import { parseServer, type Account } from "../api/xtream";
 import { replaceAccount, type ReplaceOutcome } from "../store/account";
 import type { App } from "./app";
 import type { Key } from "./keys";
-import { action, FocusList, type Screen } from "./stack";
+import { action, FocusList, followFocus, type Screen } from "./stack";
 
 const MAX_LENGTH = 256;
 
@@ -123,15 +123,31 @@ export function keyboard(app: App, field: FieldEditor): Screen {
 
   function move(rowDelta: number, columnDelta: number): boolean {
     const nextRow = row + rowDelta;
-    const nextColumn = column + columnDelta;
     if (nextRow < 0 || nextRow >= rows.length) return false;
-    if (rowDelta === 0 && (nextColumn < 0 || nextColumn >= rows[row].length))
-      return false;
+    if (rowDelta === 0) {
+      const nextColumn = column + columnDelta;
+      if (nextColumn < 0 || nextColumn >= rows[row].length) return false;
+      column = nextColumn;
+    } else {
+      // Rows differ in length; keep the same relative position across the row.
+      const from = rows[row].length - 1;
+      const to = rows[nextRow].length - 1;
+      column = from > 0 ? Math.round((column * to) / from) : 0;
+    }
     row = nextRow;
-    column = nextColumn;
     focus();
     return true;
   }
+
+  grid.addEventListener("focusin", (event) => {
+    rows.forEach((buttons, index) => {
+      const found = buttons.indexOf(event.target as HTMLButtonElement);
+      if (found >= 0) {
+        row = index;
+        column = found;
+      }
+    });
+  });
 
   const screen: Screen = {
     element: layer,
@@ -252,11 +268,7 @@ export function signIn(app: App, options: SignInOptions = {}): Screen {
   form.append(...buttons, error, submit);
   section.append(title, hint, form);
   const list = new FocusList([...buttons, submit]);
-  // Keeps the remembered control in step with focus, however it moved.
-  form.addEventListener("focusin", (event) => {
-    const index = list.items.indexOf(event.target as HTMLElement);
-    if (index >= 0) list.index = index;
-  });
+  followFocus(form, () => list);
 
   const screen: Screen = {
     element: section,
@@ -294,6 +306,7 @@ function verification(
   dialog.append(message, actions);
   layer.append(dialog);
   let list = new FocusList([]);
+  followFocus(actions, () => list);
 
   const leave = () => app.stack.dismiss(screen);
   const show = (text: string, controls: HTMLButtonElement[]) => {

@@ -139,6 +139,14 @@ export class FocusList {
   }
 }
 
+/** Keeps `list().index` on whichever of its items receives focus, by arrows, Tab or click. */
+export function followFocus(container: HTMLElement, list: () => FocusList) {
+  container.addEventListener("focusin", (event) => {
+    const index = list().items.indexOf(event.target as HTMLElement);
+    if (index >= 0) list().index = index;
+  });
+}
+
 /** A remote-activated button; OK reaches it through `click`. */
 export function action(
   label: string,

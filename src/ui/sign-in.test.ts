@@ -153,6 +153,31 @@ test("submitting focuses the first missing or invalid field", () => {
   expect(error()).toBe("Saisissez le nom du compte.");
 });
 
+test("arrows follow native focus and keep their position across rows of different lengths", async () => {
+  fake.override("get_vod_categories", { status: 503 });
+  openForm();
+  fields()[0].click();
+  keyButton("j")?.focus();
+  press("ArrowDown");
+  expect(focused().textContent).toBe("t");
+  keyButton("Terminé")?.focus();
+  press("ArrowUp");
+  expect(focused().textContent).toBe("@");
+  keyButton("u")?.focus();
+  press("ArrowDown");
+  expect(focused().textContent).toBe("Maj");
+  press("Escape");
+
+  fillAccount(FAKE_ACCOUNTS.a.username, FAKE_ACCOUNTS.a.password);
+  submit();
+  await vi.waitFor(() =>
+    expect(dialogButtons()).toEqual(["Réessayer", "Corriger"]),
+  );
+  container.querySelectorAll<HTMLElement>(".dialog-actions button")[1].focus();
+  press("ArrowLeft");
+  expect(focused().textContent).toBe("Réessayer");
+});
+
 test("a verified account is saved and opens Home", async () => {
   const { app, storage } = openForm();
   fillAccount(FAKE_ACCOUNTS.a.username, FAKE_ACCOUNTS.a.password);
