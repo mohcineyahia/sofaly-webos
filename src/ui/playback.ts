@@ -1,6 +1,7 @@
 import { streamUrl, type Ref, type TextSources } from "../api/catalog";
 import {
   audioConfirmed,
+  audioInventory,
   audioTracks,
   cueAt,
   embeddedCues,
@@ -126,6 +127,7 @@ export function playback(
   let frame: number | undefined;
   let seekTarget: number | undefined;
   let lastProgress = 0;
+  let resumeAttempt = 0;
   let audio: AudioTrack | null = null;
   let subtitles: SubtitleChoice | null = null;
   let lastSubtitles: SubtitleChoice | null = null;
@@ -136,6 +138,11 @@ export function playback(
   let audioNote = unreadable ? "Préférences de langue illisibles." : "";
   let textNote = "";
   let playbackNote = "";
+  let viewerSelectedText = false;
+  const inventory = new AbortController();
+  let observedAudio: ReturnType<typeof audioInventory>;
+  let observedTextList: TextTrackList | undefined;
+  const observedText = new WeakSet<TextTrack>();
   const updates: Partial<Record<Channel, Selection>> = {};
   let panel:
     | { name: PanelName; screen: Screen; refresh: (focus?: boolean) => void }
@@ -168,7 +175,7 @@ export function playback(
   function fail(text: string, retry = () => restart(), ended = false) {
     if (disposed || phase === "terminal") return;
     phase = "terminal";
-    clearTimeout(watchdog);
+    clearWatchdog();
     retire("audio");
     retire("subtitles");
     const active = panel;
@@ -187,9 +194,17 @@ export function playback(
     );
   }
 
-  function arm(text: string, retry?: () => void) {
+  function clearWatchdog() {
     clearTimeout(watchdog);
-    watchdog = setTimeout(() => fail(text, retry), MEDIA_TIMEOUT_MS);
+    watchdog = undefined;
+  }
+
+  function arm(text: string, retry?: () => void) {
+    clearWatchdog();
+    watchdog = setTimeout(() => {
+      watchdog = undefined;
+      fail(text, retry);
+    }, MEDIA_TIMEOUT_MS);
   }
 
   function start() {
@@ -211,9 +226,27 @@ export function playback(
   }
 
   function togglePause() {
-    if (!video.paused) video.pause();
-    else
-      void video.play().catch(() => fail("La reprise de la vidéo a échoué."));
+    if (!video.paused) {
+      resumeAttempt++;
+      video.pause();
+    } else resumeVideo();
+  }
+
+  function resumeVideo() {
+    const attempt = ++resumeAttempt;
+    wasPlaying = true;
+    playPause.textContent = "Pause";
+    if (seekTarget === undefined) watchPlayback();
+    void video.play().catch((error: unknown) => {
+      if (disposed || phase !== "ready" || attempt !== resumeAttempt) return;
+      if (
+        video.paused &&
+        error instanceof DOMException &&
+        error.name === "AbortError"
+      )
+        return;
+      fail("La reprise de la vidéo a échoué.");
+    });
   }
 
   function updateClock() {
@@ -267,10 +300,7 @@ export function playback(
   }
 
   function resumeAfterRetry() {
-    if (phase === "ready" && wasPlaying) {
-      if (seekTarget === undefined) watchPlayback();
-      void video.play().catch(() => fail("La reprise de la vidéo a échoué."));
-    }
+    if (phase === "ready" && wasPlaying) resumeVideo();
   }
 
   function watchPlayback() {
@@ -419,6 +449,14 @@ export function playback(
   }
 
   function establishAudio() {
+    if (disposed) return;
+    const listing = audioInventory(video);
+    if (listing !== observedAudio) {
+      observedAudio = listing;
+      listing?.addEventListener?.("addtrack", establishAudio, {
+        signal: inventory.signal,
+      });
+    }
     if (phase !== "opening" || video.readyState < 1) return;
     const listed = audioTracks(video);
     if (audioRetry && listed.length > 0) {
@@ -429,7 +467,7 @@ export function playback(
           kind === audioRetry.kind,
       );
       if (matches.length === 1) {
-        clearTimeout(watchdog);
+        clearWatchdog();
         selectAudio(matches[0], true);
       } else {
         fail("La piste à réessayer ne peut pas être identifiée.", () =>
@@ -440,7 +478,7 @@ export function playback(
     }
     const decision = preferredAudio(listed, defaults.audio);
     if (decision.kind === "unknown") return;
-    clearTimeout(watchdog);
+    clearWatchdog();
     if (decision.kind === "select") {
       if (decision.fallback)
         audioNote = `${LANGUAGES[defaults.audio]} indisponible : ${trackLabel(decision.track, 0)} sera utilisée pour cette lecture.`;
@@ -471,7 +509,7 @@ export function playback(
       .play()
       .then(() => {
         if (disposed || phase !== "starting") return;
-        clearTimeout(watchdog);
+        clearWatchdog();
         phase = "ready";
         overlay.hidden = true;
         if (app.stack.isTop(screen)) video.focus();
@@ -521,7 +559,8 @@ export function playback(
         embedded.every(
           (track) =>
             languageOf(track.language) && embeddedCues(track).length > 0,
-        );
+        ) &&
+        !!listed?.eligible.every((source) => languageOf(source.language));
       textNote =
         preferred.length > 1
           ? `Plusieurs sous-titres correspondent à ${name}. Choisissez une piste.`
@@ -532,6 +571,44 @@ export function playback(
               : `Sous-titres ${name} : disponibilité inconnue.`;
       updateNotice();
     }
+  }
+
+  function onTextReady() {
+    if (disposed) return;
+    if (video.textTracks !== observedTextList) {
+      observedTextList = video.textTracks;
+      observedTextList?.addEventListener?.("addtrack", onTextReady, {
+        signal: inventory.signal,
+      });
+    }
+    const tracks = embeddedTracks(video);
+    for (const track of tracks) {
+      if (observedText.has(track)) continue;
+      observedText.add(track);
+      track.addEventListener?.("cuechange", onTextReady, {
+        signal: inventory.signal,
+      });
+    }
+    if (
+      (phase === "ready" || phase === "starting") &&
+      defaults.subtitles !== "off" &&
+      !viewerSelectedText &&
+      !subtitles
+    ) {
+      const matches = tracks.filter(
+        (track) =>
+          languageOf(track.language) === defaults.subtitles &&
+          embeddedCues(track).length > 0,
+      );
+      if (matches.length === 1)
+        selectText({ kind: "embedded", track: matches[0] });
+    }
+    if (panel?.name === "subtitles") panel.refresh();
+  }
+
+  function chooseText(choice: SubtitleChoice | null) {
+    viewerSelectedText = true;
+    selectText(choice);
   }
 
   function selectText(choice: SubtitleChoice | null) {
@@ -638,14 +715,14 @@ export function playback(
           selectionMessage(name) ||
           textNote ||
           (subtitles ? subtitleLabel(subtitles, 0) : "Sous-titres désactivés");
-        const off = action("Désactiver", () => selectText(null));
+        const off = action("Désactiver", () => chooseText(null));
         off.setAttribute("aria-pressed", String(subtitles === null));
         if (!subtitles) activeIndex = 0;
         next.push(
           off,
           ...choices.map((choice, i) => {
             const button = action(subtitleLabel(choice, i), () =>
-              selectText(choice),
+              chooseText(choice),
             );
             const selected = sameSubtitle(subtitles, choice);
             button.setAttribute("aria-pressed", String(selected));
@@ -654,7 +731,12 @@ export function playback(
           }),
         );
         if (textNote && defaults.subtitles !== "off")
-          next.push(action("Réessayer la langue préférée", chooseDefaultText));
+          next.push(
+            action("Réessayer la langue préférée", () => {
+              viewerSelectedText = false;
+              chooseDefaultText();
+            }),
+          );
       } else if (subtitles) {
         adjustment = true;
         activeIndex = 1;
@@ -766,7 +848,8 @@ export function playback(
     },
     dispose() {
       disposed = true;
-      clearTimeout(watchdog);
+      clearWatchdog();
+      inventory.abort();
       if (frame !== undefined) cancelAnimationFrame(frame);
       retire("audio");
       retire("subtitles");
@@ -776,10 +859,10 @@ export function playback(
     },
   };
 
-  video.addEventListener("loadedmetadata", establishAudio);
-  video.addEventListener("loadeddata", establishAudio);
-  video.addEventListener("canplay", establishAudio);
-  video.textTracks?.addEventListener?.("addtrack", () => embeddedTracks(video));
+  for (const event of ["loadedmetadata", "loadeddata", "canplay"]) {
+    video.addEventListener(event, establishAudio);
+    video.addEventListener(event, onTextReady);
+  }
   video.addEventListener("timeupdate", () => {
     if (
       phase === "ready" &&
@@ -795,7 +878,7 @@ export function playback(
   });
   video.addEventListener("seeked", () => {
     if (phase !== "ready") return;
-    clearTimeout(watchdog);
+    clearWatchdog();
     seekTarget = undefined;
     lastProgress = video.currentTime;
     if (!video.paused) watchPlayback();
@@ -813,14 +896,11 @@ export function playback(
     if (frame === undefined) draw();
   });
   video.addEventListener("pause", () => {
-    if (phase === "ready") {
+    if (phase === "ready" && video.paused) {
       wasPlaying = false;
-      if (seekTarget === undefined) {
-        clearTimeout(watchdog);
-        watchdog = undefined;
-      }
+      playPause.textContent = "Reprendre";
+      if (seekTarget === undefined) clearWatchdog();
     }
-    playPause.textContent = "Reprendre";
     renderCaption();
   });
   video.addEventListener("error", () => {

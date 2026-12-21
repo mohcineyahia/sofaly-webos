@@ -77,3 +77,51 @@ test("the remote searches cached titles by prefix and Back restores either detai
     await fake.close();
   }
 });
+
+test.each([false, true])(
+  "a retry preserves a result moved to another page while detail is open (%s)",
+  async (openDetail) => {
+    const { app, fake } = await detailFixture();
+    const press = app.stack.handleKey.bind(app.stack);
+    const status = () =>
+      document.querySelector(".search .status-message")?.textContent;
+    try {
+      fake.override("get_vod_streams", { body: { invalid: true } });
+      app.stack.push(home(app, { openSearch: search }));
+      press("down");
+      press("right");
+      press("ok");
+      await vi.waitFor(() => expect(status()).toContain("catalogue partiel"));
+      press("ok");
+      [...document.querySelectorAll<HTMLButtonElement>(".keyboard button")]
+        .find((button) => button.textContent === "s")
+        ?.click();
+      press("back");
+      press("down");
+      expect(document.activeElement?.textContent).toBe("Série : Série A");
+      fake.override("get_vod_streams", {
+        delayMs: 200,
+        body: Array.from({ length: 7 }, (_, index) => ({
+          stream_id: index + 10,
+          name: `S${index}`,
+          container_extension: "mkv",
+        })),
+      });
+      press("down");
+      press("ok");
+      press("up");
+      if (openDetail) {
+        press("ok");
+        await expectFocus("Bonus");
+      }
+      await vi.waitFor(() => expect(status()).toContain("7–8 / 8"));
+      if (openDetail) {
+        expect(document.activeElement?.textContent).toBe("Bonus");
+        press("back");
+      }
+      expect(document.activeElement?.textContent).toBe("Série : Série A");
+    } finally {
+      await fake.close();
+    }
+  },
+);

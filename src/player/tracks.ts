@@ -30,11 +30,15 @@ export interface AudioTrack {
 }
 
 type VideoWithAudio = HTMLVideoElement & {
-  readonly audioTracks?: ArrayLike<AudioTrack>;
+  readonly audioTracks?: ArrayLike<AudioTrack> & Partial<EventTarget>;
 };
 
+export function audioInventory(video: VideoWithAudio) {
+  return video.audioTracks;
+}
+
 export function audioTracks(video: VideoWithAudio) {
-  return Array.from(video.audioTracks ?? []);
+  return Array.from(audioInventory(video) ?? []);
 }
 
 function isMain(track: AudioTrack) {

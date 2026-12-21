@@ -63,26 +63,8 @@ export function search(app: App): Screen {
       : [];
   }
 
-  function render() {
+  function renderStatus() {
     const start = page * PAGE_SIZE;
-    const buttons = matches
-      .slice(start, start + PAGE_SIZE)
-      .map((entry) =>
-        action(
-          `${entry.kind === "movie" ? "Film" : "Série"} : ${entry.title.name}`,
-          () =>
-            app.stack.push(
-              entry.kind === "movie"
-                ? movieDetail(app, entry.title)
-                : seriesDetail(app, entry.title),
-            ),
-        ),
-      );
-    if (failed) buttons.push(retry);
-    const current = focus.current;
-    results.replaceChildren(...buttons);
-    focus.items = [field, ...buttons];
-    if (current === retry && !failed) focus.index = 0;
     summary.textContent = outstanding
       ? "Chargement du catalogue…"
       : failed && catalog.length === 0
@@ -103,14 +85,34 @@ export function search(app: App): Screen {
             .join(" ");
   }
 
+  function render() {
+    const start = page * PAGE_SIZE;
+    const buttons = matches
+      .slice(start, start + PAGE_SIZE)
+      .map((entry, index) =>
+        action(
+          `${entry.kind === "movie" ? "Film" : "Série"} : ${entry.title.name}`,
+          () => {
+            focus.index = index + 1;
+            app.stack.push(
+              entry.kind === "movie"
+                ? movieDetail(app, entry.title)
+                : seriesDetail(app, entry.title),
+            );
+          },
+        ),
+      );
+    if (failed) buttons.push(retry);
+    results.replaceChildren(...buttons);
+    focus.items = [field, ...buttons];
+    renderStatus();
+  }
+
   async function load() {
     if (outstanding) return;
     const request = new AbortController();
     outstanding = request;
-    const heldRetry = document.activeElement === retry;
-    if (heldRetry) field.focus();
-    failed = false;
-    render();
+    renderStatus();
     const library = app.library();
     const [movies, series] = await Promise.allSettled([
       library.loadTitles("movies", request.signal),
@@ -130,6 +132,13 @@ export function search(app: App): Screen {
     }
     const moviesShelf = movies.status === "fulfilled" ? movies.value : null;
     const seriesShelf = series.status === "fulfilled" ? series.value : null;
+    const restoreFocus =
+      app.stack.isTop(screen) && element.contains(document.activeElement);
+    const wasRetry = focus.current === retry;
+    const previous =
+      focus.index > 0 && !wasRetry
+        ? matches[page * PAGE_SIZE + focus.index - 1]
+        : undefined;
     failed =
       !moviesShelf ||
       !seriesShelf ||
@@ -149,11 +158,31 @@ export function search(app: App): Screen {
       })),
     ];
     updateMatches();
-    page = 0;
+    const retained = previous
+      ? matches.findIndex(
+          (entry) =>
+            entry.kind === previous.kind &&
+            entry.title.id === previous.title.id,
+        )
+      : -1;
+    if (retained >= 0) {
+      page = Math.floor(retained / PAGE_SIZE);
+      focus.index = (retained % PAGE_SIZE) + 1;
+    } else {
+      page = Math.min(
+        page,
+        Math.max(0, Math.ceil(matches.length / PAGE_SIZE) - 1),
+      );
+      focus.index =
+        wasRetry && failed
+          ? Math.min(PAGE_SIZE, matches.length - page * PAGE_SIZE) + 1
+          : 0;
+    }
     render();
+    if (restoreFocus) focus.focus();
   }
 
-  return {
+  const screen: Screen = {
     element,
     show() {
       if (!loaded) {
@@ -177,4 +206,5 @@ export function search(app: App): Screen {
     },
     dispose: () => outstanding?.abort(),
   };
+  return screen;
 }

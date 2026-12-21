@@ -24,6 +24,14 @@ function track(language: string, label: string, enabled = false): AudioTrack {
   return { language, label, enabled, kind: "main" };
 }
 
+function notifying<T>(list: T[]) {
+  const events = new EventTarget();
+  return Object.assign(list, {
+    addEventListener: events.addEventListener.bind(events),
+    dispatch: (type: string) => events.dispatchEvent(new Event(type)),
+  });
+}
+
 function mounted(
   tracks: AudioTrack[],
   prefs: Languages = { audio: "fr", subtitles: "off" },
@@ -80,6 +88,9 @@ function mounted(
     press: app.stack.handleKey.bind(app.stack),
     caption: () =>
       screen.element.querySelector<HTMLParagraphElement>(".player-caption")!,
+    setPaused(value: boolean) {
+      paused = value;
+    },
     seeked(time: number) {
       video.currentTime = time;
       video.dispatchEvent(new Event("seeked"));
@@ -88,6 +99,60 @@ function mounted(
 }
 
 const focused = () => document.activeElement?.textContent;
+
+test("audio tracks announced after metadata can start playback", async () => {
+  const tracks = notifying<AudioTrack>([]);
+  const { play, video } = mounted(tracks);
+  expect(play).not.toHaveBeenCalled();
+  tracks.push(track("fr", "FR"));
+  tracks.dispatch("addtrack");
+  await vi.advanceTimersByTimeAsync(50);
+  expect(play).toHaveBeenCalledOnce();
+  expect(video.muted).toBe(false);
+});
+
+test("pausing a pending Resume is not a terminal playback failure", async () => {
+  const { play, screen, press, setPaused } = mounted([track("fr", "FR", true)]);
+  await vi.advanceTimersByTimeAsync(50);
+  press("ok");
+  press("ok");
+  let abortResume!: (error: DOMException) => void;
+  play.mockImplementationOnce(() => {
+    setPaused(false);
+    return new Promise<void>((_resolve, reject) => {
+      abortResume = reject;
+    });
+  });
+  press("ok");
+  press("ok");
+  abortResume(new DOMException("Paused by the test", "AbortError"));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(
+    screen.element.querySelector<HTMLElement>(".player-opening")?.hidden,
+  ).toBe(true);
+  expect(focused()).toBe("Reprendre");
+});
+
+test("Resume buffers with a fresh watchdog after a paused seek", async () => {
+  const { play, video, press, seeked, setPaused } = mounted([
+    track("fr", "FR", true),
+  ]);
+  await vi.advanceTimersByTimeAsync(50);
+  press("ok");
+  press("ok");
+  press("right");
+  press("ok");
+  seeked(10);
+  press("left");
+  play.mockImplementationOnce(() => {
+    setPaused(false);
+    video.dispatchEvent(new Event("waiting"));
+    return new Promise<void>(() => {});
+  });
+  press("ok");
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(focused()).toBe("Réessayer");
+});
 
 test("OK reveals controls without pausing, skips once and Back unwinds each layer", async () => {
   const fr = track("fra", "FR");
@@ -206,14 +271,67 @@ test("a missing audio confirmation times out at 5 s without stealing focus", asy
 });
 
 function embedded(language: string, text: string) {
-  return {
+  return Object.assign(new EventTarget(), {
     kind: "subtitles",
     language,
     label: language.toUpperCase(),
     mode: "disabled",
     cues: [{ startTime: 10, endTime: 12, text }],
-  } as unknown as TextTrack;
+  }) as unknown as TextTrack;
 }
+
+test.each([false, true])(
+  "late text readiness respects manual Off (%s)",
+  async (off) => {
+    const tracks = notifying<TextTrack>([]);
+    const { caption, press, seeked } = mounted(
+      [track("fr", "FR", true)],
+      { audio: "fr", subtitles: "fr" },
+      { embedded: tracks },
+    );
+    await vi.advanceTimersByTimeAsync(50);
+    if (off) {
+      press("green");
+      press("ok");
+      press("back");
+    }
+    const fr = embedded("fr", "Late embedded FR");
+    const ready = fr.cues;
+    Object.defineProperty(fr, "cues", { configurable: true, value: null });
+    tracks.push(fr);
+    tracks.dispatch("addtrack");
+    seeked(10);
+    expect(caption().hidden).toBe(true);
+    Object.defineProperty(fr, "cues", { value: ready });
+    fr.dispatchEvent(new Event("cuechange"));
+    expect(caption().textContent).toBe(off ? "" : "Late embedded FR");
+  },
+);
+
+test("an unlabelled eligible sidecar makes a missing preferred language unconfirmed", async () => {
+  const { screen } = mounted(
+    [track("fr", "FR", true)],
+    { audio: "fr", subtitles: "fr" },
+    {
+      embedded: [embedded("en", "EN")],
+      textSources: {
+        status: "listed",
+        eligible: [
+          {
+            language: "und",
+            format: "vtt",
+            url: `${fixture.fake.origin}/fixture/fr.vtt`,
+          },
+        ],
+        ineligible: 0,
+      },
+    },
+  );
+  await vi.advanceTimersByTimeAsync(50);
+  expect(screen.element.querySelector(".player-notice")?.textContent).toContain(
+    "disponibilité inconnue",
+  );
+});
 
 test("uses the matching sidecar over mismatched embedded text and keeps offsets local to a track", async () => {
   const en = embedded("en", "Embedded EN");
