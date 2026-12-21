@@ -1,7 +1,8 @@
 export function showWelcome(
   root: HTMLElement,
   version: string,
-  buildMark?: string,
+  buildMark: string | undefined,
+  onProbe: () => void,
 ) {
   const title = document.createElement("h1");
   title.textContent = "Sofaly";
@@ -9,8 +10,12 @@ export function showWelcome(
   const release = document.createElement("p");
   release.textContent = `Version ${version}${buildMark ? ` (${buildMark})` : ""}`;
 
-  root.className = "welcome focusable";
-  root.append(title, release);
-  root.tabIndex = 0;
-  root.focus();
+  const probe = document.createElement("button");
+  probe.className = "action focusable";
+  probe.textContent = "Tester le téléviseur";
+  probe.addEventListener("click", onProbe);
+
+  root.className = "welcome";
+  root.replaceChildren(title, release, probe);
+  probe.focus();
 }
