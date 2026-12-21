@@ -139,3 +139,36 @@ test("details are fetched on demand and never cached", async () => {
   expect(series.seasons.map((season) => season.number)).toEqual([0, 1, 2, 3]);
   expect(storage.length).toBe(0);
 });
+
+test("a newer load stops a superseded request at once, even from the cache", async () => {
+  const { library } = setup();
+  await library.load("movies");
+  fake.override("get_vod_streams", { delayMs: 5_000 });
+  const started = Date.now();
+  const late = expect(
+    library.load("movies", { refresh: true }),
+  ).rejects.toMatchObject({ kind: "canceled" });
+  await library.load("movies");
+  await late;
+  expect(Date.now() - started).toBeLessThan(2_000);
+});
+
+test("a refusal from the category action is not hidden by usable titles", async () => {
+  const { library, storage } = setup();
+  fake.override("get_vod_categories", { status: 403 });
+  await expect(library.load("movies")).rejects.toMatchObject({
+    kind: "refused",
+  });
+  expect(storage.length).toBe(0);
+});
+
+test("the fallback shelf reports titles evicted during the refresh", async () => {
+  const { library, storage, clock } = setup();
+  await library.load("movies");
+  clock.advance(CACHE_TTL_MS + 1);
+  storage.failWrites = true;
+  fake.override("get_vod_streams", { status: 503 });
+  const kept = await library.load("movies");
+  expect(kept.refreshError?.kind).toBe("unavailable");
+  expect(kept.stored).toBe(false);
+});

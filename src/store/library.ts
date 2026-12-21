@@ -80,6 +80,9 @@ export class Library {
     const settle = () => {
       if (!live()) throw new XtreamError("canceled");
     };
+    // A newer load for the section stops the older request instead of letting it finish.
+    this.pending.get(kind)?.abort();
+    this.pending.delete(kind);
     settle();
 
     const cachedCategories = this.read<Listing<Category>>(kind, "categories");
@@ -88,7 +91,9 @@ export class Library {
       return this.shelf(kind, cachedCategories.data, cachedTitles, null);
     }
 
-    const request = this.request(signal);
+    const superseded = new AbortController();
+    this.pending.set(kind, superseded);
+    const request = this.request(signal, superseded.signal);
     const [categories, titles] = await Promise.allSettled([
       READERS[kind].categories(this.account, request),
       READERS[kind].titles(this.account, undefined, request) as Promise<
@@ -96,7 +101,17 @@ export class Library {
       >,
     ]);
     request.done();
+    if (this.pending.get(kind) === superseded) this.pending.delete(kind);
     settle();
+
+    // A refusal from either action means the account is refused, whatever the other says.
+    for (const result of [categories, titles]) {
+      if (
+        result.status === "rejected" &&
+        toXtreamError(result.reason).kind === "refused"
+      )
+        throw new XtreamError("refused");
+    }
 
     if (categories.status === "fulfilled")
       this.cache.write(this.name(kind, "categories"), categories.value);
@@ -119,9 +134,9 @@ export class Library {
       };
     }
     const error = toXtreamError(titles.reason);
-    if (cachedTitles && error.kind !== "refused") {
-      return this.shelf(kind, categoryList, cachedTitles, error);
-    }
+    // Re-read: writing the categories may have evicted the stored titles.
+    const fallback = this.read<Listing<Title<K>>>(kind, "titles");
+    if (fallback) return this.shelf(kind, categoryList, fallback, error);
     throw error;
   }
 
@@ -177,19 +192,23 @@ export class Library {
     return `${kind}.${part}`;
   }
 
-  /** Request options that stop with the caller's signal or with `close()`. */
-  private request(signal?: AbortSignal) {
+  /** Request options that stop with any given signal or with `close()`. */
+  private request(...signals: (AbortSignal | undefined)[]) {
     const controller = new AbortController();
     const abort = () => controller.abort();
-    signal?.addEventListener("abort", abort, { once: true });
-    this.controller.signal.addEventListener("abort", abort, { once: true });
-    if (signal?.aborted || this.controller.signal.aborted) abort();
+    const sources = [...signals, this.controller.signal].filter(
+      (source): source is AbortSignal => source !== undefined,
+    );
+    for (const source of sources) {
+      source.addEventListener("abort", abort, { once: true });
+      if (source.aborted) abort();
+    }
     return {
       ...this.options,
       signal: controller.signal,
       done: () => {
-        signal?.removeEventListener("abort", abort);
-        this.controller.signal.removeEventListener("abort", abort);
+        for (const source of sources)
+          source.removeEventListener("abort", abort);
       },
     };
   }
