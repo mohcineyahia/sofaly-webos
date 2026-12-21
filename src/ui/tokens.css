@@ -1,0 +1,57 @@
+:root {
+  --color-bg: #0e0c0b;
+  --color-surface: #1a1614;
+  --color-surface-raised: #241e1b;
+  --color-text: #f4ede4;
+  --color-text-muted: #b8ada2;
+  --color-focus: #d4a857;
+  --color-accent: #c2643f;
+  --color-ok: #8faf7a;
+  --color-ko: #c2643f;
+
+  --radius: 16px;
+  --space-1: 8px;
+  --space-2: 16px;
+  --space-3: 24px;
+  --space-4: 40px;
+  --space-5: 64px;
+  --space-6: 96px;
+
+  --font-family: "LG Smart UI", "Segoe UI", system-ui, sans-serif;
+  --font-caption: 24px;
+  --font-body: 28px;
+  --font-title: 64px;
+  --font-display: 112px;
+
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --duration: 200ms;
+  --focus-ring: 0 0 0 3px var(--color-focus), 0 0 24px rgb(212 168 87 / 35%);
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus {
+  outline: none;
+}
+
+.focusable {
+  transition:
+    transform var(--duration) var(--ease),
+    background-color var(--duration) var(--ease),
+    box-shadow var(--duration) var(--ease);
+}
+
+.focusable:focus {
+  transform: scale(1.04);
+  background-color: var(--color-surface-raised);
+  box-shadow: var(--focus-ring);
+}

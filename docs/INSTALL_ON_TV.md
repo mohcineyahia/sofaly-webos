@@ -153,7 +153,7 @@ Each block runs only if the previous block succeeded in the same PowerShell wind
    }
    ```
 
-   Success is visible on the TV. Sofaly opens on its first screen, which shows **Hello Sofaly** and `Version <VERSION>`. Beside the version is a build mark naming the run ID and attempt from step 1.
+   Success is visible on the TV. Sofaly opens on its first screen, which shows **Sofaly** and `Version <VERSION>`. Beside the version is a build mark naming the run ID and attempt from step 1.
 
    If the mark is missing, differs or is ambiguous, the TV may be showing an older installation. Stop. Do not uninstall, reinstall or try another package; report the mismatch.
 

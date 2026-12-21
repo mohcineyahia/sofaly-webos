@@ -1,63 +1,38 @@
 body {
-  margin: 0;
-  min-height: 100vh;
   display: grid;
   place-items: center;
-  background: #0b0c21 url("./dusk.svg") center / cover no-repeat;
-  color: #fffaf3;
-  font-family: "Segoe UI", sans-serif;
 }
 
-main {
-  margin-bottom: 8vh;
-  padding: 5vh 6vw 5.5vh;
+.welcome {
   text-align: center;
-  border-radius: 2vw;
-  background: linear-gradient(160deg, #211d38, #0e0f24);
-  box-shadow: 0 2vh 6vh #07071980;
 }
 
-main:focus {
-  outline: 0.28vw solid #ffdc9e;
-  outline-offset: 0.45vw;
-  box-shadow:
-    0 0 0 0.95vw #100e23,
-    0 0 4vw #ffb66355;
-}
-
-h1 {
+.welcome h1 {
   margin: 0;
-  font-size: 6vw;
-  line-height: 1.15;
-  letter-spacing: -0.045em;
+  font-size: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1;
 }
 
-h1::before {
+.welcome h1::after {
   content: "";
   display: block;
-  width: 6vw;
-  height: 4vw;
-  margin: 0 auto 2.4vh;
-  background: url("./sofa.svg") center / contain no-repeat;
+  width: 64px;
+  height: 3px;
+  margin: var(--space-3) auto 0;
+  border-radius: 2px;
+  background: var(--color-accent);
 }
 
-p {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: 2.2vh 0 0;
-  color: #ffdc9e;
-  font-size: 2vw;
-  font-weight: 500;
-  letter-spacing: 0.06em;
+.welcome p {
+  margin: var(--space-3) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-caption);
+  letter-spacing: 0.08em;
 }
 
-p::before,
-p::after {
-  content: "";
-  width: 3vw;
-  height: 2px;
-  margin: 0 1.25vw;
-  background: currentColor;
-  opacity: 0.55;
+.welcome {
+  padding: var(--space-5) var(--space-6);
+  border-radius: var(--radius);
 }
