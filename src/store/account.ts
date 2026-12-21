@@ -196,6 +196,36 @@ function restore(storage: StorageLike, previousRaw: string | null) {
   }
 }
 
+/**
+ * Records that the server refused this account, so a relaunch keeps it signed out (C1).
+ * The marker lives in the account's scope: replacing or forgetting the account removes it.
+ */
+export function markRefused(storage: StorageLike, scope: string): void {
+  try {
+    storage.setItem(scopeKey(scope, "refused"), "1");
+  } catch {
+    // Without room for the marker, the session still signs out; only a relaunch is affected.
+  }
+}
+
+/** Whether the account was refused and not confirmed since. An unreadable marker counts. */
+export function isRefused(storage: StorageLike, scope: string): boolean {
+  try {
+    return storage.getItem(scopeKey(scope, "refused")) !== null;
+  } catch {
+    return true;
+  }
+}
+
+/** Clears the refusal once the server confirms the account again. */
+export function clearRefused(storage: StorageLike, scope: string): void {
+  try {
+    storage.removeItem(scopeKey(scope, "refused"));
+  } catch {
+    // The next launch shows the refusal again; Retry can clear it then.
+  }
+}
+
 /** Forgets the account and all its local data. Returns false if the removal did not stick. */
 export function forgetAccount(storage: StorageLike): boolean {
   try {

@@ -6,8 +6,11 @@ import {
 } from "../../scripts/fake-xtream.mjs";
 import type { Account } from "../api/xtream";
 import {
+  clearRefused,
   forgetAccount,
+  isRefused,
   loadAccount,
+  markRefused,
   replaceAccount,
   scopeKey,
   verifyAccess,
@@ -270,4 +273,25 @@ test("a failing read during cleanup does not hide a committed replacement", asyn
   storage.key = key;
   expect(loadAccount(storage)?.account).toEqual(b);
   expect([...storage.data.keys()]).toEqual(["sofaly.account"]);
+});
+
+test("a refusal marker survives a relaunch and goes with a replaced or forgotten account", async () => {
+  const { storage } = await signedInAsA();
+  const scope = loadAccount(storage)?.scope ?? "";
+  markRefused(storage, scope);
+  expect(loadAccount(storage)?.scope).toBe(scope);
+  expect(isRefused(storage, scope)).toBe(true);
+  clearRefused(storage, scope);
+  expect(isRefused(storage, scope)).toBe(false);
+
+  markRefused(storage, scope);
+  const outcome = await replaceAccount(storage, b, { confirm: yes });
+  expect(outcome.status).toBe("switched");
+  expect(storage.getItem(scopeKey(scope, "refused"))).toBeNull();
+  const next = loadAccount(storage)?.scope ?? "";
+  expect(isRefused(storage, next)).toBe(false);
+
+  markRefused(storage, next);
+  expect(forgetAccount(storage)).toBe(true);
+  expect(isRefused(storage, next)).toBe(false);
 });

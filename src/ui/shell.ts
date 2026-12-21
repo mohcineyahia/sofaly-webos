@@ -1,4 +1,9 @@
-import { loadAccount, type StorageLike } from "../store/account";
+import {
+  isRefused,
+  loadAccount,
+  markRefused,
+  type StorageLike,
+} from "../store/account";
 import { CatalogCache } from "../store/cache";
 import { Library } from "../store/library";
 import { MemoryStorage } from "../store/memory-storage";
@@ -61,12 +66,15 @@ function openSection(app: App, kind: Section): Screen {
 export function startShell(container: HTMLElement, options: ShellOptions) {
   const stack = new ScreenStack(container);
   let library: { scope: string; value: Library } | null = null;
+  const saved = loadAccount(options.storage);
+  // A refused account stays signed out across relaunches until Retry confirms it again.
+  const refused = saved !== null && isRefused(options.storage, saved.scope);
   const app: App = {
     stack,
     storage: options.storage,
     version: options.version,
     buildMark: options.buildMark,
-    account: loadAccount(options.storage),
+    account: refused ? null : saved,
     library() {
       const active = app.account;
       if (!active) throw new Error("No configured account");
@@ -97,7 +105,9 @@ export function startShell(container: HTMLElement, options: ShellOptions) {
     },
     sessionRefused() {
       // Only this session forgets the account; its stored record and data stay.
-      if (app.account) app.signOut({ refused: true });
+      if (!app.account) return;
+      markRefused(options.storage, app.account.scope);
+      app.signOut({ refused: true });
     },
     signOut(screenOptions) {
       library?.value.close();
@@ -131,7 +141,8 @@ export function startShell(container: HTMLElement, options: ShellOptions) {
     if (effective || key !== "back") event.preventDefault();
   });
 
-  app.restart();
+  if (refused) stack.reset(signedOut(app, { refused: true }));
+  else app.restart();
   return {
     app,
     /** Hands the remote to another surface (the M1 probe) until `resume`. */
