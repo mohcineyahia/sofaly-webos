@@ -186,6 +186,7 @@ function seriesInfo(series) {
  */
 export function startFakeXtream({ port = 0 } = {}) {
   const overrides = new Map();
+  const received = new Map();
   const sockets = new Set();
   const server = createServer((request, response) => {
     let url;
@@ -200,6 +201,7 @@ export function startFakeXtream({ port = 0 } = {}) {
       return;
     }
     const action = url.searchParams.get("action") ?? "";
+    received.set(action, (received.get(action) ?? 0) + 1);
     const behavior = overrides.get(action) ?? {};
     const send = () => {
       if (response.destroyed) return;
@@ -236,6 +238,9 @@ export function startFakeXtream({ port = 0 } = {}) {
         override(action, behavior) {
           if (action === undefined) overrides.clear();
           else overrides.set(action, behavior);
+        },
+        received(action) {
+          return received.get(action) ?? 0;
         },
         close() {
           for (const socket of sockets) socket.destroy();
