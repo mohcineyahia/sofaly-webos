@@ -98,6 +98,22 @@
   align-items: center;
 }
 
+/* Account screen (C1): Replace above Forget. */
+
+.account {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.account-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
 /* Sign-in form (C1): one column of fields, each opening the remote keyboard. */
 
 .sign-in {
