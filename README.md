@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/mohcineyahia/sofaly-webos/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/mohcineyahia/sofaly-webos/actions/workflows/ci.yml)
 
+**Project guide:** [mohcineyahia.github.io/sofaly-webos](https://mohcineyahia.github.io/sofaly-webos/), an interactive page on how the app is built and how the project lives. It is published from [docs/index.html](docs/index.html) and is not part of the TV app.
+
 Sofaly is a personal webOS application planned for one LG C5. It targets webOS 25; the TV's actual version remains to be confirmed in M1. It will browse movies and series from an Xtream Codes server and aims to provide reliable audio-track selection and synchronized subtitles.
 
 ## Version 1
@@ -78,7 +80,3 @@ Never commit real credentials, server URLs, TV IP addresses or passphrases. Stre
 ## License
 
 MIT; see [LICENSE](LICENSE).
-
-## Architecture reference
-
-For a guided tour of what each file does and how the pieces fit together, open [docs/architecture.html](docs/architecture.html), a static, offline snapshot for people that is not part of the TV app. On GitHub, this link opens the file view rather than the page: choose "Download raw file", then open the downloaded .html file in a browser; from a local copy, open it directly. To get your bearings quickly, press `/` and search for `main.ts`.
