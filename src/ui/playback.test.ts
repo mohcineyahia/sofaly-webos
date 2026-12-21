@@ -32,28 +32,11 @@ function notifying<T>(list: T[]) {
   });
 }
 
-function mounted(
+function stubMedia(
+  video: HTMLVideoElement,
   tracks: AudioTrack[],
-  prefs: Languages = { audio: "fr", subtitles: "off" },
-  {
-    embedded = [],
-    textSources = { status: "unknown" },
-  }: {
-    embedded?: TextTrack[];
-    textSources?: TextSources;
-  } = {},
+  embedded: TextTrack[] = [],
 ) {
-  const { app } = fixture;
-  saveLanguages(app.storage, app.account!.scope, prefs);
-  app.stack.push(testLayer("Lire"));
-  const screen = playback(app, {
-    title: "Test MKV",
-    type: "movie",
-    id: "15",
-    extension: "mkv",
-    textSources,
-  });
-  const video = screen.element.querySelector("video")!;
   let paused = true;
   let time = 0;
   Object.defineProperties(video, {
@@ -77,17 +60,9 @@ function mounted(
     paused = true;
     video.dispatchEvent(new Event("pause"));
   });
-  app.stack.push(screen);
-  video.dispatchEvent(new Event("loadedmetadata"));
   return {
-    app,
-    screen,
-    video,
     play,
     pause,
-    press: app.stack.handleKey.bind(app.stack),
-    caption: () =>
-      screen.element.querySelector<HTMLParagraphElement>(".player-caption")!,
     setPaused(value: boolean) {
       paused = value;
     },
@@ -95,6 +70,42 @@ function mounted(
       video.currentTime = time;
       video.dispatchEvent(new Event("seeked"));
     },
+  };
+}
+
+function mounted(
+  tracks: AudioTrack[],
+  prefs: Languages = { audio: "fr", subtitles: "off" },
+  {
+    embedded = [],
+    textSources = { status: "unknown" },
+  }: {
+    embedded?: TextTrack[];
+    textSources?: TextSources;
+  } = {},
+) {
+  const { app } = fixture;
+  saveLanguages(app.storage, app.account!.scope, prefs);
+  app.stack.push(testLayer("Lire"));
+  const screen = playback(app, {
+    title: "Test MKV",
+    type: "movie",
+    id: "15",
+    extension: "mkv",
+    textSources,
+  });
+  const video = screen.element.querySelector("video")!;
+  const media = stubMedia(video, tracks, embedded);
+  app.stack.push(screen);
+  video.dispatchEvent(new Event("loadedmetadata"));
+  return {
+    app,
+    screen,
+    video,
+    ...media,
+    press: app.stack.handleKey.bind(app.stack),
+    caption: () =>
+      screen.element.querySelector<HTMLParagraphElement>(".player-caption")!,
   };
 }
 
@@ -229,6 +240,50 @@ test("retrying a pre-play timeout retires the old media element before accepting
   expect(focused()).toBe("Lire");
 });
 
+test("a startup retry waits for the requested audio after another track arrives", async () => {
+  const { app, press } = mounted([Object.freeze(track("fr", "FR"))]);
+  expect(focused()).toBe("Réessayer");
+  press("ok");
+
+  const video = app.stack.top!.element.querySelector("video")!;
+  const en = track("en", "EN", true);
+  const tracks = notifying([en]);
+  const { play } = stubMedia(video, tracks);
+  video.dispatchEvent(new Event("loadedmetadata"));
+  await vi.advanceTimersByTimeAsync(9_000);
+  expect(focused()).toBe("Annuler");
+  expect(play).not.toHaveBeenCalled();
+  expect(video.muted).toBe(true);
+
+  const fr = track("fr", "FR");
+  tracks.push(fr);
+  tracks.dispatch("addtrack");
+  await vi.advanceTimersByTimeAsync(50);
+  expect(play).toHaveBeenCalledOnce();
+  expect([en.enabled, fr.enabled]).toEqual([false, true]);
+});
+
+test("a startup retry lets the viewer choose again if its audio identity is ambiguous", async () => {
+  const { app, press } = mounted([Object.freeze(track("fr", "FR"))]);
+  press("ok");
+
+  const video = app.stack.top!.element.querySelector("video")!;
+  const first = track("fr", "FR", true);
+  const second = track("fr", "FR");
+  const { play } = stubMedia(video, [first, second]);
+  video.dispatchEvent(new Event("loadedmetadata"));
+  expect(focused()).toBe("FR · piste 1");
+  await vi.advanceTimersByTimeAsync(12_000);
+  expect(play).not.toHaveBeenCalled();
+  expect(video.muted).toBe(true);
+  press("down");
+  expect(focused()).toBe("FR · piste 2");
+  press("ok");
+  await vi.advanceTimersByTimeAsync(50);
+  expect(play).toHaveBeenCalledOnce();
+  expect([first.enabled, second.enabled]).toEqual([false, true]);
+});
+
 test("a missing audio confirmation times out at 5 s without stealing focus", async () => {
   let accept = false;
   let enabled = false;
@@ -307,6 +362,30 @@ test.each([false, true])(
     expect(caption().textContent).toBe(off ? "" : "Late embedded FR");
   },
 );
+
+test("an embedded cue replacement refreshes a paused caption even at the same cue count", async () => {
+  const fr = embedded("fr", "Original FR");
+  const { caption, press, seeked, video } = mounted(
+    [track("fr", "FR", true)],
+    { audio: "fr", subtitles: "fr" },
+    { embedded: [fr] },
+  );
+  await vi.advanceTimersByTimeAsync(50);
+  press("ok");
+  press("ok");
+  seeked(10);
+  expect(caption().textContent).toBe("Original FR");
+
+  video.currentTime = 20;
+  Object.defineProperty(fr, "cues", {
+    value: [{ startTime: 20, endTime: 22, text: "Replacement FR" }],
+  });
+  fr.dispatchEvent(new Event("cuechange"));
+  expect(video.paused).toBe(true);
+  expect(caption().textContent).toBe("Replacement FR");
+  seeked(10);
+  expect(caption().hidden).toBe(true);
+});
 
 test("an unlabelled eligible sidecar makes a missing preferred language unconfirmed", async () => {
   const { screen } = mounted(

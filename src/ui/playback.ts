@@ -210,7 +210,10 @@ export function playback(
   function start() {
     showOpening("Ouverture de la vidéo…", [action("Annuler", leaving)]);
     arm(
-      "Le lecteur n’a pas pu établir les pistes audio. Le format ou le codec peut ne pas être pris en charge.",
+      audioRetry
+        ? "La piste à réessayer n’a pas été trouvée."
+        : "Le lecteur n’a pas pu établir les pistes audio. Le format ou le codec peut ne pas être pris en charge.",
+      () => restart(audioRetry),
     );
     try {
       video.src = streamUrl(account, item.type, item.id, item.extension);
@@ -310,10 +313,10 @@ export function playback(
     });
   }
 
-  function renderCaption() {
+  function renderCaption(refreshCues = false) {
     if (subtitles?.kind === "embedded") {
       const count = subtitles.track.cues?.length ?? 0;
-      if (count !== cueCount) {
+      if (refreshCues || count !== cueCount) {
         cueCount = count;
         cues = embeddedCues(subtitles.track);
       }
@@ -448,6 +451,22 @@ export function playback(
     );
   }
 
+  function chooseAudio(reason: string, choices: readonly AudioTrack[]) {
+    phase = "choose";
+    const labels = choices.map(trackLabel);
+    showOpening(`${reason} Choisissez la piste audio pour cette lecture.`, [
+      ...choices.map((track, i) => {
+        const label = labels[i];
+        const distinct =
+          labels.indexOf(label) === labels.lastIndexOf(label)
+            ? label
+            : `${label} · piste ${i + 1}`;
+        return action(distinct, () => selectAudio(track, true));
+      }),
+      action("Retour", leaving),
+    ]);
+  }
+
   function establishAudio() {
     if (disposed) return;
     const listing = audioInventory(video);
@@ -459,21 +478,21 @@ export function playback(
     }
     if (phase !== "opening" || video.readyState < 1) return;
     const listed = audioTracks(video);
-    if (audioRetry && listed.length > 0) {
+    if (audioRetry) {
       const matches = listed.filter(
         ({ language, label, kind }) =>
           language === audioRetry.language &&
           label === audioRetry.label &&
           kind === audioRetry.kind,
       );
-      if (matches.length === 1) {
-        clearWatchdog();
-        selectAudio(matches[0], true);
-      } else {
-        fail("La piste à réessayer ne peut pas être identifiée.", () =>
-          restart(audioRetry),
+      if (matches.length === 0) return;
+      clearWatchdog();
+      if (matches.length === 1) selectAudio(matches[0], true);
+      else
+        chooseAudio(
+          "Plusieurs pistes correspondent à celle à réessayer.",
+          matches,
         );
-      }
       return;
     }
     const decision = preferredAudio(listed, defaults.audio);
@@ -484,19 +503,13 @@ export function playback(
         audioNote = `${LANGUAGES[defaults.audio]} indisponible : ${trackLabel(decision.track, 0)} sera utilisée pour cette lecture.`;
       selectAudio(decision.track, true);
     } else {
-      phase = "choose";
       const reason =
         decision.reason === "unknown"
           ? `${LANGUAGES[defaults.audio]} : disponibilité inconnue.`
           : decision.reason === "multiple"
             ? `Plusieurs pistes correspondent à ${LANGUAGES[defaults.audio]}.`
             : `${LANGUAGES[defaults.audio]} indisponible.`;
-      showOpening(`${reason} Choisissez la piste audio pour cette lecture.`, [
-        ...decision.choices.map((track, i) =>
-          action(trackLabel(track, i), () => selectAudio(track, true)),
-        ),
-        action("Retour", leaving),
-      ]);
+      chooseAudio(reason, decision.choices);
     }
   }
 
@@ -585,9 +598,15 @@ export function playback(
     for (const track of tracks) {
       if (observedText.has(track)) continue;
       observedText.add(track);
-      track.addEventListener?.("cuechange", onTextReady, {
-        signal: inventory.signal,
-      });
+      track.addEventListener?.(
+        "cuechange",
+        () => {
+          if (subtitles?.kind === "embedded" && subtitles.track === track)
+            renderCaption(true);
+          onTextReady();
+        },
+        { signal: inventory.signal },
+      );
     }
     if (
       (phase === "ready" || phase === "starting") &&
