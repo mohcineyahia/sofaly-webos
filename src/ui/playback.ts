@@ -489,6 +489,13 @@ export function playback(
       listing?.addEventListener?.("addtrack", establishAudio, {
         signal: inventory.signal,
       });
+      listing?.addEventListener?.(
+        "change",
+        () => {
+          if (panel?.name === "audio") panel.refresh();
+        },
+        { signal: inventory.signal },
+      );
     }
     if (phase !== "opening" || video.readyState < 1) return;
     const listed = audioTracks(video);
@@ -737,13 +744,16 @@ export function playback(
           action("Retour", hideError),
         );
       } else if (name === "audio") {
-        info.textContent = selectionMessage(name) || audioNote;
+        const confirmed = audio && audioConfirmed(video, audio) ? audio : null;
+        info.textContent =
+          selectionMessage(name) ||
+          (confirmed ? audioNote : "Piste active non confirmée.");
         const tracks = audioTracks(video);
         const labels = distinctLabels(tracks.map(trackLabel));
         next.push(
           ...tracks.map((track, i) => {
             const button = action(labels[i], () => selectAudio(track));
-            const selected = audio === track && audioConfirmed(video, track);
+            const selected = confirmed === track;
             button.setAttribute("aria-pressed", String(selected));
             if (selected) activeIndex = i;
             return button;

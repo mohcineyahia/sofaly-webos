@@ -339,6 +339,37 @@ test("the audio panel distinguishes identical labels with known languages", asyn
   expect([fr.enabled, en.enabled]).toEqual([false, true]);
 });
 
+test("late audio changes clear stale confirmation without confirming an expired request", async () => {
+  const fr = track("fr", "FR");
+  let englishEnabled = false;
+  const en = {
+    ...track("en", "EN"),
+    get enabled() {
+      return englishEnabled;
+    },
+    set enabled(_value) {},
+  };
+  const tracks = notifying([fr, en]);
+  const { press } = mounted(tracks);
+  const selected = () =>
+    document.querySelector(".player-panel [aria-pressed='true']");
+  await vi.advanceTimersByTimeAsync(50);
+  press("red");
+  press("down");
+  press("ok");
+  fr.enabled = true;
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(focused()).toBe("Réessayer");
+  press("back");
+  expect(selected()?.textContent).toBe("FR");
+
+  fr.enabled = false;
+  englishEnabled = true;
+  tracks.dispatch("change");
+  expect(selected()).toBeNull();
+  expect(focused()).toBe("FR");
+});
+
 function embedded(language: string, text: string) {
   return Object.assign(new EventTarget(), {
     kind: "subtitles",
