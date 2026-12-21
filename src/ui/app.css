@@ -215,3 +215,25 @@
 .playback-simulated .action {
   margin-top: var(--space-4);
 }
+
+/* Blockage hint (#53): passive, above every layer, never focusable. */
+
+.blockage-hint {
+  position: absolute;
+  z-index: 10;
+  left: 50%;
+  bottom: var(--layout-margin);
+  transform: translateX(-50%);
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font-size: var(--font-body);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.blockage-hint[hidden] {
+  display: none;
+}

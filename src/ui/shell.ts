@@ -1,6 +1,7 @@
 import { loadAccount, type StorageLike } from "../store/account";
 import { MemoryStorage } from "../store/memory-storage";
 import type { App } from "./app";
+import { BlockageHint } from "./hint";
 import { home } from "./home";
 import { toKey } from "./keys";
 import { signedOut } from "./signed-out";
@@ -43,6 +44,8 @@ export function startShell(container: HTMLElement, options: ShellOptions) {
   };
 
   let paused = false;
+  const hint = new BlockageHint();
+  container.append(hint.element);
   container.ownerDocument.addEventListener("keydown", (event) => {
     if (paused) return;
     const key = toKey(event);
@@ -53,7 +56,14 @@ export function startShell(container: HTMLElement, options: ShellOptions) {
       event.preventDefault();
       return;
     }
+    const focus = container.ownerDocument.activeElement;
+    const top = stack.top;
     const effective = stack.handleKey(key);
+    hint.record(
+      effective ||
+        container.ownerDocument.activeElement !== focus ||
+        stack.top !== top,
+    );
     // An unused Back on the root belongs to the platform; other keys never scroll the page.
     if (effective || key !== "back") event.preventDefault();
   });
@@ -64,6 +74,7 @@ export function startShell(container: HTMLElement, options: ShellOptions) {
     /** Hands the remote to another surface (the M1 probe) until `resume`. */
     pause() {
       paused = true;
+      hint.reset();
       container.hidden = true;
     },
     resume() {
