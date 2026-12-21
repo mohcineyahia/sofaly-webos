@@ -31,3 +31,8 @@ body {
   font-size: var(--font-caption);
   letter-spacing: 0.08em;
 }
+
+.welcome {
+  padding: var(--space-5) var(--space-6);
+  border-radius: var(--radius);
+}

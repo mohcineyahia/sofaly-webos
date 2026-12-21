@@ -9,7 +9,7 @@ export function showWelcome(
   const release = document.createElement("p");
   release.textContent = `Version ${version}${buildMark ? ` (${buildMark})` : ""}`;
 
-  root.className = "welcome";
+  root.className = "welcome focusable";
   root.append(title, release);
   root.tabIndex = 0;
   root.focus();
