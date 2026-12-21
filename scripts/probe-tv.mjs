@@ -101,7 +101,13 @@ export function startCollector({
       resolve(`http://${host}:${actual}${path}`);
     });
   });
-  const close = () => new Promise((resolve) => server.close(() => resolve()));
+  // Lets a finished response flush, then drops any connection still open so the command exits.
+  const close = () =>
+    new Promise((resolve) => {
+      server.close(() => resolve());
+      server.closeIdleConnections();
+      setTimeout(() => server.closeAllConnections(), 1000).unref();
+    });
   return { ready, report, close, fail: (error) => settle.reject(error) };
 }
 
@@ -129,7 +135,9 @@ export async function probeOnTv({
   try {
     const url = await collector.ready;
     print("collector: listening");
-    // Closing first makes the app start fresh with the new launch parameters.
+    // Closing first makes the app start fresh. Its exit code is not checked: the CLI may fail when the
+    // app is not running, and an app that keeps running still picks up the new collector, because
+    // the probe reads its launch parameters when a run ends.
     await run("ares-launch", ["--device", alias, "--close", APP_ID], env);
     const { code } = await run(
       "ares-launch",

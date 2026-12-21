@@ -1,4 +1,5 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout } from "node:timers";
@@ -118,4 +119,21 @@ test("probe:tv fails cleanly when no report arrives", async () => {
       timeoutMs: 50,
     }),
   ).rejects.toThrow(/timeout/);
+});
+
+test("closing the collector does not wait for a stalled upload", async () => {
+  const collector = startCollector({ host: "127.0.0.1", token: "t" });
+  const url = new URL(await collector.ready);
+  const stalled = request({
+    host: url.hostname,
+    port: url.port,
+    path: url.pathname,
+    method: "POST",
+  });
+  stalled.on("error", () => {});
+  stalled.write("{");
+  await new Promise((done) => setTimeout(done, 50));
+  const started = Date.now();
+  await collector.close();
+  expect(Date.now() - started).toBeLessThan(3000);
 });
