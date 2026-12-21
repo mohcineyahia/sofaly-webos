@@ -251,3 +251,23 @@ test("a stale replacement cannot overwrite one that finished while it awaited co
   expect(outcome).toEqual({ status: "canceled" });
   expect(loadAccount(storage)?.account).toEqual(c);
 });
+
+test("a failing read during cleanup does not hide a committed replacement", async () => {
+  const { storage } = await signedInAsA();
+  const key = storage.key.bind(storage);
+  let committed = false;
+  const setItem = storage.setItem.bind(storage);
+  storage.setItem = (k: string, v: string) => {
+    setItem(k, v);
+    if (k === "sofaly.account") committed = true;
+  };
+  storage.key = (index: number) => {
+    if (committed) throw new Error("storage read failed");
+    return key(index);
+  };
+  const outcome = await replaceAccount(storage, b, { confirm: yes });
+  expect(outcome.status).toBe("switched");
+  storage.key = key;
+  expect(loadAccount(storage)?.account).toEqual(b);
+  expect([...storage.data.keys()]).toEqual(["sofaly.account"]);
+});

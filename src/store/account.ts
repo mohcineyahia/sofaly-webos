@@ -52,22 +52,27 @@ function decode(raw: string | null): ActiveAccount | null {
  * Failures leave data unreachable, not mixed.
  */
 function clearScopes(storage: StorageLike, keep: string | null): boolean {
-  const doomed: string[] = [];
-  for (let i = 0; i < storage.length; i++) {
-    const key = storage.key(i);
-    const scope = key && SCOPED.exec(key)?.[1];
-    if (key && scope && scope !== keep) doomed.push(key);
-  }
-  for (const key of doomed) {
-    try {
-      storage.removeItem(key);
-    } catch {
-      // Keys of another scope are never read, so a failed removal cannot leak into this account.
+  try {
+    const doomed: string[] = [];
+    for (let i = 0; i < storage.length; i++) {
+      const key = storage.key(i);
+      const scope = key && SCOPED.exec(key)?.[1];
+      if (key && scope && scope !== keep) doomed.push(key);
     }
+    for (const key of doomed) {
+      try {
+        storage.removeItem(key);
+      } catch {
+        // Keys of another scope are never read, so a failed removal cannot leak into this account.
+      }
+    }
+    return doomed.every((key) => storage.getItem(key) === null);
+  } catch {
+    // Cleanup runs after the account change is committed; a failing read must not undo
+    // the reported outcome. The next launch retries.
+    return false;
   }
-  return doomed.every((key) => storage.getItem(key) === null);
 }
-
 /**
  * Reads the saved account on launch and removes leftovers of a previous account whose
  * cleanup was interrupted.
