@@ -1,8 +1,11 @@
 import { forgetAccount, loadAccount } from "../store/account";
 import type { App } from "./app";
 import { signIn } from "./sign-in";
+import { signedOut } from "./signed-out";
 import { action, FocusList, followFocus, type Screen } from "./stack";
 import { StatusView } from "./status";
+
+let warnings = 0;
 
 /**
  * Loss warning (C1, R4) with Cancel focused. Resolves true only when the viewer chooses
@@ -28,9 +31,13 @@ export function lossWarning(
     dialog.className = "dialog";
     dialog.setAttribute("role", "alertdialog");
     const heading = document.createElement("h2");
+    heading.id = `warning-title-${++warnings}`;
     heading.textContent = title;
     const text = document.createElement("p");
     text.className = "dialog-message";
+    text.id = `warning-text-${warnings}`;
+    dialog.setAttribute("aria-labelledby", heading.id);
+    dialog.setAttribute("aria-describedby", text.id);
     text.textContent = message;
     const buttons = [
       action("Annuler", () => answer(false)),
@@ -97,6 +104,7 @@ export function account(app: App): Screen {
       "Oublier",
     ).then((accepted) => {
       if (!accepted || !app.stack.contains(screen)) return;
+      let cleanupFailed = false;
       if (!forgetAccount(app.storage)) {
         let remaining = app.account;
         try {
@@ -112,10 +120,11 @@ export function account(app: App): Screen {
           });
           return;
         }
-        // The account record is gone; leftover data is cleared on the next launch.
+        // The record is gone, so the account is forgotten; check whether its data is too.
+        cleanupFailed = !forgetAccount(app.storage);
       }
       app.account = null;
-      app.restart();
+      app.stack.reset(signedOut(app, { cleanupFailed }));
     });
   });
 

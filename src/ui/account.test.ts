@@ -157,6 +157,11 @@ test("Forget warns with Cancel focused, then clears everything", async () => {
   press("ArrowDown");
   press("Enter");
   expect(warning()?.textContent).toContain("Oublier le compte ?");
+  const labelledBy = warning()?.getAttribute("aria-labelledby") ?? "";
+  expect(document.getElementById(labelledBy)?.textContent).toBe(
+    "Oublier le compte ?",
+  );
+  expect(warning()?.getAttribute("aria-describedby")).toBeTruthy();
   expect(focused().textContent).toBe("Annuler");
   press("Escape");
   expect(focused().textContent).toBe("Oublier");
@@ -169,6 +174,37 @@ test("Forget warns with Cancel focused, then clears everything", async () => {
     expect(container.querySelector(".signed-out")).not.toBeNull(),
   );
   expect(app.account).toBeNull();
+  expect(storage.data.size).toBe(0);
+});
+
+test("a Forget whose data cleanup fails signs out, reports it and offers a retry", async () => {
+  class Sticky extends MemoryStorage {
+    sticky = true;
+    removeItem(key: string) {
+      if (this.sticky && key !== "sofaly.account") return;
+      super.removeItem(key);
+    }
+  }
+  const { app, storage } = await onAccountScreen(new Sticky());
+  press("ArrowDown");
+  press("Enter");
+  press("ArrowRight");
+  press("Enter");
+  await vi.waitFor(() =>
+    expect(container.querySelector(".signed-out")).not.toBeNull(),
+  );
+  expect(app.account).toBeNull();
+  expect(container.querySelector(".status-message")?.textContent).toBe(
+    "Le compte est oublié, mais certaines de ses données n'ont pas pu être effacées de ce téléviseur.",
+  );
+  expect(focused().textContent).toBe("Se connecter");
+  press("ArrowDown");
+  expect(focused().textContent).toBe("Réessayer");
+
+  (storage as Sticky).sticky = false;
+  press("Enter");
+  expect(container.querySelector(".status-message")).toBeNull();
+  expect(focused().textContent).toBe("Se connecter");
   expect(storage.data.size).toBe(0);
 });
 
