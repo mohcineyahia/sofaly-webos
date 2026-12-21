@@ -940,13 +940,13 @@
       const DATA = {
         repo: "https://github.com/mohcineyahia/sofaly-webos",
         pages: "https://mohcineyahia.github.io/sofaly-webos/architecture.html",
-        snapshot: { date: "21 Dec 2026", main: "16f4f8c" },
+        snapshot: { date: "21 Dec 2026", main: "c7dcb3b" },
         today: "Remote-driven sign-in, Home, poster grids, details, seasons and episodes; TV probe; Xtream client",
 
         scope: [
-          { t: "Sign in to an Xtream account", ms: "M2-M3", st: ["done", "Done"] },
-          { t: "Browse movies, series, seasons, episodes", ms: "M3", st: ["done", "Done"] },
-          { t: "Play with the remote, jump 10 s", ms: "M4", st: ["wip", "Next"] },
+          { t: "Sign in to an Xtream account", ms: "M2-M3", st: ["wip", "TV check"] },
+          { t: "Browse movies, series, seasons, episodes", ms: "M3", st: ["wip", "TV check"] },
+          { t: "Play with the remote, jump 10 s", ms: "M4", st: ["tag", "Planned"] },
           { t: "Pick audio and subtitles, adjust timing", ms: "M4", st: ["tag", "Planned"] },
           { t: "Remember languages and resume playback", ms: "M5", st: ["tag", "Planned"] },
           { t: "Prove what the C5 can play", ms: "M1", st: ["done", "Done"] },
@@ -1044,7 +1044,7 @@
             points: [
               "xtream.ts: address parsing, one call with a 10 s timeout, six error kinds, secret masking.",
               "catalog.ts: the six catalog actions as typed lists and details; unusable entries are counted, not shown.",
-              "The M3 screens read the catalog through it; a refused session returns to sign-in and keeps the saved data.",
+              "The M3 screens read the catalog through it; a refused session returns to sign-in, keeps the saved data and stays signed out across relaunches until Retry confirms access.",
               "Tested only against a fake server with synthetic data. Stream URLs hold credentials and are never logged.",
             ],
             files: ["src/api/xtream.ts", "src/api/catalog.ts", "src/api/errors.ts", "scripts/fake-xtream.mjs", "docs/SPEC.md"],
@@ -1279,8 +1279,8 @@
           { n: 1, id: "M0", title: "Setup", state: "closed", open: 0, closed: 16, exit: "Reproducible delivery (V1)." },
           { n: 2, id: "M1", title: "TV exploration", state: "closed", open: 0, closed: 8, exit: "Probes on the real TV (L1-L4, U3)." },
           { n: 3, id: "M2", title: "Xtream client", state: "closed", open: 0, closed: 4, exit: "Data rules and privacy (C1-C4, E1)." },
-          { n: 4, id: "M3", title: "TV UI", state: "closed", open: 0, closed: 12, exit: "Browsing and navigation (C1-C4, U1-U2, U4)." },
-          { n: 5, id: "M4", title: "Player", state: "open", focus: true, open: 1, closed: 0, exit: "Playback, audio, subtitles (L1-L4, U1-U4, R4)." },
+          { n: 4, id: "M3", title: "TV UI", state: "open", focus: true, open: 1, closed: 13, exit: "Browsing and navigation (C1-C4, U1-U2, U4)." },
+          { n: 5, id: "M4", title: "Player", state: "open", open: 1, closed: 0, exit: "Playback, audio, subtitles (L1-L4, U1-U4, R4)." },
           { n: 6, id: "M5", title: "Comfort", state: "open", open: 0, closed: 0, exit: "Favorites, progress, search (R1-R4)." },
           { n: 7, id: "M6", title: "Maintenance", state: "open", open: 0, closed: 0, exit: "Renewal and safe recovery (V2, R4)." },
         ],
