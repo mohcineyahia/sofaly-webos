@@ -92,7 +92,7 @@ export function section(
   kind: Kind,
   options: SectionOptions = {},
 ): Screen {
-  const now = options.now ?? Date.now;
+  const now = () => (options.now ?? Date.now)();
   const element = document.createElement("section");
   element.className = "screen section";
 
@@ -152,6 +152,7 @@ export function section(
         void load(false);
         return;
       }
+      if (shelf) info.textContent = coverage(shelf, now());
       restoreFocus();
     },
     handleKey,
@@ -231,9 +232,12 @@ export function section(
     if (titles.length === 0) {
       status.set({
         kind: "notice",
-        message: category
-          ? "Aucun titre dans cette catégorie."
-          : "Aucun titre dans cette section.",
+        message:
+          shelf.titles.omitted > 0
+            ? "Aucun titre utilisable ici : des entrées illisibles ont été ignorées, la liste est incomplète."
+            : category
+              ? "Aucun titre dans cette catégorie."
+              : "Aucun titre dans cette section.",
       });
       grid.replaceChildren(status.element);
       zone = "strip";

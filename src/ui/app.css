@@ -429,14 +429,14 @@
 
 .section-heading {
   display: flex;
-  align-items: baseline;
+  align-items: flex-end;
   gap: var(--space-3);
 }
 
+/* Coverage may wrap to a second line: its disclosures must stay readable (C2, C4). */
 .section-heading .caption {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  padding-bottom: 10px;
+  line-height: 1.25;
 }
 
 .strip {

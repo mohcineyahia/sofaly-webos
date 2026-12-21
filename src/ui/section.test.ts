@@ -186,3 +186,33 @@ test("ignored categories are disclosed", async () => {
     "1 catégorie illisible ignorée",
   );
 });
+
+test("the stated age is recomputed when the section is shown again", async () => {
+  const { app, screen } = await open("a");
+  await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
+  const heading = () =>
+    document.querySelector(".section-heading")?.textContent ?? "";
+  expect(heading()).toContain("à l’instant");
+  const later = Date.now() + 3 * 3_600_000;
+  vi.spyOn(Date, "now").mockReturnValue(later);
+  try {
+    app.stack.push(simulatedPlayback(app, "Titre"));
+    press(app, "back");
+    expect(app.stack.top).toBe(screen);
+    expect(heading()).toContain("il y a 3 h");
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
+test("an empty list with ignored entries is called incomplete, not empty", async () => {
+  fake.override("get_vod_streams", {
+    body: [{ stream_id: 5, name: "Seul", category_id: "01" }, { name: "x" }],
+  });
+  const { app } = await open("a");
+  await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
+  press(app, "right", "right", "ok");
+  expect(document.querySelector(".poster-grid")?.textContent).toContain(
+    "la liste est incomplète",
+  );
+});
