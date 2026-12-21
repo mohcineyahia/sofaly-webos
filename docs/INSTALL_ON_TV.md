@@ -164,3 +164,18 @@ The script checks the package and the digest you give it; it does not prove wher
 The Developer Mode session is time-limited. While time remains and the TV is online, open the Developer Mode app and press **EXTEND**. A session that has run out cannot be extended.
 
 According to LG, Developer Mode is turned off at the next reboot after the remaining time runs out, and also after ten reboots without a network connection. Turning it off uninstalls the Developer Mode apps, including Sofaly. To recover, turn Developer Mode on again, check the pairing (step 2) and reinstall a verified package (step 3).
+
+## 5. Run the capability probe
+
+This measures what the TV can play and sends the result to this PC. Install a CI package that contains the probe first (step 3), keep the TV on, then run from the repository:
+
+```powershell
+npm run probe:tv
+```
+
+The command starts a temporary collector on this PC, closes and relaunches Sofaly with the collector address as a launch parameter, and waits up to 5 minutes. The probe screen opens by itself and plays short test clips with a quiet tone. When the TV has sent its result, the command prints `report: saved to probe-results/probe-<date>.json` and a short summary, then stops the collector.
+
+- If Windows asks whether Node.js may communicate on private networks, allow it; the collector only listens while the command runs.
+- If the PC has several network addresses and the TV cannot reach the chosen one, set `SOFALY_COLLECTOR_HOST` to the PC's LAN address for that run only. Do not write it in a committed file.
+- `probe-results/` is ignored by Git. Share its JSON file with the maintainer; it holds no credentials.
+- Fallback: if the command times out, open Sofaly with the remote, select **Tester le téléviseur**, wait for the summary line and photograph the screen (scroll with the arrow keys).
