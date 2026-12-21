@@ -11,6 +11,7 @@ import {
   cueAt,
   embeddedCues,
   embeddedTracks,
+  isMainAudio,
   languageOf,
   preferredAudio,
   readSidecar,
@@ -147,6 +148,7 @@ export function playback(
   let seekTarget: number | undefined;
   let lastProgress = 0;
   let resumeAttempt = 0;
+  let startupChoices: readonly AudioTrack[] = [];
   let audio: AudioTrack | null = null;
   let subtitles: SubtitleChoice | null = null;
   let lastSubtitles: SubtitleChoice | null = null;
@@ -478,14 +480,28 @@ export function playback(
   }
 
   function chooseAudio(reason: string, choices: readonly AudioTrack[]) {
+    let index = 0;
+    if (phase === "choose") {
+      index =
+        opening.index === startupChoices.length
+          ? choices.length
+          : Math.max(0, choices.indexOf(startupChoices[opening.index]));
+    }
     phase = "choose";
+    startupChoices = choices;
     const labels = distinctLabels(choices.map(trackLabel));
-    showOpening(`${reason} Choisissez la piste audio pour cette lecture.`, [
-      ...choices.map((track, i) =>
-        action(labels[i], () => selectAudio(track, true)),
-      ),
-      action("Retour", leaving),
-    ]);
+    showOpening(
+      choices.length
+        ? `${reason} Choisissez la piste audio pour cette lecture.`
+        : reason,
+      [
+        ...choices.map((track, i) =>
+          action(labels[i], () => selectAudio(track, true)),
+        ),
+        action("Retour", leaving),
+      ],
+      index,
+    );
   }
 
   function refreshAudio() {
@@ -498,20 +514,21 @@ export function playback(
     const listing = audioInventory(video);
     if (listing !== observedAudio) {
       observedAudio = listing;
-      listing?.addEventListener?.(
-        "addtrack",
-        () => {
-          establishAudio();
-          refreshAudio();
-        },
-        { signal: inventory.signal },
-      );
-      for (const event of ["change", "removetrack"])
-        listing?.addEventListener?.(event, refreshAudio, {
+      const onInventory = () => {
+        establishAudio();
+        refreshAudio();
+      };
+      for (const event of ["addtrack", "removetrack"])
+        listing?.addEventListener?.(event, onInventory, {
           signal: inventory.signal,
         });
+      listing?.addEventListener?.("change", refreshAudio, {
+        signal: inventory.signal,
+      });
     }
-    if (phase !== "opening" || video.readyState < 1) return;
+    if ((phase !== "opening" && phase !== "choose") || video.readyState < 1)
+      return;
+    const openingAudio = phase === "opening";
     const listed = audioTracks(video);
     if (audioRetry) {
       const matches = listed.filter(
@@ -520,22 +537,45 @@ export function playback(
           label === audioRetry.label &&
           kind === audioRetry.kind,
       );
-      if (matches.length === 0) return;
+      if (openingAudio && matches.length === 0) return;
       clearWatchdog();
-      if (matches.length === 1) selectAudio(matches[0], true);
+      if (openingAudio && matches.length === 1) selectAudio(matches[0], true);
       else
         chooseAudio(
-          "Plusieurs pistes correspondent à celle à réessayer.",
+          matches.length === 0
+            ? "La piste à réessayer n’est pas disponible."
+            : matches.length === 1
+              ? "La piste à réessayer est disponible."
+              : "Plusieurs pistes correspondent à celle à réessayer.",
           matches,
         );
       return;
     }
     const decision = preferredAudio(listed, defaults.audio);
-    if (decision.kind === "unknown") return;
+    if (decision.kind === "unknown") {
+      if (!openingAudio)
+        chooseAudio("Aucune piste audio lisible n’est disponible.", []);
+      return;
+    }
     clearWatchdog();
     if (decision.kind === "select") {
+      const preferred = LANGUAGES[defaults.audio];
+      if (!openingAudio) {
+        chooseAudio(
+          decision.fallback
+            ? `${preferred} indisponible.`
+            : `${preferred} est maintenant disponible.`,
+          [
+            decision.track,
+            ...listed.filter(
+              (track) => track !== decision.track && isMainAudio(track),
+            ),
+          ],
+        );
+        return;
+      }
       if (decision.fallback)
-        audioFallback = `${LANGUAGES[defaults.audio]} indisponible au démarrage : ${trackLabel(decision.track, 0)} a été choisie.`;
+        audioFallback = `${preferred} indisponible au démarrage : ${trackLabel(decision.track, 0)} a été choisie.`;
       selectAudio(decision.track, true);
     } else {
       const reason =

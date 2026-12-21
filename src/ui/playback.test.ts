@@ -215,6 +215,30 @@ test("multiple main tracks with no matching language wait for an explicit choice
   expect(video.muted).toBe(false);
 });
 
+test("the startup chooser updates when its audio inventory changes without auto-playing", async () => {
+  const fr = track("fr", "FR", true);
+  const es = track("es", "ES");
+  const en = track("en", "EN");
+  const tracks = notifying([fr, es]);
+  const { play, press } = mounted(tracks, { audio: "en", subtitles: "off" });
+  press("down");
+  expect(focused()).toBe("ES");
+  tracks.splice(0, 1);
+  tracks.dispatch("removetrack");
+  expect(focused()).toBe("ES");
+  tracks.push(en);
+  tracks.dispatch("addtrack");
+  expect(focused()).toBe("ES");
+  await vi.advanceTimersByTimeAsync(12_000);
+  expect(play).not.toHaveBeenCalled();
+  press("up");
+  expect(focused()).toBe("EN");
+  press("ok");
+  await vi.advanceTimersByTimeAsync(50);
+  expect(play).toHaveBeenCalledOnce();
+  expect([es.enabled, en.enabled]).toEqual([false, true]);
+});
+
 test("retrying a pre-play timeout retires the old media element before accepting audio", async () => {
   let enabled = false;
   const fr = {

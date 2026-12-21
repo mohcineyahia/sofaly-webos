@@ -41,12 +41,12 @@ export function audioTracks(video: VideoWithAudio) {
   return Array.from(audioInventory(video) ?? []);
 }
 
-function isMain(track: AudioTrack) {
+export function isMainAudio(track: AudioTrack) {
   return ["", "main", "alternative"].includes(track.kind);
 }
 
 export function preferredAudio(tracks: AudioTrack[], preference: string) {
-  const choices = tracks.filter(isMain);
+  const choices = tracks.filter(isMainAudio);
   const matches = choices.filter(
     (track) => languageOf(track.language) === preference,
   );

@@ -92,6 +92,7 @@ On PC, establish the inventory, cue schedule, media delivery and byte-range beha
 | Starting state | Action | Expected result |
 | --- | --- | --- |
 | Required audio choice before playback | Browse for 12 s, then press OK | No opening timeout while choosing. Only sending the request starts the 5 s wait. No voice plays before confirmation of the requested audio. |
+| Inventory changes while choosing before playback | Remove one choice and add the preferred language | Show the current choices and preserve focus if its track remains. Do not start playback without OK, even if only one choice remains. |
 | Required audio request still unconfirmed at 5 s | Wait, then choose Retry or Back in separate runs | Stay stopped, with no default voice. Retry sends the same choice with a fresh 5 s wait. Back cancels the start. An old reply cannot confirm a retry or launch a canceled title. |
 | Requested track not yet identified on Retry | Announce another audio track first, or announce two tracks with the same identity | Wait for a match within the opening timeout. If the match is ambiguous, show the matching choices and require explicit selection without timing that choice. |
 | In-play request still pending | Leave its panel open | At 5 s show Retry and Back in that panel, with Retry focused. |

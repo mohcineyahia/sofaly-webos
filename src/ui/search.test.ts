@@ -49,6 +49,9 @@ test("the remote searches cached titles by prefix and Back restores either detai
     key("t");
     key("i");
     press("back");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(
+      "Début du titre : ti",
+    );
     press("down");
     expect(document.activeElement?.textContent).toBe("Film : Titre commun");
     press("ok");

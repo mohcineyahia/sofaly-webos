@@ -34,15 +34,21 @@ export function search(app: App): Screen {
   let loaded = false;
   let partial = false;
   let failed = false;
-  const field = action("Début du titre", () => {
+  const titleStart = "Début du titre";
+  const searchPrompt = "Saisir le début du titre";
+  const field = action(titleStart, () => {
     app.stack.push(
       keyboard(app, {
-        label: "Début du titre",
+        label: titleStart,
         concealed: false,
         get: () => query,
         set(value) {
           query = value;
-          field.textContent = value || "Début du titre";
+          field.textContent = value || titleStart;
+          field.setAttribute(
+            "aria-label",
+            value.trim() ? `${titleStart} : ${value}` : searchPrompt,
+          );
           page = 0;
           updateMatches();
           render();
@@ -50,7 +56,7 @@ export function search(app: App): Screen {
       }),
     );
   });
-  field.setAttribute("aria-label", "Saisir le début du titre");
+  field.setAttribute("aria-label", searchPrompt);
   const retry = action("Réessayer le chargement", () => void load());
   const focus = new FocusList([field]);
   followFocus(element, () => focus);
