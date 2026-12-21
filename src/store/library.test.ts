@@ -94,9 +94,14 @@ test("only the latest load of a section settles and writes the cache", async () 
     delayMs: 200,
     body: [{ stream_id: 99, name: "Réponse tardive" }],
   });
+  const before = fake.received("get_vod_streams");
   const late = expect(library.load("movies")).rejects.toMatchObject({
     kind: "canceled",
   });
+  // The delayed reply is in flight before the newer load starts.
+  await vi.waitFor(() =>
+    expect(fake.received("get_vod_streams")).toBe(before + 1),
+  );
   fake.override();
   const latest = await library.load("movies");
   await late;
