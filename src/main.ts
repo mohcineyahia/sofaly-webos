@@ -1,6 +1,7 @@
 import { version } from "../package.json";
 import { launchCollector } from "./player/report";
 import { showProbe } from "./ui/probe";
+import { MemoryStorage } from "./store/memory-storage";
 import { deviceStorage, startShell } from "./ui/shell";
 import "./ui/tokens.css";
 import "./ui/app.css";
@@ -32,10 +33,12 @@ function collector(): string | null {
 const screens = document.createElement("div");
 screens.className = "screens";
 app.replaceChildren(screens);
+const storage = deviceStorage();
 const shell = startShell(screens, {
   version,
   buildMark: import.meta.env.VITE_BUILD_MARK,
-  storage: deviceStorage(),
+  storage,
+  persistent: !(storage instanceof MemoryStorage),
 });
 
 // The M1 probe runs only when launched with a collector (npm run probe:tv). A run in progress

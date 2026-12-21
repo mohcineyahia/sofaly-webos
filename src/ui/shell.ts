@@ -1,4 +1,6 @@
 import { loadAccount, type StorageLike } from "../store/account";
+import { CatalogCache } from "../store/cache";
+import { Library } from "../store/library";
 import { MemoryStorage } from "../store/memory-storage";
 import { account } from "./account";
 import type { App } from "./app";
@@ -34,6 +36,8 @@ export interface ShellOptions {
   version: string;
   buildMark: string | undefined;
   storage: StorageLike;
+  /** False when `storage` is the in-memory fallback; defaults to true. */
+  persistent?: boolean;
 }
 
 /**
@@ -42,13 +46,35 @@ export interface ShellOptions {
  */
 export function startShell(container: HTMLElement, options: ShellOptions) {
   const stack = new ScreenStack(container);
+  let library: { scope: string; value: Library } | null = null;
   const app: App = {
     stack,
     storage: options.storage,
     version: options.version,
     buildMark: options.buildMark,
     account: loadAccount(options.storage),
+    library() {
+      const active = app.account;
+      if (!active) throw new Error("No configured account");
+      if (library?.scope !== active.scope) {
+        library?.value.close();
+        library = {
+          scope: active.scope,
+          value: new Library(
+            active.account,
+            new CatalogCache(options.storage, active.scope),
+            {},
+            options.persistent ?? true,
+          ),
+        };
+      }
+      return library.value;
+    },
     restart() {
+      if (library && library.scope !== app.account?.scope) {
+        library.value.close();
+        library = null;
+      }
       stack.reset(
         app.account ? home(app, { openAccount: account }) : signedOut(app),
       );

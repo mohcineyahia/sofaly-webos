@@ -1,5 +1,7 @@
 import { expect, vi } from "vitest";
 import { FAKE_ACCOUNTS, startFakeXtream } from "../../scripts/fake-xtream.mjs";
+import { CatalogCache } from "../store/cache";
+import { Library } from "../store/library";
 import { MemoryStorage } from "../store/memory-storage";
 import type { App } from "./app";
 import { ScreenStack, action, type Screen } from "./stack";
@@ -8,15 +10,19 @@ export async function detailFixture() {
   const fake = await startFakeXtream();
   const root = document.createElement("main");
   document.body.replaceChildren(root);
+  const storage = new MemoryStorage();
+  const account = { server: fake.origin, ...FAKE_ACCOUNTS.a };
+  const library = new Library(
+    account,
+    new CatalogCache(storage, "0123456789abcdef"),
+  );
   const app: App = {
     stack: new ScreenStack(root),
-    storage: new MemoryStorage(),
+    storage,
     version: "0.0.0",
     buildMark: undefined,
-    account: {
-      scope: "synthetic",
-      account: { server: fake.origin, ...FAKE_ACCOUNTS.a },
-    },
+    account: { scope: "0123456789abcdef", account },
+    library: () => library,
     restart() {},
   };
   return { app, fake };

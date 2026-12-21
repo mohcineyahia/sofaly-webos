@@ -61,6 +61,8 @@ export class Library {
     private readonly account: Account,
     private readonly cache: CatalogCache,
     private readonly options: Pick<RequestOptions, "fetch" | "timeoutMs"> = {},
+    /** False when the storage itself lives in memory, so nothing survives a relaunch. */
+    private readonly persistent = true,
   ) {}
 
   /**
@@ -129,7 +131,7 @@ export class Library {
         titles: titles.value,
         savedAt: hit?.savedAt ?? Date.now(),
         fresh: true,
-        stored,
+        stored: stored && this.persistent,
         refreshError: null,
       };
     }
@@ -176,7 +178,7 @@ export class Library {
       titles: titles.data,
       savedAt: titles.savedAt,
       fresh: titles.fresh,
-      stored: titles.stored,
+      stored: titles.stored && this.persistent,
       refreshError,
     };
   }

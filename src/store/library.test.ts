@@ -177,3 +177,9 @@ test("the fallback shelf reports titles evicted during the refresh", async () =>
   expect(kept.refreshError?.kind).toBe("unavailable");
   expect(kept.stored).toBe(false);
 });
+
+test("a memory-only storage never reports the catalog as stored", async () => {
+  const { cache } = setup();
+  const library = new Library(a, cache, {}, false);
+  expect((await library.load("movies")).stored).toBe(false);
+});
