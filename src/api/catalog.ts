@@ -83,6 +83,7 @@ export interface SeriesDetails {
   name: string | null;
   plot: string | null;
   poster: string | null;
+  backdrop: string | null;
   seasons: Season[];
   /** Episodes dropped for a missing reference or an ambiguous season. */
   omittedEpisodes: number;
@@ -409,7 +410,8 @@ export function parseSeriesDetails(
   if (!isObject(data)) throw new XtreamError("invalid");
   const info = isObject(data.info) ? data.info : {};
   const target = toRef(info.series_id);
-  if (target !== null && target !== seriesId) throw new XtreamError("conflict");
+  if (info.series_id != null && target !== seriesId)
+    throw new XtreamError("conflict");
 
   const declared = Array.isArray(data.seasons) ? data.seasons : null;
   const groups = data.episodes;
@@ -531,6 +533,7 @@ export function parseSeriesDetails(
     name: toText(info.name),
     plot: toText(info.plot),
     poster: toSafeUrl(info.cover),
+    backdrop: toBackdrop(info.backdrop_path),
     seasons: ordered,
     omittedEpisodes,
   };

@@ -60,6 +60,65 @@
   color: var(--color-text-muted);
 }
 
+.detail-summary:focus {
+  outline: 3px solid var(--color-focus);
+  outline-offset: var(--space-1);
+}
+
+.detail-summary-cue {
+  font-size: var(--font-caption);
+}
+
 .detail-controls {
   flex: 0 0 auto;
+}
+
+.detail-seasons {
+  display: flex;
+  gap: var(--space-2);
+  overflow: auto;
+  margin-inline: calc(-1 * var(--space-3));
+  padding: var(--space-3);
+}
+
+.detail-seasons .action {
+  flex: 0 0 auto;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.detail-seasons .action::after {
+  content: "";
+  display: block;
+  width: var(--space-4);
+  height: 3px;
+  margin: var(--space-1) auto 0;
+  background: transparent;
+}
+
+.detail-seasons .action[aria-pressed="true"]::after {
+  background: var(--color-accent);
+}
+
+.detail-episodes {
+  display: grid;
+  gap: var(--space-2);
+  max-height: 36vh;
+  overflow: auto;
+  margin-inline: calc(-1 * var(--space-3));
+  padding: var(--space-2) var(--space-3);
+}
+
+.detail-episodes .action {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.detail-episodes .action:focus {
+  transform: scale(1.02);
+}
+
+.detail-seasons[hidden],
+.detail-episodes[hidden] {
+  display: none;
 }
