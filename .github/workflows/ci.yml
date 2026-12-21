@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: ci
+    runs-on: ubuntu-24.04
+    env:
+      ARTIFACT_NAME: sofaly-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Check revision, attempt and Node.js pin
+        run: |
+          if [[ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ||
+                ! "$GITHUB_RUN_ID" =~ ^[1-9][0-9]*$ ||
+                ! "$GITHUB_RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::Invalid build identity."
+            exit 1
+          fi
+          runtime=$(node -p 'process.versions.node')
+          if [[ "$runtime" != "$(<.nvmrc)" || "$runtime" != "$(node -p 'require("./package.json").engines.node')" ]]; then
+            echo "::error::Node.js must match both .nvmrc and package.json."
+            exit 1
+          fi
+      - run: npm ci
+        env:
+          npm_config_engine_strict: "true"
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+        env:
+          VITE_BUILD_MARK: CI ${{ github.run_id }}.${{ github.run_attempt }}
+
+      - name: Package a fresh build
+        run: |
+          shopt -s nullglob dotglob
+          previous=(ipk/*)
+          if [[ -L ipk || ( -e ipk && ! -d ipk ) || ${#previous[@]} -ne 0 ]]; then
+            echo "::error::Expected a clean package directory."
+            exit 1
+          fi
+          npm run package
+      - name: Verify the build mark and record the package SHA-256
+        id: ipk
+        run: node scripts/verify-ci-package.mjs
+      - name: Upload the verified package
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.ARTIFACT_NAME }}
+          path: ${{ steps.ipk.outputs.path }}
+          if-no-files-found: error
+          archive: true
+          overwrite: false
+          retention-days: 14
+      - name: Record the archive identity
+        env:
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+          ZIP_SHA256: ${{ steps.upload.outputs.artifact-digest }}
+        run: |
+          digest=${ZIP_SHA256#sha256:}
+          if [[ ! "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ || ! "$digest" =~ ^[a-fA-F0-9]{64}$ ]]; then
+            echo "::error::Missing or invalid artifact ID or ZIP digest."
+            exit 1
+          fi
+          {
+            echo "### CI archive"
+            echo "- Artifact: \`$ARTIFACT_NAME\` (ID \`$ARTIFACT_ID\`)"
+            echo "- ZIP SHA-256: \`$digest\`"
+          } >> "$GITHUB_STEP_SUMMARY"

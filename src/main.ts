@@ -7,4 +7,4 @@ if (!root) {
   throw new Error("Missing Sofaly application root");
 }
 
-showWelcome(root, version);
+showWelcome(root, version, import.meta.env.VITE_BUILD_MARK);

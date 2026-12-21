@@ -1,15 +1,25 @@
 // @vitest-environment happy-dom
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { version } from "../../package.json";
 
-test("startup focuses the greeting and shows the package version", async () => {
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.resetModules();
+});
+
+test.each([
+  { mark: undefined, label: `Version ${version}` },
+  { mark: "CI 42.1", label: `Version ${version} (CI 42.1)` },
+  { mark: "CI 42.2", label: `Version ${version} (CI 42.2)` },
+])("startup focuses the greeting and shows $label", async ({ mark, label }) => {
+  vi.stubEnv("VITE_BUILD_MARK", mark);
   const root = document.createElement("main");
-  document.body.append(root);
+  document.body.replaceChildren(root);
 
   await import("../main");
 
   expect(root.querySelector("h1")?.textContent).toBe("Hello Sofaly");
-  expect(root.querySelector("p")?.textContent).toBe(`Version ${version}`);
+  expect(root.querySelector("p")?.textContent).toBe(label);
   expect(document.activeElement).toBe(root);
   expect(root.tabIndex).toBe(0);
 });

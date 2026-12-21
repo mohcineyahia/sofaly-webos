@@ -1,5 +1,7 @@
 # Sofaly
 
+[![CI](https://github.com/mohcineyahia/sofaly-webos/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/mohcineyahia/sofaly-webos/actions/workflows/ci.yml)
+
 Sofaly is a personal webOS application planned for one LG C5. It targets webOS 25; the TV's actual version remains to be confirmed in M1. It will browse movies and series from an Xtream Codes server and aims to provide reliable audio-track selection and synchronized subtitles.
 
 ## Version 1
@@ -11,6 +13,18 @@ Connect to an Xtream account; browse movies, series, seasons and episodes; contr
 M0 (setup): the local Vite app shows "Hello Sofaly" and the version from `package.json`. It uses strict TypeScript and the native DOM. Only `src/ui/` has screen code; `src/api/`, `src/store/` and `src/player/` are placeholders. No account, media service or TV is needed.
 
 See [the specification](docs/SPEC.md) and [acceptance criteria](docs/ACCEPTANCE.md) for the planned features and device checks.
+
+## Verify a CI package
+
+The `ci` job checks pull requests and pushes to `main`. The badge tracks only `main` pushes. For TV installation, use only a **successful CI run for a push to `main`** at the intended commit SHA.
+
+In GitHub Actions, open the intended attempt. Under **Artifacts**, download `sofaly-<revision>-<run_id>-<run_attempt>` matching the artifact ID in the job summary. Keep the original ZIP intact **outside the repository**. Do not use the source code ZIP.
+
+Follow section 3 of *Install Sofaly on the TV* in order. Do not create the delivery folder or extract the ZIP yourself. Step 3 checks **ZIP SHA-256** before extraction and **Raw IPK SHA-256** on the extracted `.ipk`. **For a PC-only check, stop after step 3**, before any device command.
+
+On a fresh TV launch, compare the version and `CI <run_id>.<run_attempt>` with the summary. CI does not test the TV.
+
+**Stop if anything is missing, expired or inconsistent.** Download the same artifact again or request an authorized rerun for the same commit. Recheck both hashes for that attempt. Never substitute a local build.
 
 ## Run locally
 
