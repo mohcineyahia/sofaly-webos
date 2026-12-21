@@ -403,6 +403,23 @@ function toSeasonNumber(value: unknown): number | null {
   return number !== null && number <= 9999 ? number : null;
 }
 
+/**
+ * A season's episode rows. PHP servers encode a list whose indexes do not start at 0 (a
+ * later season grouped out of one global list) as an object keyed by index; its values
+ * are the same rows, in index order.
+ */
+function toRows(group: unknown): unknown[] | null {
+  if (Array.isArray(group)) return group;
+  if (!isObject(group)) return null;
+  const entries = Object.entries(group);
+  // Rows are checked one by one later, so one unusable row cannot hide its season.
+  if (entries.length === 0 || !entries.every(([key]) => /^\d+$/.test(key)))
+    return null;
+  return entries
+    .sort(([a], [b]) => Number(a) - Number(b))
+    .map(([, row]) => row);
+}
+
 export function parseSeriesDetails(
   data: unknown,
   seriesId: Ref,
@@ -439,10 +456,13 @@ export function parseSeriesDetails(
 
   // Episodes arrive grouped by season, as an object keyed by number or as a list of lists.
   const keyed = isObject(groups);
-  const grouped: [number | null, unknown][] = keyed
-    ? Object.entries(groups).map(([key, list]) => [toSeasonNumber(key), list])
+  const grouped: [number | null, unknown[] | null][] = keyed
+    ? Object.entries(groups).map(([key, list]) => [
+        toSeasonNumber(key),
+        toRows(list),
+      ])
     : Array.isArray(groups)
-      ? groups.map((list) => [null, list])
+      ? groups.map((list) => [null, toRows(list)])
       : [];
 
   type Home = { episode: Episode; entries: number; conflict: boolean };
@@ -451,9 +471,9 @@ export function parseSeriesDetails(
   let supplied = declared?.length ?? 0;
   const contradicted = new Set<Ref>();
   for (const [key, list] of grouped) {
-    if (!Array.isArray(list) || (keyed && key === null)) {
+    if (!list || (keyed && key === null)) {
       // A malformed group or season key hides its entries, so count at least one.
-      const lost = Array.isArray(list) ? Math.max(list.length, 1) : 1;
+      const lost = list ? Math.max(list.length, 1) : 1;
       omittedEpisodes += lost;
       supplied += lost;
       continue;
