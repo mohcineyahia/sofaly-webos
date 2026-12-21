@@ -11,8 +11,8 @@ import {
   replaceAccount,
   scopeKey,
   verifyAccess,
-  type StorageLike,
 } from "./account";
+import { MemoryStorage } from "./memory-storage";
 
 let fake: FakeXtream;
 let a: Account;
@@ -25,29 +25,6 @@ beforeAll(async () => {
 });
 afterAll(() => fake.close());
 afterEach(() => fake.override());
-
-/** In-memory storage that survives a simulated relaunch and can refuse chosen writes. */
-class MemoryStorage implements StorageLike {
-  readonly data = new Map<string, string>();
-  failWrites = false;
-
-  get length() {
-    return this.data.size;
-  }
-  key(index: number) {
-    return [...this.data.keys()][index] ?? null;
-  }
-  getItem(key: string) {
-    return this.data.get(key) ?? null;
-  }
-  setItem(key: string, value: string) {
-    if (this.failWrites) throw new DOMException("full", "QuotaExceededError");
-    this.data.set(key, value);
-  }
-  removeItem(key: string) {
-    this.data.delete(key);
-  }
-}
 
 const yes = async () => true;
 
@@ -273,4 +250,24 @@ test("a stale replacement cannot overwrite one that finished while it awaited co
   });
   expect(outcome).toEqual({ status: "canceled" });
   expect(loadAccount(storage)?.account).toEqual(c);
+});
+
+test("a failing read during cleanup does not hide a committed replacement", async () => {
+  const { storage } = await signedInAsA();
+  const key = storage.key.bind(storage);
+  let committed = false;
+  const setItem = storage.setItem.bind(storage);
+  storage.setItem = (k: string, v: string) => {
+    setItem(k, v);
+    if (k === "sofaly.account") committed = true;
+  };
+  storage.key = (index: number) => {
+    if (committed) throw new Error("storage read failed");
+    return key(index);
+  };
+  const outcome = await replaceAccount(storage, b, { confirm: yes });
+  expect(outcome.status).toBe("switched");
+  storage.key = key;
+  expect(loadAccount(storage)?.account).toEqual(b);
+  expect([...storage.data.keys()]).toEqual(["sofaly.account"]);
 });

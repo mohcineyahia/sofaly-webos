@@ -101,7 +101,7 @@ Honor **Off**. Otherwise, match the requested subtitle language first and prefer
 | M5 — Convenience | Resume playback, favorites, search and automatic playback only for an eligible, unstarted next episode (R3). |
 | M6 — Maintenance | Demonstrate unattended Developer Mode renewal and, separately, one calendar month of use without owner maintenance (V2). |
 
-M0 is the current stage; these milestones describe planned work, not completed features.
+M0 and M1 are complete. M2 provides the typed client in `src/api/`, the account and catalog cache store in `src/store/` and the fake server in `scripts/fake-xtream.mjs`; later milestones describe planned work.
 
 ## Risks and contingency
 
@@ -117,4 +117,4 @@ M0 is the current stage; these milestones describe planned work, not completed f
 - What are the exact webOS and Chromium versions on the C5? Measured in M1: Chromium 132 and firmware 43.22.04 ([TV capabilities](TV_CAPABILITIES.md)); the app does not see the exact webOS release.
 - Which extensions, containers and audio codecs does the server actually provide?
 - Can `get_vod_info` identify an eligible external subtitle file for a movie and its exact cut?
-- Independently, can `get_series_info` identify one for a specific episode and cut?
+- Independently, can `get_series_info` identify one for a specific episode and cut? Until a real response is observed, the client reads only a provisional `subtitles` list that explicitly names the movie or episode reference, and reports any other case as unknown or ineligible.
