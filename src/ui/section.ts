@@ -209,6 +209,10 @@ export function section(
     } catch (error) {
       if (controller.signal.aborted || !app.stack.contains(screen)) return;
       if (error instanceof XtreamError && error.kind === "canceled") return;
+      if (error instanceof XtreamError && error.kind === "refused") {
+        app.sessionRefused();
+        return;
+      }
       status.set({
         kind: "error",
         message: failureMessage(error),

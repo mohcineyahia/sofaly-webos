@@ -24,6 +24,8 @@ export async function detailFixture() {
     account: { scope: "0123456789abcdef", account },
     library: () => library,
     restart() {},
+    sessionRefused() {},
+    signOut() {},
   };
   return { app, fake };
 }

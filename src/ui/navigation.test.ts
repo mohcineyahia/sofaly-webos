@@ -1,0 +1,162 @@
+// @vitest-environment happy-dom
+import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import {
+  FAKE_ACCOUNTS,
+  startFakeXtream,
+  type FakeXtream,
+} from "../../scripts/fake-xtream.mjs";
+import { replaceAccount } from "../store/account";
+import { MemoryStorage } from "../store/memory-storage";
+import type { Key } from "./keys";
+import { startShell } from "./shell";
+
+let fake: FakeXtream;
+beforeAll(async () => {
+  fake = await startFakeXtream();
+});
+afterEach(() => fake.override());
+afterAll(() => fake.close());
+
+async function signedIn() {
+  const storage = new MemoryStorage();
+  await replaceAccount(
+    storage,
+    { server: fake.origin, ...FAKE_ACCOUNTS.a },
+    {
+      verify: async () => ({ status: "confirmed" }),
+      confirm: async () => true,
+    },
+  );
+  const container = document.createElement("div");
+  document.body.replaceChildren(container);
+  const { app } = startShell(container, {
+    version: "1.0.0",
+    buildMark: undefined,
+    storage,
+  });
+  const press = (...keys: Key[]) => keys.map((key) => app.stack.handleKey(key));
+  return { app, storage, press };
+}
+
+const focused = () => document.activeElement?.textContent;
+const settle = (label: string) =>
+  vi.waitFor(() => expect(focused()).toBe(label));
+
+test("Home opens a section, a poster opens its detail, and Back retraces each level", async () => {
+  const { app, press } = await signedIn();
+  expect(focused()).toBe("Films");
+  press("ok");
+  await settle("Tout");
+  press("down", "right", "ok");
+  await settle("Lire");
+  expect(document.body.textContent).toContain("Agent A");
+  press("back");
+  expect((document.activeElement as HTMLElement).dataset.index).toBe("1");
+  press("back", "back");
+  expect(focused()).toBe("Films");
+  expect(app.stack.depth).toBe(1);
+});
+
+test("a series poster opens its seasons", async () => {
+  const { press } = await signedIn();
+  press("right", "ok");
+  await settle("Tout");
+  press("down", "ok");
+  await vi.waitFor(() =>
+    expect(document.body.textContent).toContain("Saison 1"),
+  );
+});
+
+function snapshot(storage: MemoryStorage) {
+  const entries: Record<string, string | null> = {};
+  for (let i = 0; i < storage.length; i++) {
+    const key = storage.key(i);
+    if (key) entries[key] = storage.getItem(key);
+  }
+  return entries;
+}
+
+test("a refused session requires sign-in, stops pending requests and keeps the saved account and its data", async () => {
+  const { app, storage, press } = await signedIn();
+  press("ok");
+  await settle("Tout");
+  press("down");
+  const library = app.library();
+  fake.override("get_series", { delayMs: 300 });
+  const pending = library.load("series").catch((error: unknown) => error);
+  await vi.waitFor(() =>
+    expect(fake.received("get_series")).toBeGreaterThan(0),
+  );
+  const before = snapshot(storage);
+  expect(Object.keys(before).some((key) => key.endsWith("movies.titles"))).toBe(
+    true,
+  );
+  // A 403 would fail the CORS preflight in this test DOM; the auth flag is an explicit refusal too.
+  fake.override("get_vod_info", { body: { user_info: { auth: 0 } } });
+  press("ok");
+  await vi.waitFor(() =>
+    expect(document.body.textContent).toContain(
+      "Le serveur a refusé l'accès au compte enregistré",
+    ),
+  );
+  expect(app.account).toBeNull();
+  expect(app.stack.depth).toBe(1);
+  expect(focused()).toBe("Se connecter");
+  expect(await pending).toMatchObject({ kind: "canceled" });
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  expect(snapshot(storage)).toEqual(before);
+});
+
+test("Retry restores the saved account only once the server confirms it", async () => {
+  const { app, storage, press } = await signedIn();
+  const scope = app.account?.scope;
+  fake.override("get_vod_streams", { body: { user_info: { auth: 0 } } });
+  press("ok");
+  await settle("Se connecter");
+
+  fake.override("get_vod_categories", { body: { user_info: { auth: 0 } } });
+  press("down", "ok");
+  await vi.waitFor(() =>
+    expect(document.body.textContent).toContain(
+      "Le serveur a refusé l'accès au compte enregistré",
+    ),
+  );
+  expect(app.account).toBeNull();
+
+  fake.override();
+  press("ok");
+  expect(app.account).toBeNull();
+  await settle("Films");
+  expect(app.account?.scope).toBe(scope);
+  expect(storage.getItem("sofaly.account")).not.toBeNull();
+});
+
+test("opening sign-in during a Retry check cancels the check", async () => {
+  const { app, press } = await signedIn();
+  fake.override("get_vod_streams", { body: { user_info: { auth: 0 } } });
+  press("ok");
+  await settle("Se connecter");
+
+  fake.override("get_vod_categories", { delayMs: 300 });
+  press("down", "ok");
+  expect(focused()).toBe("Annuler");
+  press("up", "ok");
+  expect(document.querySelector(".sign-in")).not.toBeNull();
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  expect(document.querySelector(".sign-in")).not.toBeNull();
+  expect(app.account).toBeNull();
+
+  press("back");
+  expect(focused()).toBe("Se connecter");
+  expect(document.body.textContent).toContain("Réessayer");
+});
+
+test("signing out closes the account's catalog access", async () => {
+  const { app } = await signedIn();
+  const library = app.library();
+  const close = vi.spyOn(library, "close");
+  app.signOut();
+  expect(close).toHaveBeenCalledOnce();
+  expect(app.account).toBeNull();
+  expect(focused()).toBe("Se connecter");
+});

@@ -251,6 +251,32 @@ test("Back during verification cancels it, and the late reply changes nothing", 
   expect(app.account).toBeNull();
 });
 
+test("a failed save after a refusal says the saved account is kept", async () => {
+  const storage = new MemoryStorage();
+  const { app } = start(storage);
+  press("Enter");
+  fillAccount(FAKE_ACCOUNTS.a.username, FAKE_ACCOUNTS.a.password);
+  submit();
+  await vi.waitFor(() => expect(app.account).not.toBeNull());
+  app.signOut({ refused: true });
+  storage.failWrites = true;
+
+  press("Enter");
+  fillAccount(FAKE_ACCOUNTS.b.username, FAKE_ACCOUNTS.b.password);
+  submit();
+  await vi.waitFor(() => expect(dialogButtons()).toContain("Remplacer"));
+  [...container.querySelectorAll<HTMLElement>(".dialog-actions button")]
+    .find((button) => button.textContent === "Remplacer")
+    ?.click();
+  await vi.waitFor(() =>
+    expect(dialogText()).toBe(
+      "Le compte n'a pas pu être enregistré sur ce téléviseur. Le compte actuel est conservé.",
+    ),
+  );
+  expect(app.account).toBeNull();
+  expect(loadAccount(storage)?.account.username).toBe(FAKE_ACCOUNTS.a.username);
+});
+
 test("a failed save is reported and nothing is presented as configured", async () => {
   const storage = new MemoryStorage();
   storage.failWrites = true;
