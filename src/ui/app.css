@@ -101,6 +101,181 @@
   align-items: center;
 }
 
+/* Sign-in form (C1): one column of fields, each opening the remote keyboard. */
+
+.sign-in {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  width: 960px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+}
+
+.field-label {
+  color: var(--color-text-muted);
+  font-size: var(--font-caption);
+  letter-spacing: 0.08em;
+}
+
+.field-value {
+  min-height: 1.2em;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.field-value.empty {
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+.form-error {
+  margin: 0;
+  color: var(--color-ko);
+}
+
+.form-error[hidden] {
+  display: none;
+}
+
+.form .submit {
+  margin-top: var(--space-2);
+}
+
+/* Remote keyboard: docked at the bottom, over the dimmed form. */
+
+.keyboard-layer,
+.dialog-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  background: rgb(14 12 11 / 72%);
+}
+
+.keyboard-layer[hidden],
+.dialog-layer[hidden] {
+  display: none;
+}
+
+.keyboard-layer {
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.keyboard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--layout-margin);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.keyboard-label {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-caption);
+  letter-spacing: 0.08em;
+}
+
+.keyboard-preview {
+  min-height: 1.4em;
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border-radius: calc(var(--radius) / 2);
+  background: var(--color-bg);
+  overflow-wrap: anywhere;
+}
+
+.keyboard-grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.keyboard-row {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.key {
+  min-width: 72px;
+  height: 64px;
+  border: 0;
+  border-radius: calc(var(--radius) / 2);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.key-wide {
+  flex: 1;
+}
+
+.key[aria-pressed="true"] {
+  color: var(--color-focus);
+}
+
+/* Dialogs: verification status and loss warnings, centered over the screen below. */
+
+.dialog-layer {
+  align-items: center;
+  justify-content: center;
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 1100px;
+  padding: var(--space-4);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.dialog h2 {
+  margin: 0;
+  font-size: var(--font-title);
+  font-weight: 600;
+}
+
+.dialog-message {
+  margin: 0;
+  color: var(--color-text-muted);
+  line-height: 1.4;
+}
+
+.dialog-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.dialog .action {
+  background: var(--color-surface-raised);
+}
+
 /* Simulated playback (U4): unmistakably not a player. */
 
 .playback-simulated {
