@@ -74,3 +74,7 @@ Never commit real credentials, server URLs, TV IP addresses or passphrases. Stre
 ## License
 
 MIT; see [LICENSE](LICENSE).
+
+## Architecture reference
+
+For a guided tour of what each file does and how the pieces fit together, open [docs/architecture.html](docs/architecture.html), a static, offline snapshot for people that is not part of the TV app. On GitHub, this link opens the file view rather than the page: choose "Download raw file", then open the downloaded .html file in a browser; from a local copy, open it directly. To get your bearings quickly, press `/` and search for `main.ts`.
