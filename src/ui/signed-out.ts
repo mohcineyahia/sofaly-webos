@@ -1,4 +1,4 @@
-import { forgetAccount, loadAccount } from "../store/account";
+import { forgetAccount, loadAccount, verifyAccess } from "../store/account";
 import { lossWarning } from "./account";
 import { versionLabel, type App } from "./app";
 import { signIn } from "./sign-in";
@@ -18,6 +18,8 @@ const CLEANUP_FAILED =
 const REFUSED =
   "Le serveur a refusé l'accès au compte enregistré. Ses données restent sur ce téléviseur.";
 
+const KEPT = "Le compte enregistré et ses données restent sur ce téléviseur.";
+
 /**
  * Signed-out root (C1): OK on "Se connecter" opens the sign-in form. After a refusal it
  * explains and offers to try the saved account again; signing in with another account
@@ -35,6 +37,7 @@ export function signedOut(app: App, options: SignedOutOptions = {}): Screen {
     app.stack.push(
       options.refused
         ? signIn(app, {
+            saved: true,
             confirm: () =>
               lossWarning(
                 app,
@@ -50,19 +53,68 @@ export function signedOut(app: App, options: SignedOutOptions = {}): Screen {
   element.append(title, release, open, status.element);
 
   const list = new FocusList([open]);
-  if (options.refused) {
-    status.set({
-      kind: "error",
-      message: REFUSED,
-      retry: () => {
-        app.account = loadAccount(app.storage);
-        app.restart();
-      },
-      leave: () => {},
-    });
+  let checking: AbortController | null = null;
+  let screen: Screen | null = null;
+  const show = (
+    next: Parameters<StatusView["set"]>[0],
+    focusStatus: boolean,
+  ) => {
+    status.set(next);
     const button = status.element.querySelector("button");
-    if (button) list.items = [open, button];
+    list.items = button ? [open, button] : [open];
+    list.index = focusStatus && button ? 1 : 0;
+    if (screen && app.stack.isTop(screen)) list.focus();
+  };
+  const refused = (message: string, focusStatus: boolean) =>
+    show(
+      { kind: "error", message, retry: recheck, leave: () => {} },
+      focusStatus,
+    );
+  // The saved account comes back only once the server confirms it again (C1 continuity).
+  function recheck() {
+    const saved = loadAccount(app.storage);
+    if (!saved) {
+      show(
+        { kind: "notice", message: "Aucun compte n'est enregistré." },
+        false,
+      );
+      return;
+    }
+    const controller = new AbortController();
+    checking = controller;
+    show(
+      {
+        kind: "loading",
+        message: "Vérification de l'accès…",
+        cancel: () => {
+          controller.abort();
+          checking = null;
+          refused(REFUSED, true);
+        },
+      },
+      true,
+    );
+    void verifyAccess(saved.account, { signal: controller.signal }).then(
+      (verification) => {
+        if (checking !== controller) return;
+        checking = null;
+        const current = loadAccount(app.storage);
+        if (
+          verification.status === "confirmed" &&
+          current?.scope === saved.scope
+        ) {
+          app.account = current;
+          app.restart();
+        } else if (verification.status === "unavailable")
+          refused(`Le serveur est injoignable pour le moment. ${KEPT}`, true);
+        else if (verification.status === "refused") refused(REFUSED, true);
+        else if (verification.status !== "confirmed")
+          refused(`Accès non confirmé. ${KEPT}`, true);
+        else refused(REFUSED, true);
+      },
+    );
   }
+  if (options.refused) refused(REFUSED, false);
   followFocus(element, () => list);
   const retry = () => {
     if (forgetAccount(app.storage)) {
@@ -85,13 +137,20 @@ export function signedOut(app: App, options: SignedOutOptions = {}): Screen {
   };
   if (options.cleanupFailed) report();
 
-  return {
+  screen = {
     element,
     show: () => list.focus(),
     handleKey(key) {
       if (key === "up") return list.move(-1);
       if (key === "down") return list.move(1);
+      // Back cancels a running check rather than leaving the app.
+      if (key === "back" && checking) {
+        status.element.querySelector("button")?.click();
+        return true;
+      }
       return false;
     },
+    dispose: () => checking?.abort(),
   };
+  return screen;
 }

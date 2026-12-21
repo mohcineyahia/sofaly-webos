@@ -174,6 +174,8 @@ export interface SignInOptions {
   confirm?: () => Promise<boolean>;
   /** Called when the viewer declines that loss; the form closes by default. */
   onDeclined?: () => void;
+  /** An account stays saved on this TV even though no session is active. */
+  saved?: boolean;
 }
 
 type FieldName = keyof Account;
@@ -191,7 +193,11 @@ const FIELDS: { name: FieldName; label: string; concealed: boolean }[] = [
 export function signIn(app: App, options: SignInOptions = {}): Screen {
   const candidate: Account = { server: "", username: "", password: "" };
   const section = element("section", "screen sign-in");
-  const title = element("h1", "", app.account ? "Nouveau compte" : "Connexion");
+  const title = element(
+    "h1",
+    "",
+    app.account || options.saved ? "Nouveau compte" : "Connexion",
+  );
   const hint = element(
     "p",
     "caption",
@@ -337,7 +343,7 @@ function verification(
       case "save-failed":
         failed(
           `Le compte n'a pas pu être enregistré sur ce téléviseur. ${
-            app.account
+            app.account || options.saved
               ? "Le compte actuel est conservé."
               : "Aucun compte n'est configuré."
           }`,

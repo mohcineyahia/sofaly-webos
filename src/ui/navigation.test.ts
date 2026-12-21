@@ -67,11 +67,32 @@ test("a series poster opens its seasons", async () => {
   );
 });
 
-test("a refused session requires sign-in but keeps the saved account and its data", async () => {
+function snapshot(storage: MemoryStorage) {
+  const entries: Record<string, string | null> = {};
+  for (let i = 0; i < storage.length; i++) {
+    const key = storage.key(i);
+    if (key) entries[key] = storage.getItem(key);
+  }
+  return entries;
+}
+
+test("a refused session requires sign-in, stops pending requests and keeps the saved account and its data", async () => {
   const { app, storage, press } = await signedIn();
-  const saved = storage.getItem("sofaly.account");
+  press("ok");
+  await settle("Tout");
+  press("down");
+  const library = app.library();
+  fake.override("get_series", { delayMs: 300 });
+  const pending = library.load("series").catch((error: unknown) => error);
+  await vi.waitFor(() =>
+    expect(fake.received("get_series")).toBeGreaterThan(0),
+  );
+  const before = snapshot(storage);
+  expect(Object.keys(before).some((key) => key.endsWith("movies.titles"))).toBe(
+    true,
+  );
   // A 403 would fail the CORS preflight in this test DOM; the auth flag is an explicit refusal too.
-  fake.override("get_vod_streams", { body: { user_info: { auth: 0 } } });
+  fake.override("get_vod_info", { body: { user_info: { auth: 0 } } });
   press("ok");
   await vi.waitFor(() =>
     expect(document.body.textContent).toContain(
@@ -80,13 +101,34 @@ test("a refused session requires sign-in but keeps the saved account and its dat
   );
   expect(app.account).toBeNull();
   expect(app.stack.depth).toBe(1);
-  expect(storage.getItem("sofaly.account")).toBe(saved);
   expect(focused()).toBe("Se connecter");
+  expect(await pending).toMatchObject({ kind: "canceled" });
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  expect(snapshot(storage)).toEqual(before);
+});
+
+test("Retry restores the saved account only once the server confirms it", async () => {
+  const { app, storage, press } = await signedIn();
+  const scope = app.account?.scope;
+  fake.override("get_vod_streams", { body: { user_info: { auth: 0 } } });
+  press("ok");
+  await settle("Se connecter");
+
+  fake.override("get_vod_categories", { body: { user_info: { auth: 0 } } });
+  press("down", "ok");
+  await vi.waitFor(() =>
+    expect(document.body.textContent).toContain(
+      "Le serveur a refusé l'accès au compte enregistré",
+    ),
+  );
+  expect(app.account).toBeNull();
 
   fake.override();
-  press("down", "ok");
-  expect(app.account).not.toBeNull();
-  expect(focused()).toBe("Films");
+  press("ok");
+  expect(app.account).toBeNull();
+  await settle("Films");
+  expect(app.account?.scope).toBe(scope);
+  expect(storage.getItem("sofaly.account")).not.toBeNull();
 });
 
 test("signing out closes the account's catalog access", async () => {
