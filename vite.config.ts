@@ -23,6 +23,9 @@ function webosAppinfo(version: string): Plugin {
         icon: "icon.png",
         largeIcon: "largeIcon.png",
         requiredACG: [],
+        // Without it webOS answers Back with history.back() and, with no history, the quit
+        // prompt, before the app can close a layer. The app hands an unused Back back itself.
+        disableBackHistoryAPI: true,
       };
       this.emitFile({
         type: "asset",

@@ -110,6 +110,39 @@ test("a held Back closes one layer and never reaches the platform", () => {
   expect(app.stack.depth).toBe(2);
 });
 
+test("webOS Back closes one layer per press and hands only the root's Back to the platform", () => {
+  const platformBack = vi.fn();
+  vi.stubGlobal("webOSSystem", { platformBack });
+  try {
+    const container = document.createElement("div");
+    document.body.replaceChildren(container);
+    const { app } = startShell(container, {
+      version: "1.0.0",
+      buildMark: undefined,
+      storage: new MemoryStorage(),
+    });
+    app.stack.push(simulatedPlayback(app, "Un"));
+    app.stack.push(simulatedPlayback(app, "Deux"));
+    const back = () => {
+      const event = new KeyboardEvent("keydown", {
+        key: "Unidentified",
+        keyCode: 461,
+        cancelable: true,
+      });
+      document.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect([back(), back()]).toEqual([true, true]);
+    expect(app.stack.depth).toBe(1);
+    expect(platformBack).not.toHaveBeenCalled();
+    expect(back()).toBe(true);
+    expect(platformBack).toHaveBeenCalledOnce();
+    expect(app.stack.depth).toBe(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 test("a storage that refuses reads falls back to memory", () => {
   vi.stubGlobal("localStorage", {
     getItem() {

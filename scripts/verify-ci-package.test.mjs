@@ -45,6 +45,7 @@ function syntheticApp(mark) {
     icon: "icon.png",
     largeIcon: "largeIcon.png",
     requiredACG: [],
+    disableBackHistoryAPI: true,
   };
   return new Map([
     ["appinfo.json", Buffer.from(JSON.stringify(appinfo))],
