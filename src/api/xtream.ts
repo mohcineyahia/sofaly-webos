@@ -26,7 +26,7 @@ export const REQUEST_TIMEOUT_MS = 10_000;
  */
 export function parseServer(input: string): string | null {
   const text = input.trim();
-  const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(text)
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(text)
     ? text
     : `http://${text}`;
   let url: URL;
@@ -71,10 +71,10 @@ export async function callAction(
   if (signal?.aborted) throw new XtreamError("canceled");
 
   const query = new URLSearchParams({
+    ...params,
     username: account.username,
     password: account.password,
     action,
-    ...params,
   });
   const controller = new AbortController();
   let timedOut = false;
@@ -84,6 +84,13 @@ export async function callAction(
   }, timeoutMs);
   const cancel = () => controller.abort();
   signal?.addEventListener("abort", cancel, { once: true });
+  // Settles the call as soon as the request is aborted, even if the fetch never does.
+  const aborted = new Promise<never>((_resolve, reject) => {
+    controller.signal.addEventListener("abort", () => reject(new Error()), {
+      once: true,
+    });
+  });
+  aborted.catch(() => {});
 
   const failure = (fallback: XtreamError) => {
     if (signal?.aborted) return new XtreamError("canceled");
@@ -93,27 +100,34 @@ export async function callAction(
 
   try {
     let text: string;
-    let status: number;
     try {
-      const response = await fetchImpl(
-        `${account.server}/player_api.php?${query}`,
-        {
+      const response = await Promise.race([
+        fetchImpl(`${account.server}/player_api.php?${query}`, {
           signal: controller.signal,
           credentials: "omit",
           cache: "no-store",
           // A redirect could carry the credentials to another origin.
           redirect: "error",
-        },
+        }),
+        aborted,
+      ]);
+      if (!response.ok) {
+        // The status alone decides; an error body is never read.
+        void response.body?.cancel().catch(() => {});
+        throw new XtreamError(
+          response.status === 401 || response.status === 403
+            ? "refused"
+            : "unavailable",
+        );
+      }
+      text = await Promise.race([response.text(), aborted]);
+    } catch (error) {
+      throw failure(
+        error instanceof XtreamError ? error : new XtreamError("unavailable"),
       );
-      status = response.status;
-      text = await response.text();
-    } catch {
-      throw failure(new XtreamError("unavailable"));
     }
     if (signal?.aborted || timedOut)
       throw failure(new XtreamError("unavailable"));
-    if (status === 401 || status === 403) throw new XtreamError("refused");
-    if (status < 200 || status > 299) throw new XtreamError("unavailable");
 
     let data: unknown;
     try {
@@ -125,6 +139,7 @@ export async function callAction(
     return data;
   } finally {
     clearTimeout(timer);
+    controller.abort();
     signal?.removeEventListener("abort", cancel);
   }
 }

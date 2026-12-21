@@ -23,6 +23,27 @@ export class XtreamError extends Error {
   }
 }
 
+function encoded(secret: string): string | null {
+  try {
+    return encodeURIComponent(secret);
+  } catch {
+    return null; // An unpaired surrogate; the form-encoded variant still covers it.
+  }
+}
+
+/** Matches a variant literally, except that percent-escape hex digits may use either case. */
+function pattern(variant: string): RegExp {
+  const source = variant
+    .split(/(%[0-9A-Fa-f]{2})/)
+    .map((part, index) =>
+      index % 2
+        ? `%${[...part.slice(1)].map((digit) => `[${digit.toLowerCase()}${digit.toUpperCase()}]`).join("")}`
+        : part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+    )
+    .join("");
+  return new RegExp(source, "g");
+}
+
 /** Replaces every occurrence of the given secrets, raw or URL-encoded, before text is shown or logged. */
 export function maskSecrets(
   text: string,
@@ -32,12 +53,13 @@ export function maskSecrets(
   for (const secret of secrets) {
     if (!secret) continue;
     variants.add(secret);
-    variants.add(encodeURIComponent(secret));
+    const uri = encoded(secret);
+    if (uri) variants.add(uri);
     variants.add(new URLSearchParams({ s: secret }).toString().slice(2));
   }
   let masked = text;
   for (const variant of [...variants].sort((a, b) => b.length - a.length)) {
-    masked = masked.split(variant).join("***");
+    masked = masked.replace(pattern(variant), "***");
   }
   return masked;
 }

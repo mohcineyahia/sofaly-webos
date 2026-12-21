@@ -41,6 +41,8 @@ test.each([
   [" https://example.invalid:8080/ ", "https://example.invalid:8080"],
   ["http://example.invalid/sub/player_api.php", "http://example.invalid/sub"],
   ["HTTP://Example.invalid//", "http://example.invalid"],
+  ["example.invalid:8080", "http://example.invalid:8080"],
+  ["localhost:8787/", "http://localhost:8787"],
 ])("parseServer normalizes %j", (input, expected) => {
   expect(parseServer(input)).toBe(expected);
 });
@@ -217,4 +219,77 @@ test("maskSecrets hides raw and encoded secrets", () => {
   const masked = maskSecrets(text, secrets);
   expect(masked).not.toMatch(/user|p@ss|p%40ss|example\.invalid/);
   expect(maskSecrets("nothing", [undefined, ""])).toBe("nothing");
+});
+
+test("action parameters cannot replace the action or the account", async () => {
+  const spy = vi.fn<typeof fetch>(async () => new Response("[]"));
+  await callAction(
+    account,
+    "get_vod_streams",
+    {
+      action: "get_series",
+      username: "other",
+      password: "other",
+      category_id: "1",
+    },
+    { fetch: spy },
+  );
+  const query = new URL(String(spy.mock.calls[0][0])).searchParams;
+  expect(query.get("action")).toBe("get_vod_streams");
+  expect(query.get("username")).toBe(account.username);
+  expect(query.get("password")).toBe(account.password);
+  expect(query.get("category_id")).toBe("1");
+});
+
+test("an explicit null reply is sent as written", async () => {
+  fake.override("get_vod_categories", { body: null });
+  await expect(callAction(account, "get_vod_categories")).resolves.toBeNull();
+});
+
+test("a fetch that ignores the signal still settles on cancellation and timeout", async () => {
+  const never = vi.fn<typeof fetch>(() => new Promise<Response>(() => {}));
+  const controller = new AbortController();
+  const canceled = failure(
+    callAction(
+      account,
+      "get_vod_categories",
+      {},
+      { signal: controller.signal, fetch: never },
+    ),
+  );
+  controller.abort();
+  expect((await canceled).kind).toBe("canceled");
+
+  const timedOut = failure(
+    callAction(
+      account,
+      "get_vod_categories",
+      {},
+      { timeoutMs: 20, fetch: never },
+    ),
+  );
+  expect((await timedOut).kind).toBe("timeout");
+});
+
+test("a refusal status is decided without reading a stalled body", async () => {
+  const stalled = vi.fn<typeof fetch>(
+    async () =>
+      new Response(new ReadableStream({ start() {} }), { status: 403 }),
+  );
+  const error = await failure(
+    callAction(
+      account,
+      "get_vod_categories",
+      {},
+      { timeoutMs: 1000, fetch: stalled },
+    ),
+  );
+  expect(error.kind).toBe("refused");
+});
+
+test("maskSecrets matches lowercase escapes and survives unpaired surrogates", () => {
+  expect(maskSecrets("p=fixture%2fpass", ["fixture/pass"])).toBe("p=***");
+  const odd = "a\uD800b";
+  expect(() => maskSecrets("x", [odd])).not.toThrow();
+  expect(maskSecrets(`raw ${odd}`, [odd])).toBe("raw ***");
 });

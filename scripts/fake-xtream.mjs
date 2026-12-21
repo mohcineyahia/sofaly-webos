@@ -132,7 +132,11 @@ export function startFakeXtream({ port = 0 } = {}) {
       if (response.destroyed) return;
       const body =
         behavior.raw ??
-        JSON.stringify(behavior.body ?? payload(url.searchParams));
+        JSON.stringify(
+          behavior.body !== undefined
+            ? behavior.body
+            : payload(url.searchParams),
+        );
       response.writeHead(behavior.status ?? 200, {
         "Content-Type": "application/json; charset=utf-8",
         "Access-Control-Allow-Origin": "*",
