@@ -11,6 +11,8 @@ export interface HomeOptions {
   /** Opens the section's category strip at All. */
   openSection?: (app: App, section: Section) => Screen;
   openAccount?: (app: App) => Screen;
+  openSearch?: (app: App) => Screen;
+  openLanguages?: (app: App) => Screen;
   /** Artwork shown blurred behind the entries; only http(s) addresses are used. */
   backdrop?: string;
 }
@@ -64,6 +66,15 @@ export function home(app: App, options: HomeOptions = {}): Screen {
   secondaryRow.className = "home-secondary";
   secondaryRow.setAttribute("aria-label", "Autres entrées");
   secondaryRow.append(account);
+  const search = action("Rechercher", () =>
+    open(options.openSearch?.(app) ?? placeholder(app, "Rechercher")),
+  );
+  search.classList.add("home-entry");
+  const languages = action("Langues", () =>
+    open(options.openLanguages?.(app) ?? placeholder(app, "Langues")),
+  );
+  languages.classList.add("home-entry");
+  secondaryRow.append(search, languages);
 
   const footer = document.createElement("p");
   footer.className = "caption home-version";
@@ -72,7 +83,7 @@ export function home(app: App, options: HomeOptions = {}): Screen {
   element.append(header, sectionRow, secondaryRow, footer);
 
   const sections = new FocusList(sectionButtons);
-  const secondary = new FocusList([account]);
+  const secondary = new FocusList([account, search, languages]);
   let row: FocusList = sections;
 
   const mark = () =>

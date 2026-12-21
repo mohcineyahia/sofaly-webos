@@ -43,7 +43,9 @@ test("poster 2, season 2, episode 2: Back restores each control without wrapping
   expect(app.stack.top?.element.querySelector("h1")?.textContent).toBe(
     "Série A — Saison 2 — Épisode 2 — Série A S2E2",
   );
-  expect(app.stack.top?.element.textContent).toContain("Lecture simulée");
+  expect(app.stack.top?.element.querySelector("video")?.src).toMatch(
+    /\/series\/[^/]+\/[^/]+\/222\.mkv$/,
+  );
   press("back");
   expect(document.activeElement).toBe(episode);
   press("back");

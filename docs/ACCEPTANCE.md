@@ -297,7 +297,7 @@ Make one 10 s jump per accepted press, clamped to seekable limits, instead of co
 
 Save only confirmed progress for the right identity, at most 15 s of normal media progression apart, plus settled seeks, pause, exit and signaled suspension. Avoid overwriting a good position with opening zero or an attempted seek. On restart, revalidate identity, duration and seekability. Resume within 2 s of the saved point on the visible clock. On changed duration without verified continuity, invalid position, unsupported seek or failed landing, explain and offer **Start over or Back**. Do not silently play from zero. Preserve the old point until new progress is confirmed. Remove a finished item from Continue.
 
-**R2. Home entries and return (DL8-DL10).** Use a secondary row below Movies and Series: Account in M3, Languages and Account in M4, then Continue, Favorites, Search, Languages and Account in M5. Down enters it; Left/Right chooses an entry, OK opens it and Up returns to the previously focused section. Preserve the initiating entry and list position while visiting a child. Back from a secondary list restores its own Home entry.
+**R2. Home entries and return (DL8-DL10).** Use a secondary row below Movies and Series: Account in M3; Search, Languages and Account in M4; plus Continue and Favorites in M5. Down enters it; Left/Right chooses an entry, OK opens it and Up returns to the previously focused section. Preserve the initiating entry and list position while visiting a child. Back from a secondary list restores its own Home entry. M4 Search matches the start of movie and series titles from the existing catalog and opens their existing detail screens.
 
 | Entry | Actions and exit |
 | --- | --- |

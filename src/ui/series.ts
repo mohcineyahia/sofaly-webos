@@ -8,7 +8,7 @@ import {
 import { XtreamError } from "../api/errors";
 import type { App } from "./app";
 import { detailRequest, detailView } from "./detail";
-import { simulatedPlayback } from "./playback";
+import { playback } from "./playback";
 import { FocusList, action, type Screen } from "./stack";
 
 function seasonLabel(season: Season) {
@@ -110,10 +110,13 @@ export function seriesDetail(app: App, series: Series): Screen {
         }
         view.status.set(null);
         app.stack.push(
-          simulatedPlayback(
-            app,
-            `${view.heading.textContent} — ${seasonLabel(season)} — ${episodeLabel(episode)}`,
-          ),
+          playback(app, {
+            title: `${view.heading.textContent} — ${seasonLabel(season)} — ${episodeLabel(episode)}`,
+            type: "series",
+            id: episode.id,
+            extension: episode.extension,
+            textSources: episode.textSources,
+          }),
         );
       }),
     );

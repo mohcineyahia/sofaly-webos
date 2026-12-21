@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { MemoryStorage } from "../store/memory-storage";
 import { BlockageHint } from "./hint";
-import { simulatedPlayback } from "./playback";
+import { testLayer } from "./detail-fixture";
 import { startShell } from "./shell";
 
 beforeEach(() => vi.useFakeTimers());
@@ -57,7 +57,7 @@ test("in the shell the hint never takes focus or intercepts Back", () => {
     buildMark: undefined,
     storage: new MemoryStorage(),
   });
-  app.stack.push(simulatedPlayback(app, "Titre"));
+  app.stack.push(testLayer("Titre"));
   const focus = document.activeElement;
   for (let i = 0; i <= 10; i++) {
     press("ArrowUp");

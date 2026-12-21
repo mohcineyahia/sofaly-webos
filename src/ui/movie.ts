@@ -2,7 +2,7 @@ import { getVodInfo, type Movie, type MovieDetails } from "../api/catalog";
 import { XtreamError } from "../api/errors";
 import type { App } from "./app";
 import { detailRequest, detailView } from "./detail";
-import { simulatedPlayback } from "./playback";
+import { playback } from "./playback";
 import { action, type Screen } from "./stack";
 import { isRecoverable } from "./status";
 
@@ -14,9 +14,20 @@ export function movieDetail(app: App, movie: Movie): Screen {
   const synopsis = document.createElement("p");
   metadata.hidden = synopsis.hidden = true;
   view.summary.append(metadata, synopsis);
-  const play = action("Lire", () =>
-    app.stack.push(simulatedPlayback(app, view.heading.textContent ?? title)),
-  );
+  let playable: Pick<MovieDetails, "extension" | "textSources"> | undefined;
+  const play = action("Lire", () => {
+    if (playable?.extension) {
+      app.stack.push(
+        playback(app, {
+          title: view.heading.textContent ?? title,
+          type: "movie",
+          id: movie.id,
+          extension: playable.extension,
+          textSources: playable.textSources,
+        }),
+      );
+    }
+  });
   play.hidden = true;
   view.controls.append(play);
   const leave = () => app.stack.dismiss(screen);
@@ -48,6 +59,12 @@ export function movieDetail(app: App, movie: Movie): Screen {
     const poster = details.poster ?? movie.poster;
     view.artwork(poster, details.backdrop ?? poster);
     if (movie.extension || (details.identityConfirmed && details.extension)) {
+      playable = {
+        extension: movie.extension ?? details.extension,
+        textSources: details.identityConfirmed
+          ? details.textSources
+          : { status: "unknown" },
+      };
       play.hidden = false;
     } else {
       view.status.set({
@@ -91,6 +108,10 @@ export function movieDetail(app: App, movie: Movie): Screen {
         kind: "notice",
         message: "Les informations du film sont indisponibles.",
       });
+      playable = {
+        extension: movie.extension,
+        textSources: { status: "unknown" },
+      };
       play.hidden = false;
       return true;
     },

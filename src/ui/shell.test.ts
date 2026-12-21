@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { version } from "../../package.json";
 import { replaceAccount } from "../store/account";
 import { MemoryStorage } from "../store/memory-storage";
-import { simulatedPlayback } from "./playback";
+import { testLayer } from "./detail-fixture";
 import { deviceStorage, startShell } from "./shell";
 
 afterEach(() => {
@@ -58,7 +58,7 @@ test("a saved account starts on Home", async () => {
   expect(container.querySelector(".home")).not.toBeNull();
 });
 
-test("Back closes the simulated playback, and Back on the root stays with the platform", () => {
+test("Back closes a child, and Back on the root stays with the platform", () => {
   const container = document.createElement("div");
   document.body.replaceChildren(container);
   const { app } = startShell(container, {
@@ -67,8 +67,8 @@ test("Back closes the simulated playback, and Back on the root stays with the pl
     storage: new MemoryStorage(),
   });
   const root = document.activeElement;
-  app.stack.push(simulatedPlayback(app, "Titre synthétique"));
-  expect(container.textContent).toContain("Lecture simulée");
+  app.stack.push(testLayer("Titre synthétique"));
+  expect(container.textContent).toContain("Titre synthétique");
 
   expect(press("Escape").defaultPrevented).toBe(true);
   expect(app.stack.depth).toBe(1);
@@ -85,7 +85,7 @@ test("a paused shell ignores the remote until resumed", () => {
     buildMark: undefined,
     storage: new MemoryStorage(),
   });
-  shell.app.stack.push(simulatedPlayback(shell.app, "Titre"));
+  shell.app.stack.push(testLayer("Titre"));
   shell.pause();
   press("Escape");
   expect(shell.app.stack.depth).toBe(2);
@@ -102,8 +102,8 @@ test("a held Back closes one layer and never reaches the platform", () => {
     buildMark: undefined,
     storage: new MemoryStorage(),
   });
-  app.stack.push(simulatedPlayback(app, "Un"));
-  app.stack.push(simulatedPlayback(app, "Deux"));
+  app.stack.push(testLayer("Un"));
+  app.stack.push(testLayer("Deux"));
   press("Escape");
   expect(press("Escape", true).defaultPrevented).toBe(true);
   expect(press("Escape", true).defaultPrevented).toBe(true);
@@ -121,8 +121,8 @@ test("webOS Back closes one layer per press and hands only the root's Back to th
       buildMark: undefined,
       storage: new MemoryStorage(),
     });
-    app.stack.push(simulatedPlayback(app, "Un"));
-    app.stack.push(simulatedPlayback(app, "Deux"));
+    app.stack.push(testLayer("Un"));
+    app.stack.push(testLayer("Deux"));
     const back = () => {
       const event = new KeyboardEvent("keydown", {
         key: "Unidentified",

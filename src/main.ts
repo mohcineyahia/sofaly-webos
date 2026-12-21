@@ -6,6 +6,7 @@ import { deviceStorage, startShell } from "./ui/shell";
 import "./ui/tokens.css";
 import "./ui/app.css";
 import "./ui/probe.css";
+import "./ui/player.css";
 
 const root = document.querySelector("main");
 if (!root) {

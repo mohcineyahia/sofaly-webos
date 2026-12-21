@@ -9,7 +9,7 @@ import { replaceAccount } from "../store/account";
 import { MemoryStorage } from "../store/memory-storage";
 import type { App } from "./app";
 import type { Key } from "./keys";
-import { simulatedPlayback } from "./playback";
+import { testLayer } from "./detail-fixture";
 import { age, section, type Title } from "./section";
 import { startShell } from "./shell";
 
@@ -43,7 +43,7 @@ async function open(
   const screen = section(app, "movies", {
     open: (title) => {
       onOpen?.(title);
-      return simulatedPlayback(app, title.name ?? "");
+      return testLayer(`Fiche : ${title.name ?? ""}`);
     },
   });
   app.stack.push(screen);
@@ -133,7 +133,7 @@ test("a poster opens its detail and Back restores the same poster", async () => 
   );
   press(app, "ok");
   expect(opened).toHaveBeenCalledWith(expect.objectContaining({ id: "007" }));
-  expect(document.body.textContent).toContain("Lecture simulée");
+  expect(document.activeElement?.textContent).toBe("Fiche : Agent A");
   press(app, "back");
   expect(focused().dataset.index).toBe("1");
 });
@@ -196,7 +196,7 @@ test("the stated age is recomputed when the section is shown again", async () =>
   const later = Date.now() + 3 * 3_600_000;
   vi.spyOn(Date, "now").mockReturnValue(later);
   try {
-    app.stack.push(simulatedPlayback(app, "Titre"));
+    app.stack.push(testLayer("Titre"));
     press(app, "back");
     expect(app.stack.top).toBe(screen);
     expect(heading()).toContain("il y a 3 h");

@@ -41,6 +41,25 @@ function kindOf(run: () => unknown): string | null {
   }
 }
 
+test("the reference MKV supports byte ranges and advertises a readable WebVTT sidecar", async () => {
+  const url = streamUrl(account, "movie", "15", "mkv");
+  const response = await fetch(url, { headers: { Range: "bytes=0-31" } });
+  expect(response.status).toBe(206);
+  expect(response.headers.get("content-range")).toMatch(/^bytes 0-31\/\d+$/);
+  expect([...new Uint8Array(await response.arrayBuffer()).slice(0, 4)]).toEqual(
+    [0x1a, 0x45, 0xdf, 0xa3],
+  );
+  const details = await getVodInfo(account, "15");
+  expect(details.textSources.status).toBe("listed");
+  if (details.textSources.status !== "listed")
+    throw new Error("Missing synthetic sidecar");
+  const text = await fetch(details.textSources.eligible[0].url);
+  expect(text.headers.get("access-control-allow-origin")).toBe("*");
+  expect(await text.text()).toContain(
+    "00:00:10.000 --> 00:00:12.000\nSidecar WebVTT FR 10",
+  );
+});
+
 test("all six actions return normalized synthetic data from the fake server", async () => {
   const vodCategories = await getVodCategories(account);
   expect(vodCategories.items.map((c) => c.id)).toEqual(["01", "2"]);
@@ -49,21 +68,19 @@ test("all six actions return normalized synthetic data from the fake server", as
   expect((await getVodStreams(account, "2")).items.map((m) => m.id)).toEqual([
     "007",
   ]);
-  const details = await getVodInfo(account, "007");
+  const details = await getVodInfo(account, "15");
   expect(details).toMatchObject({
-    id: "007",
-    durationSeconds: 5400,
-    extension: "mp4",
+    id: "15",
+    durationSeconds: 120,
+    extension: "mkv",
   });
   expect(details.textSources).toEqual({
     status: "listed",
-    eligible: [
-      {
-        language: "fr",
-        format: "srt",
-        url: "https://subs.example.invalid/fr.srt",
-      },
-    ],
+    eligible: ["fr", "en"].map((language) => ({
+      language,
+      format: "vtt",
+      url: `${fake.origin}/fixture/${language}.vtt`,
+    })),
     ineligible: 0,
   });
 

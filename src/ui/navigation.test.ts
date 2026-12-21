@@ -6,6 +6,7 @@ import {
   type FakeXtream,
 } from "../../scripts/fake-xtream.mjs";
 import { replaceAccount, scopeKey } from "../store/account";
+import { readLanguages } from "../store/languages";
 import { MemoryStorage } from "../store/memory-storage";
 import type { Key } from "./keys";
 import { startShell } from "./shell";
@@ -65,6 +66,24 @@ test("a series poster opens its seasons", async () => {
   await vi.waitFor(() =>
     expect(document.body.textContent).toContain("Saison 1"),
   );
+});
+
+test("language defaults are saved explicitly and Back discards later edits", async () => {
+  const { app, storage, press } = await signedIn();
+  const scope = app.account!.scope;
+  press("down", "right", "right", "ok");
+  expect(focused()).toBe("Audio : Français");
+  press("right", "down", "right", "down", "ok");
+  expect(focused()).toBe("Langues");
+  expect(readLanguages(storage, scope).value).toEqual({
+    audio: "en",
+    subtitles: "fr",
+  });
+  app.restart();
+  press("down", "right", "right", "ok");
+  expect(focused()).toBe("Audio : Anglais");
+  press("right", "down", "right", "back", "ok", "down");
+  expect(focused()).toBe("Sous-titres : Français");
 });
 
 function snapshot(storage: MemoryStorage) {
