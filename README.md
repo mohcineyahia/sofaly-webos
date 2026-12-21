@@ -10,7 +10,7 @@ Connect to an Xtream account; browse movies, series, seasons and episodes; contr
 
 ## Status
 
-M0 (setup): the local Vite app shows "Hello Sofaly" and the version from `package.json`. It uses strict TypeScript and the native DOM. Only `src/ui/` has screen code; `src/api/`, `src/store/` and `src/player/` are placeholders. No account, media service or TV is needed.
+M0 (setup): the local Vite app shows the Sofaly wordmark and the version from `package.json`. It uses strict TypeScript and the native DOM. Only `src/ui/` has screen code; `src/api/`, `src/store/` and `src/player/` are placeholders. No account, media service or TV is needed.
 
 See [the specification](docs/SPEC.md) and [acceptance criteria](docs/ACCEPTANCE.md) for the planned features and device checks.
 
@@ -20,7 +20,7 @@ The `ci` job checks pull requests and pushes to `main`. The badge tracks only `m
 
 In GitHub Actions, open the intended attempt. Under **Artifacts**, download `sofaly-<revision>-<run_id>-<run_attempt>` matching the artifact ID in the job summary. Keep the original ZIP intact **outside the repository**. Do not use the source code ZIP.
 
-Follow section 3 of *Install Sofaly on the TV* in order. Do not create the delivery folder or extract the ZIP yourself. Step 3 checks **ZIP SHA-256** before extraction and **Raw IPK SHA-256** on the extracted `.ipk`. **For a PC-only check, stop after step 3**, before any device command.
+Follow section 3 of _Install Sofaly on the TV_ in order. Do not create the delivery folder or extract the ZIP yourself. Step 3 checks **ZIP SHA-256** before extraction and **Raw IPK SHA-256** on the extracted `.ipk`. **For a PC-only check, stop after step 3**, before any device command.
 
 On a fresh TV launch, compare the version and `CI <run_id>.<run_attempt>` with the summary. CI does not test the TV.
 

@@ -38,7 +38,7 @@ test("production build opens from the file system as classic local files", async
         ),
       ),
   ].filter((url) => !url.startsWith("data:"));
-  expect(references).toHaveLength(3);
+  expect(references).toHaveLength(2);
   for (const url of references) {
     const name = url.replace(/^\.\/|^file:\/\/\/app\//, "");
     expect(name, url).not.toMatch(/^[a-z]+:|^\//);

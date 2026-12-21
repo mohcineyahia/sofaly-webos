@@ -18,7 +18,7 @@ test.each([
 
   await import("../main");
 
-  expect(root.querySelector("h1")?.textContent).toBe("Hello Sofaly");
+  expect(root.querySelector("h1")?.textContent).toBe("Sofaly");
   expect(root.querySelector("p")?.textContent).toBe(label);
   expect(document.activeElement).toBe(root);
   expect(root.tabIndex).toBe(0);
