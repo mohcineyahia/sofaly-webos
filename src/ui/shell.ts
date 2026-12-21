@@ -2,6 +2,7 @@ import { loadAccount, type StorageLike } from "../store/account";
 import { CatalogCache } from "../store/cache";
 import { Library } from "../store/library";
 import { MemoryStorage } from "../store/memory-storage";
+import { account } from "./account";
 import type { App } from "./app";
 import { BlockageHint } from "./hint";
 import { home } from "./home";
@@ -74,7 +75,9 @@ export function startShell(container: HTMLElement, options: ShellOptions) {
         library.value.close();
         library = null;
       }
-      stack.reset(app.account ? home(app) : signedOut(app));
+      stack.reset(
+        app.account ? home(app, { openAccount: account }) : signedOut(app),
+      );
     },
   };
 
