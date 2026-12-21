@@ -159,3 +159,30 @@ test("each press across page boundaries of the 3,001-title grid answers within 0
     expect(focused().dataset.index).toBe(String((i + 1) * 6));
   }
 });
+
+test("opening the focused poster keeps the followed column across a short row", async () => {
+  fake.override("get_vod_streams", {
+    body: Array.from({ length: 19 }, (_, i) => ({
+      stream_id: i + 1,
+      name: `Titre ${i + 1}`,
+      container_extension: "mp4",
+    })),
+  });
+  const { app } = await open("a");
+  await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
+  press(app, "down", "down", "down", "right", "right", "down");
+  expect(focused().dataset.index).toBe("18");
+  press(app, "ok", "back", "up");
+  expect(focused().dataset.index).toBe("14");
+});
+
+test("ignored categories are disclosed", async () => {
+  fake.override("get_vod_categories", {
+    body: [{ category_id: "01", category_name: "Films A" }, { name: "x" }],
+  });
+  await open("a");
+  await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
+  expect(document.querySelector(".section-heading")?.textContent).toContain(
+    "1 catégorie illisible ignorée",
+  );
+});

@@ -53,6 +53,10 @@ export function coverage(shelf: Shelf<Kind>, now: number): string {
       `${plural(shelf.titles.omitted, "entrée")} illisible${shelf.titles.omitted > 1 ? "s" : ""} ignorée${shelf.titles.omitted > 1 ? "s" : ""}`,
     );
   if (shelf.categories === null) parts.push("catégories indisponibles");
+  else if (shelf.categories.omitted > 0)
+    parts.push(
+      `${plural(shelf.categories.omitted, "catégorie")} illisible${shelf.categories.omitted > 1 ? "s" : ""} ignorée${shelf.categories.omitted > 1 ? "s" : ""}`,
+    );
   if (shelf.refreshError) {
     parts.push(`hors ligne, liste ${age(shelf.savedAt, now)}`);
   } else {
@@ -313,7 +317,8 @@ export function section(
   function open(index: number) {
     const item = titles[index];
     if (!item || !options.open) return;
-    focus = { index, column: index % COLUMNS };
+    // Opening the focused poster keeps the followed column (U1); a click elsewhere resets it.
+    if (index !== focus.index) focus = { index, column: index % COLUMNS };
     zone = "grid";
     app.stack.push(options.open(item));
   }

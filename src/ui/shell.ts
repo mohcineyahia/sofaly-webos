@@ -25,6 +25,8 @@ export interface ShellOptions {
   version: string;
   buildMark: string | undefined;
   storage: StorageLike;
+  /** False when `storage` is the in-memory fallback; defaults to true. */
+  persistent?: boolean;
 }
 
 /**
@@ -50,6 +52,8 @@ export function startShell(container: HTMLElement, options: ShellOptions) {
           value: new Library(
             active.account,
             new CatalogCache(options.storage, active.scope),
+            {},
+            options.persistent ?? true,
           ),
         };
       }
