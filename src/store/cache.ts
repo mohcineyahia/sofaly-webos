@@ -41,9 +41,11 @@ function listOnly(data: CachedList): CachedList {
   });
   return { items, omitted: data.omitted } as unknown as CachedList;
 }
-const encoder = new TextEncoder();
+// Created on first use: the CI package check runs the entry with a document only.
+let encoder: TextEncoder | null = null;
 
 function bytes(key: string, value: string): number {
+  encoder ??= new TextEncoder();
   return encoder.encode(key).length + encoder.encode(value).length;
 }
 
