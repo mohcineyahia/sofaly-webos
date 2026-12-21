@@ -9,6 +9,8 @@ import { failureMessage, isRecoverable, StatusView } from "./status";
 
 export const COLUMNS = 6;
 const ROWS = 2;
+/** C4: a list older than this is reloaded when its section is shown again. */
+const FRESH_MS = 24 * 3_600_000;
 
 const SECTION_NAMES: Record<Kind, string> = {
   movies: "Films",
@@ -111,7 +113,12 @@ export function section(
   title.textContent = SECTION_NAMES[kind];
   const info = document.createElement("p");
   info.className = "caption";
-  heading.append(title, info);
+  // Explains what a background reload changed under the viewer.
+  const notice = document.createElement("p");
+  notice.className = "caption";
+  notice.setAttribute("role", "status");
+  notice.hidden = true;
+  heading.append(title, info, notice);
   const strip = document.createElement("div");
   strip.className = "strip";
   header.append(heading, strip);
@@ -141,6 +148,7 @@ export function section(
   let chips = new FocusList([]);
   let tiles: HTMLButtonElement[] = [];
   let loading: AbortController | null = null;
+  let revalidating: AbortController | null = null;
   let started = false;
   const missing = new Set<string>();
 
@@ -172,10 +180,19 @@ export function section(
       }
       if (shelf) info.textContent = coverage(shelf, now());
       restoreFocus();
+      // An unknown age (NaN) counts as expired.
+      if (
+        shelf &&
+        !loading &&
+        !revalidating &&
+        !(now() - shelf.savedAt < FRESH_MS)
+      )
+        void revalidate();
     },
     handleKey,
     dispose() {
       loading?.abort();
+      revalidating?.abort();
     },
   };
 
@@ -187,6 +204,8 @@ export function section(
 
   async function load(refresh: boolean) {
     loading?.abort();
+    revalidating?.abort();
+    revalidating = null;
     const controller = new AbortController();
     loading = controller;
     zone = "status";
@@ -225,6 +244,89 @@ export function section(
     }
   }
 
+  /**
+   * Reloads an expired list while the current one stays on screen (C4). The applied
+   * category, the focused title (by identity, C3) and the visible rows are kept.
+   */
+  async function revalidate() {
+    const controller = new AbortController();
+    revalidating = controller;
+    try {
+      const result = await app
+        .library()
+        .load(kind, { signal: controller.signal, refresh: true });
+      if (controller.signal.aborted || !app.stack.contains(screen)) return;
+      replaceShelf(result);
+    } catch (error) {
+      if (controller.signal.aborted || !app.stack.contains(screen)) return;
+      if (error instanceof XtreamError && error.kind === "canceled") return;
+      if (error instanceof XtreamError && error.kind === "refused") {
+        app.sessionRefused();
+        return;
+      }
+      // Without a stored fallback the list on screen stays, stated as offline.
+      if (shelf) {
+        shelf = {
+          ...shelf,
+          refreshError:
+            error instanceof XtreamError ? error : new XtreamError("invalid"),
+        };
+        info.textContent = coverage(shelf, now());
+      }
+    } finally {
+      if (revalidating === controller) revalidating = null;
+    }
+  }
+
+  function replaceShelf(next: Shelf<Kind>) {
+    const previousCategory = categories[applied] ?? null;
+    const previousZone = zone;
+    const previousFocus = focus;
+    const previousTitle = titles[focus.index];
+    const previousFirstRow = firstRow;
+    const messages: string[] = [];
+
+    shelf = next;
+    info.textContent = coverage(next, now());
+    categories = [null, ...(next.categories?.items ?? [])];
+    renderStrip();
+    let index = previousCategory
+      ? categories.findIndex((item) => item?.id === previousCategory.id)
+      : 0;
+    if (index < 0) {
+      index = 0;
+      messages.push(
+        `La catégorie « ${categoryName(previousCategory!)} » n’est plus disponible ; Tout est affiché.`,
+      );
+    }
+    apply(index, false);
+    if (titles.length > 0 && previousTitle) {
+      const same = titles.findIndex((item) => item.id === previousTitle.id);
+      if (same === previousFocus.index) focus = previousFocus;
+      else if (same >= 0) focus = gridStart(same, COLUMNS);
+      else {
+        focus = gridStart(
+          Math.min(previousFocus.index, titles.length - 1),
+          COLUMNS,
+        );
+        if (previousZone === "grid")
+          messages.push(
+            `« ${titleName(previousTitle)} » n’est plus dans la liste.`,
+          );
+      }
+      const lastRow = Math.floor((titles.length - 1) / COLUMNS);
+      firstRow = Math.max(0, Math.min(previousFirstRow, lastRow - ROWS + 1));
+      renderTiles();
+      if (previousZone === "grid") {
+        zone = "grid";
+        if (app.stack.isTop(screen)) focusTile();
+      }
+      updateFooter();
+    }
+    notice.textContent = messages.join(" ");
+    notice.hidden = messages.length === 0;
+  }
+
   function renderStrip() {
     const buttons = categories.map((category, index) => {
       const chip = document.createElement("button");
@@ -242,6 +344,7 @@ export function section(
   function apply(index: number, enter: boolean) {
     if (!shelf) return;
     applied = index;
+    notice.hidden = true;
     chips.items.forEach((chip, i) =>
       chip.setAttribute("aria-pressed", String(i === index)),
     );

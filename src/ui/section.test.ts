@@ -205,6 +205,69 @@ test("the stated age is recomputed when the section is shown again", async () =>
   }
 });
 
+function titlesList(ids: number[]) {
+  return ids.map((id) => ({
+    stream_id: id,
+    name: `Titre ${id}`,
+    container_extension: "mp4",
+  }));
+}
+const range = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, i) => from + i);
+
+async function returnLater(app: App, hours: number) {
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + hours * 3_600_000);
+  press(app, "ok", "back");
+}
+
+test("returning after 24 h reloads the list and keeps the focused title and rows", async () => {
+  fake.override("get_vod_streams", { body: titlesList(range(1, 19)) });
+  const { app } = await open("a");
+  await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
+  press(app, "down", "down", "down", "right");
+  expect(focused().dataset.index).toBe("13");
+  const requests = fake.received("get_vod_streams");
+  try {
+    await returnLater(app, 23);
+    expect(fake.received("get_vod_streams")).toBe(requests);
+
+    fake.override("get_vod_streams", {
+      body: titlesList([0, ...range(1, 19)]),
+    });
+    await returnLater(app, 25);
+    await vi.waitFor(() => expect(focused().dataset.index).toBe("14"));
+    expect(fake.received("get_vod_streams")).toBeGreaterThan(requests);
+    expect(footer()).toContain("Titre 14");
+    expect((document.querySelector(".tile") as HTMLElement).dataset.index).toBe(
+      "6",
+    );
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
+test("a title removed by the reload leaves focus on its old rank and says so", async () => {
+  fake.override("get_vod_streams", { body: titlesList(range(1, 19)) });
+  const { app } = await open("a");
+  await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
+  press(app, "down", "down", "down", "right");
+  try {
+    fake.override("get_vod_streams", {
+      body: titlesList(range(1, 19).filter((id) => id !== 14)),
+    });
+    await returnLater(app, 25);
+    await vi.waitFor(() =>
+      expect(document.querySelector(".section-heading")?.textContent).toContain(
+        "« Titre 14 » n’est plus dans la liste.",
+      ),
+    );
+    expect(focused().dataset.index).toBe("13");
+    expect(footer()).toContain("Titre 15");
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
 test("an empty list with ignored entries is called incomplete, not empty", async () => {
   fake.override("get_vod_streams", {
     body: [{ stream_id: 5, name: "Seul", category_id: "01" }, { name: "x" }],
