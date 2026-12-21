@@ -180,12 +180,13 @@ export function section(
       }
       if (shelf) info.textContent = coverage(shelf, now());
       restoreFocus();
-      // An unknown age (NaN) counts as expired.
+      // An unknown (NaN) or future date counts as expired (C4).
+      const listAge = shelf ? now() - shelf.savedAt : NaN;
       if (
         shelf &&
         !loading &&
         !revalidating &&
-        !(now() - shelf.savedAt < FRESH_MS)
+        !(listAge >= 0 && listAge < FRESH_MS)
       )
         void revalidate();
     },
@@ -284,6 +285,8 @@ export function section(
     const previousFocus = focus;
     const previousTitle = titles[focus.index];
     const previousFirstRow = firstRow;
+    // A chip being explored without being applied keeps focus if it survives.
+    const explored = zone === "strip" ? categories[chips.index] : undefined;
     const messages: string[] = [];
 
     shelf = next;
@@ -300,20 +303,21 @@ export function section(
       );
     }
     apply(index, false);
+    const same = previousTitle
+      ? titles.findIndex((item) => item.id === previousTitle.id)
+      : -1;
+    if (previousZone === "grid" && previousTitle && same < 0)
+      messages.push(
+        `« ${titleName(previousTitle)} » n’est plus dans la liste.`,
+      );
     if (titles.length > 0 && previousTitle) {
-      const same = titles.findIndex((item) => item.id === previousTitle.id);
       if (same === previousFocus.index) focus = previousFocus;
       else if (same >= 0) focus = gridStart(same, COLUMNS);
-      else {
+      else
         focus = gridStart(
           Math.min(previousFocus.index, titles.length - 1),
           COLUMNS,
         );
-        if (previousZone === "grid")
-          messages.push(
-            `« ${titleName(previousTitle)} » n’est plus dans la liste.`,
-          );
-      }
       const lastRow = Math.floor((titles.length - 1) / COLUMNS);
       firstRow = Math.max(0, Math.min(previousFirstRow, lastRow - ROWS + 1));
       renderTiles();
@@ -322,6 +326,15 @@ export function section(
         if (app.stack.isTop(screen)) focusTile();
       }
       updateFooter();
+    }
+    if (explored !== undefined) {
+      const chip = categories.findIndex(
+        (item) => (item?.id ?? null) === (explored?.id ?? null),
+      );
+      if (chip >= 0) {
+        chips.index = chip;
+        if (app.stack.isTop(screen)) chips.focus();
+      }
     }
     notice.textContent = messages.join(" ");
     notice.hidden = messages.length === 0;
