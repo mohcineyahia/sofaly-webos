@@ -101,7 +101,7 @@ Honor **Off**. Otherwise, match the requested subtitle language first and prefer
 | M5 — Convenience | Resume playback, favorites, search and automatic playback only for an eligible, unstarted next episode (R3). |
 | M6 — Maintenance | Demonstrate unattended Developer Mode renewal and, separately, one calendar month of use without owner maintenance (V2). |
 
-M0 and M1 are complete. M2 provides the typed client in `src/api/`, the account and catalog cache store in `src/store/` and the fake server in `scripts/fake-xtream.mjs`; later milestones describe planned work.
+M0 and M1 are complete. M2 provides the typed client in `src/api/`, the account and catalog cache store in `src/store/` and the fake server in `scripts/fake-xtream.mjs`. M3 provides the remote-driven screens in `src/ui/`: sign-in, Home, category strips and poster grids, details, seasons and episodes, and Account; playback is simulated until M4. Later milestones describe planned work.
 
 ## Risks and contingency
 

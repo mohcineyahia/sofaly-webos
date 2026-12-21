@@ -14,7 +14,11 @@ Connect to an Xtream account; browse movies, series, seasons and episodes; contr
 
 M0 (setup): the local Vite app shows the Sofaly wordmark and the version from `package.json`. It uses strict TypeScript and the native DOM. No account, media service or TV is needed.
 
-M1 (TV exploration): the home screen opens a capability probe (`src/player/probe.ts`, `src/ui/probe.ts`). It plays short synthetic clips from `public/media/` and shows a French results table: Chromium and webOS versions, announced formats, clip playback, decoded audio, audio and text tracks, external WebVTT and track switching before and after a seek. The clips are license-free (test pattern and sine tones) and regenerated with `node scripts/make-clips.mjs` (requires ffmpeg). The visual rules are in [docs/DESIGN.md](docs/DESIGN.md).
+M1 (TV exploration): a launch with a collector address (`npm run probe:tv`) opens a capability probe (`src/player/probe.ts`, `src/ui/probe.ts`). It plays short synthetic clips from `public/media/` and shows a French results table: Chromium and webOS versions, announced formats, clip playback, decoded audio, audio and text tracks, external WebVTT and track switching before and after a seek. The clips are license-free (test pattern and sine tones) and regenerated with `node scripts/make-clips.mjs` (requires ffmpeg). The visual rules are in [docs/DESIGN.md](docs/DESIGN.md).
+
+M2 (Xtream client): the typed client in `src/api/`, the account and catalog cache store in `src/store/` and the fake server in `scripts/fake-xtream.mjs`.
+
+M3 (TV interface): sign-in with an on-screen keyboard, Home, category strips and 6-column poster grids, movie and series details with seasons and episodes, and the Account screen, all driven by the remote (`src/ui/`). Back closes exactly one layer, and a hint appears after 10 s of blocked presses. Lire opens a simulated playback layer; the real player comes in M4.
 
 See [the specification](docs/SPEC.md) and [acceptance criteria](docs/ACCEPTANCE.md) for the planned features and device checks.
 
