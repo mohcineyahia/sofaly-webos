@@ -226,17 +226,20 @@ test("returning after 24 h reloads the list and keeps the focused title and rows
   await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
   press(app, "down", "down", "down", "right");
   expect(focused().dataset.index).toBe("13");
-  const requests = fake.received("get_vod_streams");
+  const load = vi.spyOn(app.library(), "load");
   try {
     await returnLater(app, 23);
-    expect(fake.received("get_vod_streams")).toBe(requests);
+    expect(load).not.toHaveBeenCalled();
 
     fake.override("get_vod_streams", {
       body: titlesList([0, ...range(1, 19)]),
     });
     await returnLater(app, 25);
+    expect(load).toHaveBeenCalledWith(
+      "movies",
+      expect.objectContaining({ refresh: true }),
+    );
     await vi.waitFor(() => expect(focused().dataset.index).toBe("14"));
-    expect(fake.received("get_vod_streams")).toBeGreaterThan(requests);
     expect(footer()).toContain("Titre 14");
     expect((document.querySelector(".tile") as HTMLElement).dataset.index).toBe(
       "6",
