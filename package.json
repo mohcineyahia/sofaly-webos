@@ -17,7 +17,8 @@
     "test": "vitest run",
     "package": "node scripts/package.mjs",
     "install:tv": "node scripts/tv.mjs install",
-    "launch:tv": "node scripts/tv.mjs launch"
+    "launch:tv": "node scripts/tv.mjs launch",
+    "probe:tv": "node scripts/probe-tv.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
