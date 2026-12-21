@@ -10,6 +10,8 @@ import { ScreenStack } from "./stack";
 export function deviceStorage(): StorageLike {
   try {
     const storage = (globalThis as { localStorage?: StorageLike }).localStorage;
+    // A store that exists but refuses reads would otherwise break startup.
+    storage?.getItem("sofaly.account");
     if (storage) return storage;
   } catch {
     // Access can throw when storage is disabled; the session then lives in memory.
@@ -45,6 +47,12 @@ export function startShell(container: HTMLElement, options: ShellOptions) {
     if (paused) return;
     const key = toKey(event);
     if (!key) return;
+    // A held Back or OK repeats; only the physical press counts, so one press closes or
+    // opens exactly one layer. Arrows keep repeating to scroll.
+    if (event.repeat && (key === "back" || key === "ok")) {
+      event.preventDefault();
+      return;
+    }
     const effective = stack.handleKey(key);
     // An unused Back on the root belongs to the platform; other keys never scroll the page.
     if (effective || key !== "back") event.preventDefault();

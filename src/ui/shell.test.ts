@@ -4,15 +4,15 @@ import { version } from "../../package.json";
 import { replaceAccount } from "../store/account";
 import { MemoryStorage } from "../store/memory-storage";
 import { simulatedPlayback } from "./playback";
-import { startShell } from "./shell";
+import { deviceStorage, startShell } from "./shell";
 
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.resetModules();
 });
 
-function press(key: string) {
-  const event = new KeyboardEvent("keydown", { key, cancelable: true });
+function press(key: string, repeat = false) {
+  const event = new KeyboardEvent("keydown", { key, repeat, cancelable: true });
   document.dispatchEvent(event);
   return event;
 }
@@ -92,4 +92,33 @@ test("a paused shell ignores the remote until resumed", () => {
   shell.resume();
   press("Escape");
   expect(shell.app.stack.depth).toBe(1);
+});
+
+test("a held Back closes one layer and never reaches the platform", () => {
+  const container = document.createElement("div");
+  document.body.replaceChildren(container);
+  const { app } = startShell(container, {
+    version: "1.0.0",
+    buildMark: undefined,
+    storage: new MemoryStorage(),
+  });
+  app.stack.push(simulatedPlayback(app, "Un"));
+  app.stack.push(simulatedPlayback(app, "Deux"));
+  press("Escape");
+  expect(press("Escape", true).defaultPrevented).toBe(true);
+  expect(press("Escape", true).defaultPrevented).toBe(true);
+  expect(app.stack.depth).toBe(2);
+});
+
+test("a storage that refuses reads falls back to memory", () => {
+  vi.stubGlobal("localStorage", {
+    getItem() {
+      throw new DOMException("denied", "SecurityError");
+    },
+  });
+  try {
+    expect(deviceStorage()).toBeInstanceOf(MemoryStorage);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
