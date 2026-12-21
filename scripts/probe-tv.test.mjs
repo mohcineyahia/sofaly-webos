@@ -3,6 +3,7 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout } from "node:timers";
+import { URL } from "node:url";
 import { afterEach, expect, test } from "vitest";
 import { lanAddress, probeOnTv, startCollector } from "./probe-tv.mjs";
 
