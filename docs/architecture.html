@@ -1107,8 +1107,8 @@
   "snapshot": {
     "date": "2026-12-21",
     "mainRevision": "3ac5d50",
-    "mainNote": "main holds 35 files at 3ac5d50, the merge of pull request #28. Pull requests #17 (foundation), #18 (packaging), #20 (CI), #23 (Dependabot) and the follow-ups #24, #27 and #28 are merged, and issues #3 to #6, #19, #21 and #22 are closed. Application CI has run on GitHub Actions for every push to main and succeeded, the latest run with 71 tests passed and a verified package artifact. Nothing has been installed or run on the TV, and issue #9 is open. This page and its README link are in their own pull request, which closes #16, and are not in main yet. Dependabot has opened pull requests #25 and #26, both open. A staged change is not a commit, a commit is not a pull request, a merge is not a CI run and a CI run is not a TV test. Milestone M0 stands at 12 of 16 issues closed; the open ones are #9, #10, #11 and #16.",
-    "kind": "Static snapshot, not live monitoring. The facts below were read once on the date shown, refreshed at about 01:50 Paris time. Nothing refreshes automatically.",
+    "mainNote": "main holds 35 files at 3ac5d50, the merge of pull request #28. Pull requests #17 (foundation), #18 (packaging), #20 (CI), #23 (Dependabot) and the follow-ups #24, #27 and #28 are merged, and issues #3 to #6, #19, #21 and #22 are closed. Application CI has run on GitHub Actions for every push to main and succeeded, the latest run with 71 tests passed and a verified package artifact. Nothing was accepted on the TV: issue #22 reports a first manual install of the CI package on the C5 after install:tv stopped at an empty running-app list, and issue #9 is open. This page and its README link are in their own pull request, which closes #16, and are not in main yet. Dependabot has opened pull requests #25 and #26, both open. A staged change is not a commit, a commit is not a pull request, a merge is not a CI run and a CI run is not a TV test. Milestone M0 stands at 12 of 16 issues closed; the open ones are #9, #10, #11 and #16.",
+    "kind": "Static snapshot, not live monitoring. The facts below were read once on the date shown, refreshed at about 02:10 Paris time. Nothing refreshes automatically.",
     "sources": [
       "The tree of main at the revision above: the merge commit 3ac5d50 of pull request #28, 35 tracked files. Read from GitHub and from a local fetch. Checked here: every file of that tree is an inventory path of this page and carries the blob recorded on this page.",
       "docs/SPEC.md and docs/ACCEPTANCE.md as found in main.",
@@ -1118,6 +1118,7 @@
       "Dependabot configuration (#6): merged by pull request #23, issue closed. Dependabot then opened pull requests #25 and #26, read from GitHub.",
       "CI runs on main, read from GitHub and not re-run: the runs for the pushes at the merges of #20 (run 50698941603, attempt 1), #23, #24, #27 and #28 all concluded success. The latest, run 50703077278 at 3ac5d50, shows Vitest with 71 tests passed in 4 test files and a package of seven app files; its artifact is 16,142 bytes. The artifact records were read, not downloaded. These are application CI evidence; they say nothing about the TV.",
       "Open work, read from GitHub: issues #9, #10, #11 and #16, and the Dependabot pull requests #25 and #26. Some Dependabot update runs also reported failure; their cause was not investigated here. The repository is private and main is not protected.",
+      "TV report, read from GitHub and not witnessed here: the text of closed issue #22 says that the first install of the CI package on the LG C5 (webOS TV SDK 11.2, command-line tools 3.2.6) found the running-app list empty, even while another app was open, so install:tv stopped at running: unknown as designed, and that the package was then installed by hand after a check that the app was absent. It does not say that the app was launched or what appeared on screen. No photo or acceptance is recorded, and issue #9 is open.",
       "Assembly check M0-PC-08, reported by the owner, not re-run here, made before the merges: a temporary exact assembly of #3 to #6 with an earlier edition of this page, reference a90c3485332e, and its real README link, with 34 tests. The README of that assembly has reference 0c750ba1f588. It does not cover this edition.",
       "Assembly check M0-PC-10, reported by the CI session and not by the owner, at 22:24 Paris time on 20 December, not re-run here, a rehearsal with simulated TV functions made before the merges: 36 files including the earlier edition of this page, reference 6e27ba899b40, the guide at revision 6 and #5 at 47821c04fa48, with the common README 0c750ba1f588. It does not cover this edition.",
       "Guide trials, reported, not re-run here, kept apart. M0-PC-07 and M0-PC-07b: earlier trials of the ZIP, folder and Git checks, on guide revision 5 and then 6, with a dummy ZIP. M0-PC-10: the rehearsal above, with revision 6. M0-PC-11: only 10 cases on the corrected blocks 4 and 5 of revision 7, on Windows PowerShell 5.1 and PowerShell 7.7, with the real npm launcher and inert scripts or a simulated absence of npm; the real TV scripts were not called in these 10 cases. The failure with npm absent had first been reproduced on revision 6. No real installation.",
@@ -1134,14 +1135,14 @@
     { "id": "concept", "label": "Concept, code in main", "glyph": "◒", "cls": "b-concept", "meaning": "A capability from the specification, not a file, whose code is in main. Its page lists the files that hold it. Being in main does not mean it has run on the TV." },
     { "id": "pc", "label": "PC verified", "glyph": "✓", "cls": "b-pc", "meaning": "A check ran on a PC and its scope is recorded. It says nothing about the TV. A run on a GitHub runner is not a PC check: it is recorded as read from GitHub." },
     { "id": "pcpart", "label": "PC partly checked", "glyph": "◔", "cls": "b-pc-part", "meaning": "Some of the documented checks ran on a PC and others did not. The file page lists which." },
-    { "id": "tv", "label": "Not tested on TV", "glyph": "∅", "cls": "b-tv", "meaning": "Nothing in this snapshot has been installed or run on the LG C5." }
+    { "id": "tv", "label": "Not tested on TV", "glyph": "∅", "cls": "b-tv", "meaning": "Not accepted on the LG C5. Issue #22 reports a first manual install of the CI package there, but no launch, screen or acceptance is recorded, and issue #9 is open." }
   ],
   "areas": [
     { "id": "docs", "label": "Docs and decisions", "summary": "What the project is for, what must work, and how that is proved." },
     { "id": "rules", "label": "Working rules and hygiene", "summary": "Agent instructions, editor and Git conventions, and the license." },
     { "id": "tooling", "label": "Build and quality tooling", "summary": "Pins the runtime and dependencies; builds, type-checks and lints the code." },
     { "id": "app", "label": "App entry and screen", "summary": "The page, the entry script and the one screen that exists today." },
-    { "id": "tests", "label": "Automated checks", "summary": "Tests that run on a PC and in CI. Nothing runs on the TV yet." },
+    { "id": "tests", "label": "Automated checks", "summary": "Tests that run on a PC and in CI. None of them runs on the TV." },
     { "id": "placeholders", "label": "Placeholder layers", "summary": "Empty folders that reserve the planned api, store and player layers." },
     { "id": "delivery", "label": "Delivery and upkeep", "summary": "Packaging, TV installation scripts, CI and dependency updates. All of it is in main; none of it has run on the TV." }
   ],
@@ -1391,7 +1392,7 @@
       "verify": [
         { "s": "read", "t": "Read from GitHub: the CI job ran the lint, typecheck, test and build scripts on main, and the package script after them; all passed, with 71 tests in 4 test files in the run at 3ac5d50." },
         { "s": "ran", "t": "Earlier, on the foundation before its merge, the lint, typecheck, test and build scripts ran on a PC and exited 0.", "cmd": "npm run lint && npm run typecheck && npm test && npm run build" },
-        { "s": "not-run", "t": "The install:tv and launch:tv scripts were never run against a TV. The dev, preview and format scripts were not run for this snapshot." }
+        { "s": "not-run", "t": "install:tv, before the empty-list fix, was reported in issue #22 to have run against the C5, where it stopped at an empty running list; the version merged by #27 and launch:tv have no recorded TV run. The dev, preview and format scripts were not run for this snapshot." }
       ],
       "unknowns": ["Prettier is a dependency and a script, but no Prettier config file is in the snapshot. The format script targets src, scripts, index.html, the *.config.* files, package.json and tsconfig.json: docs/architecture.html is outside that perimeter, so no format check validates the page. #3 reports a passing formatting check; it was not re-run here."],
       "sources": ["File content in main"]
@@ -1403,7 +1404,7 @@
       "details": [
         "Generated by npm. Do not edit by hand; change package.json and let npm update it.",
         "It was regenerated when the webOS CLI was added, so it is now much longer than the foundation version: 382 package entries, and like the foundation lock file it holds no resolved addresses.",
-        "Dependabot (#6) would propose updates that touch this file and package.json; it is not merged."
+        "Dependabot (#6) proposes updates that touch this file and package.json: its configuration is in main (pull request #23), and the update pull requests #25 and #26 are open."
       ],
       "links": [
         { "to": "package.json", "rel": "locks", "note": "Freezes the exact tree resolved from the manifest." }
@@ -1512,7 +1513,7 @@
       "details": [
         "Language en, a viewport meta tag, and a data: favicon so no request is made for an icon.",
         "Loads `src/main.ts` as a module. That is for the dev server only; the build rewrites the tag to a classic script.",
-        "The title is Sofaly. App icons and webOS metadata are planned, not present."
+        "The title is Sofaly. The launcher icons are in public/, and the webOS manifest appinfo.json is generated into dist/ by vite.config.ts at build time; it is not a source file."
       ],
       "links": [
         { "to": "src/main.ts", "rel": "loads", "note": "Module script in dev; classic bundle after the build." }
@@ -1702,7 +1703,7 @@
     },
     {
       "path": "scripts/webos.mjs", "kind": "Script", "area": "delivery", "origin": "#4", "inMain": true, "localChange": null,
-      "lines": 499, "fp": { "main": "3316e61" }, "pc": "not-run",
+      "lines": 499, "fp": { "main": "3316e61" }, "pc": "checked",
       "purpose": "Shared packaging helpers: names the package, validates an app folder or an .ipk, and runs webOS CLI commands safely.",
       "details": [
         "Fixes the app ID com.mohcineyahia.sofaly, the title Sofaly and the icon sizes (80 and 130 pixels), and derives the package name from the version.",
@@ -1726,7 +1727,7 @@
     },
     {
       "path": "scripts/package.mjs", "kind": "Script", "area": "delivery", "origin": "#4", "inMain": true, "localChange": null,
-      "lines": 108, "fp": { "main": "7b58095" }, "pc": "not-run",
+      "lines": 108, "fp": { "main": "7b58095" }, "pc": "partial",
       "purpose": "The `npm run package` script: wraps the Vite output into one checked .ipk in ipk/.",
       "details": [
         "Reads the version from package.json, requires a valid dist/ and refuses to run if ipk/ is not empty.",
@@ -1745,7 +1746,7 @@
       "verify": [
         { "s": "read", "t": "Read from GitHub: the CI step that runs it on a fresh build printed `package: ok (7 app files)` on main." },
         { "s": "reported", "t": "Earlier, on a PC, on the real Sofaly 0.1.0 build it was reported to produce one local package, com.mohcineyahia.sofaly_0.1.0_all.ipk, with seven app files identical to the build output. A second run with a non-empty ipk/ was refused and left the file untouched." },
-        { "s": "planned", "t": "To try it on a PC, build first and then package; ipk/ must be empty.", "cmd": "npm run build && npm run package" }
+        { "s": "ran", "t": "Ran on a PC in a scratch copy of main at 3ac5d50 plus this page, after a build with a fictitious mark: `package: ok (7 app files)` and one local .ipk of 15,996 bytes in ipk/. Not run: packaging a real CI build, and the refusal of a non-empty ipk/ in this run (reported earlier).", "cmd": "npm run build && npm run package" }
       ],
       "unknowns": ["A local package is not the CI artifact: acceptance case V1 requires the first installation to use the package from the CI run."],
       "sources": ["File content in main", "Contribution notes for #4"]
@@ -1769,14 +1770,15 @@
         { "s": "read", "t": "Read from GitHub: its tests, in scripts/webos.test.mjs, passed in the CI run on main. The CI job does not call this script." },
         { "s": "reported", "t": "Earlier, before the merge, it was reported as exercised only with a simulated CLI: a running instance (close, then install), none running (install) and an unknown state (stop). A wrong app ID, a wrong or missing digest and an invalid alias were refused before any CLI call." },
         { "s": "reported", "t": "Offline with an empty profile, an unregistered alias gave an unknown state: nothing was installed and nothing fell back." },
-        { "s": "not-run", "t": "Never run against a TV." }
+        { "s": "reported", "t": "Reported in the text of issue #22, read from GitHub and not witnessed here: install:tv, before the empty-list fix, was run against the C5 on webOS 11 and stopped at running: unknown, as designed, because the running list was empty." },
+        { "s": "not-run", "t": "The version merged by #27 and launch:tv have no recorded run against a TV." }
       ],
-      "unknowns": ["The real output of the running-state and installed-state queries and the behavior of closing an app are assumed until tested on the C5; the install guide warns that the TV may refuse to close Sofaly when it is not open. The script reads an information line printed by the LG tooling only at the head of the output and only for the exact alias."],
+      "unknowns": ["The real output of the running-apps query was reported in issue #22 on webOS 11: only the target banner, with no app lines, even while another app was open. The installed-apps output and the behavior of closing an app are assumed until tested on the C5; the install guide warns that the TV may refuse to close Sofaly when it is not open. The script reads an information line printed by the LG tooling only at the head of the output and only for the exact alias."],
       "sources": ["File content in main", "Contribution notes for #4", "Pull request #27, read from GitHub"]
     },
     {
       "path": "scripts/webos.test.mjs", "kind": "Test", "area": "tests", "origin": "#4", "inMain": true, "localChange": null,
-      "lines": 802, "fp": { "main": "bd54d8d" }, "pc": "not-run",
+      "lines": 802, "fp": { "main": "bd54d8d" }, "pc": "checked",
       "purpose": "Tests for the packaging and TV scripts, using a simulated webOS CLI.",
       "details": [
         "A build that references a missing resource is rejected.",
@@ -1861,11 +1863,11 @@
         { "to": "docs/ACCEPTANCE.md", "rel": "links", "note": "Puts the delivery and continuity cases (V1, V2) into practice." }
       ],
       "verify": [
-        { "s": "reported", "t": "Earlier, on drafts of this guide before its merge, #4 reported separate trials, none on a TV, not re-run here. M0-PC-07 and M0-PC-07b: trials of the ZIP, folder and Git checks, on guide revision 5 and then 6, with a dummy ZIP. M0-PC-10: a rehearsal with revision 6 and simulated TV functions. M0-PC-11: only 10 cases on the corrected blocks 4 and 5 of revision 7, on Windows PowerShell 5.1 and PowerShell 7.7, with the real npm launcher and inert scripts or a simulated absence of npm; the real TV scripts were not called in these 10 cases, and the failure with npm absent had first been reproduced on revision 6. Revision 6 corrected silent Git failures and a leftover state; revision 7 corrected an old exit code 0 after npm was absent. No real installation, and nothing reached a TV. The merged text is not claimed to be identical to revision 7." },
+        { "s": "reported", "t": "Earlier, on drafts of this guide before its merge, #4 reported separate trials, none on a TV, not re-run here. M0-PC-07 and M0-PC-07b: trials of the ZIP, folder and Git checks, on guide revision 5 and then 6, with a dummy ZIP. M0-PC-10: a rehearsal with revision 6 and simulated TV functions. M0-PC-11: only 10 cases on the corrected blocks 4 and 5 of revision 7, on Windows PowerShell 5.1 and PowerShell 7.7, with the real npm launcher and inert scripts or a simulated absence of npm; the real TV scripts were not called in these 10 cases, and the failure with npm absent had first been reproduced on revision 6. Revision 6 corrected silent Git failures and a leftover state; revision 7 corrected an old exit code 0 after npm was absent. No real installation, and nothing reached a TV in these trials. The merged text is not claimed to be identical to revision 7." },
         { "s": "read", "t": "Read from main: its own status note says its steps were checked only without a TV. Compare its commands with the scripts in package.json." },
         { "s": "planned", "t": "Follow it on the C5 with a verified CI package and the placeholders replaced (issue #9)." }
       ],
-      "unknowns": ["None of its steps has been performed on a TV or with a real CI archive.", "Its install step was rewritten for an empty running list on webOS 11 (pull request #27); that behavior was tested only with a simulated CLI."],
+      "unknowns": ["None of its steps was recorded as followed on a TV. Issue #22 reports that a first install of a verified CI package on the C5 was done by hand after install:tv stopped, but not that this guide was followed or that the app was launched.", "Its install step was rewritten for an empty running list on webOS 11 (pull request #27); that behavior was tested only with a simulated CLI."],
       "sources": ["File content in main"]
     },
     {
@@ -1896,7 +1898,7 @@
         { "s": "read", "t": "Read from GitHub: a real run of this workflow, for a push to main at the merge of pull request #20, ran its single job to success. Its steps were checkout, Node.js setup, the revision and Node.js pin check, locked install, lint, type check, tests, build with the mark, packaging, verification, upload         and the artifact record. It was run attempt 1; the artifact was 16,143 bytes and kept for 14 days. Later pushes to main, the merges of pull requests #23, #24, #27 and #28, also passed; the latest artifact, from run 50703077278, is 16,142 bytes." },
                 { "s": "read", "t": "In the first run Vitest reported 59 tests passed in 4 test files; in the latest, at 3ac5d50, it reported 71 tests passed in 4 test files (63 in scripts/webos.test.mjs, 4 in scripts/verify-ci-package.test.mjs, 3 in src/ui/welcome.test.ts and 1 in vite.config.test.ts). Packaging printed `package: ok (7 app files)` in both. No step touched a TV." }
       ],
-      "unknowns": ["The workflow does not install anything on the TV; no TV evidence exists (issue #9).", "A clean-cache install worked through the PC's configured package registry in a simulation, but direct access to the public registry was blocked there; the GitHub runner installed with its own registry access, so that PC route stays unconfirmed (see U-14)."],
+      "unknowns": ["The workflow does not install anything on the TV. The only TV evidence is the report in issue #22 of a manual first install; acceptance (issue #9) is open.", "A clean-cache install worked through the PC's configured package registry in a simulation, but direct access to the public registry was blocked there; the GitHub runner installed with its own registry access, so that PC route stays unconfirmed (see U-14)."],
       "sources": ["File content in main", "The CI runs on main, read from GitHub"]
     },
     {
@@ -1927,12 +1929,12 @@
                 { "s": "reported", "t": "Reported in the temporary assembly M0-PC-08 (#3 to #6 with an earlier edition of this page): a simulated package marked CI 12345678901.3 went through this verifier and held the seven application files only. Reported by the CI session in M0-PC-10 (earlier edition 6e27ba899b40, guide revision 6): one build of seven application files, a package identical on arrival and a fictitious CI 12345678910.2 read in a simulated page; swapped digests were refused. Not a GitHub Actions run, and not re-run here." },
                         { "s": "not-run", "t": "The verifier script itself was not run on a PC against a real CI package; only its tests ran, in the scratch copy of main at 3ac5d50 (see the checks)." }
       ],
-      "unknowns": ["The earlier PC runs were simulations; the real run on GitHub passed, but the packaged mark has not been seen on a TV.", "The verifier is run by CI only; its test file checks that a valid package passes and that a changed build file or icon fails (issue #21, merged by pull request #24)."],
+      "unknowns": ["The earlier PC runs were simulations; the real run on GitHub passed, but no on-screen mark of the package is recorded from a TV.", "The verifier is run by CI only; its test file checks that a valid package passes and that a changed build file or icon fails (issue #21, merged by pull request #24)."],
       "sources": ["File content in main", "The CI runs on main, read from GitHub"]
     },
     {
       "path": "scripts/verify-ci-package.test.mjs", "kind": "Test", "area": "tests", "origin": "#5", "inMain": true, "localChange": null,
-      "lines": 221, "fp": { "main": "2934480" }, "pc": "not-run",
+      "lines": 221, "fp": { "main": "2934480" }, "pc": "checked",
       "purpose": "Tests for the package verifier.",
       "details": [
         "Checks the rendered attempt, not a prefix or an unused asset: with a stray asset containing CI 42.1, the verifier accepts CI 42.10 against the rendered text and rejects CI 42.1. It also fails if the linked entry script is missing.",
@@ -1993,13 +1995,13 @@
         "The first installation requires the intended green main revision, its run attempt and its single CI-produced package.",
         "A local build is not a substitute: a missing or mismatched delivery is recovered, not replaced."
       ],
-      "exists": "In main (#4 and #5). `npm run package` packages a fresh build into ipk/ and verifies it against dist/. CI ran it on main and uploaded one package of seven app files as an artifact of the run (read from GitHub). That package has not been installed on the TV (issue #9). Earlier PC packaging results were reported separately, before the merge.",
+      "exists": "In main (#4 and #5). `npm run package` packages a fresh build into ipk/ and verifies it against dist/. CI ran it on main and uploaded one package of seven app files as an artifact of the run (read from GitHub). That package was reported in issue #22 to have been installed on the C5 by hand; no launch, screen or acceptance is recorded (issue #9 is open). results were reported separately, before the merge.",
       "links": [
         { "to": "stage:ipk", "rel": "links", "note": "Explained on the How it fits together tab." },
         { "to": "scripts/package.mjs", "rel": "implements", "note": "The packaging command." },
         { "to": "scripts/tv.mjs", "rel": "implements", "note": "The install and launch scripts." }
       ],
-      "unknowns": ["Whether the package installs and starts on the C5 is untested (issue #9). A local package is not a substitute for the CI package."]
+      "unknowns": ["Issue #22 reports a manual first install of the CI package on the C5, but whether the app started and what it showed is not recorded (issue #9 is open). A local package is not a substitute for the CI package."]
     },
     {
       "id": "buildmark", "title": "Visible build mark", "area": "app", "status": "concept", "milestone": "M0", "cases": ["V1"],
@@ -2009,7 +2011,7 @@
         "A mismatch with the verified delivery fails identity; an ambiguous result stays inconclusive.",
         "The owner does not uninstall to resolve ambiguity."
       ],
-      "exists": "Three levels, all in main. 1) Rendering: the welcome screen shows `Version <version> (<mark>)` when the build sets a mark; its tests use the synthetic marks CI 42.1 and CI 42.2. 2) The check inside the package: a verifier reads the packaged entry and requires the mark. 3) CI sets the mark `CI <run_id>.<attempt>` at build time, and the verifier step passed in the CI run on main. The mark has not been seen on a TV screen: case V1 still needs the C5. Earlier PC simulations, reported before the merge, used synthetic marks.",
+      "exists": "Three levels, all in main. 1) Rendering: the welcome screen shows `Version <version> (<mark>)` when the build sets a mark; its tests use the synthetic marks CI 42.1 and CI 42.2. 2) The check inside the package: a verifier reads the packaged entry and requires the mark. 3) CI sets the mark `CI <run_id>.<attempt>` at build time, and the verifier step passed in the CI run on main. No on-screen mark from the C5 is recorded: case V1 still needs the C5. Earlier PC simulations, reported before the merge, used synthetic marks.",
       "links": [
         { "to": "scripts/verify-ci-package.mjs", "rel": "implements", "note": "The check that the mark is inside the package." },
         { "to": ".github/workflows/ci.yml", "rel": "implements", "note": "Sets the mark to CI <run ID>.<attempt> at build time." },
@@ -2105,11 +2107,11 @@
       "state": ["main", "pcpart"]
     },
     {
-      "id": "ipk", "title": ".ipk package", "tag": "Built by CI, never installed",
+      "id": "ipk", "title": ".ipk package", "tag": "Built by CI, first install reported",
       "summary": "The installable webOS archive: the Vite output plus app metadata and icons.",
       "lives": "Not in Git, because *.ipk and ipk/ are ignored. CI keeps it as an artifact of the run for 14 days.",
       "madeBy": "The webOS CLI (@webos-tools/cli) through npm run package, run by the CI workflow on a clean runner. Nobody runs it for the TV on a PC.",
-      "today": "CI built one package of seven app files on main (read from GitHub) and uploaded it as an artifact. It has not been installed on the TV (issue #9). Earlier local packages, reported before the merge, were only PC results.",
+      "today": "CI built one package of seven app files on main (read from GitHub) and uploaded it as an artifact. Issue #22 reports a first manual install of the CI package on the C5; no acceptance is recorded (issue #9). Earlier local packages, reported before the merge, were only PC results.",
       "confusedWith": "A package built on the owner's PC is not a substitute. The first installation must use the CI package whose SHA-256 was recorded.",
       "keyFiles": ["scripts/package.mjs", "scripts/webos.mjs", "plan:ipk", "plan:appmeta", ".gitignore"],
       "state": ["main", "tv"]
@@ -2125,11 +2127,11 @@
       "state": ["main", "tv"]
     },
     {
-      "id": "tv", "title": "LG C5 TV", "tag": "Not tested",
+      "id": "tv", "title": "LG C5 TV", "tag": "Install reported, not accepted",
       "summary": "The target: one LG C5 in Developer Mode, operated with its remote from the sofa.",
       "lives": "The owner's TV. The app is installed with the webOS CLI and is not distributed through the LG Content Store.",
       "madeBy": "The owner operates the TV. Nothing about it is automated by default.",
-      "today": "Nothing has been installed or run on the TV for this snapshot. Install and launch scripts and an owner guide are in main, exercised only with a simulated CLI. The webOS and Chromium versions are unconfirmed.",
+      "today": "Issue #22 reports a first manual install of the CI package on the C5 (webOS TV SDK 11.2, command-line tools 3.2.6) after install:tv stopped at an empty running-app list; no launch, screen or acceptance is recorded, and issue #9 is open. Install and launch scripts and an owner guide are in main, exercised only with a simulated CLI. The webOS and Chromium versions are unconfirmed.",
       "confusedWith": "A PC browser, a simulator or a menu label is not TV proof. The acceptance criteria require the installed app and the real remote.",
       "keyFiles": ["docs/ACCEPTANCE.md", "docs/SPEC.md", "scripts/tv.mjs", "docs/INSTALL_ON_TV.md", "plan:buildmark"],
       "state": ["tv"]
@@ -2154,17 +2156,17 @@
       ]
     },
     {
-      "id": "tv", "title": "Deliver it to the TV", "intro": "Status at the snapshot, in plain words: the CI steps have run on GitHub Actions and produced a package, but nothing has been installed or run on the C5. Every step that touches the TV is only prepared or planned. This page gives no command that acts on the TV: for the PC and TV steps, follow section 3 of the owner guide, docs/INSTALL_ON_TV.md, in order. The steps follow acceptance cases V1 and V2, the specification and the merged #4 and #5 contributions.",
+      "id": "tv", "title": "Deliver it to the TV", "intro": "Status at the snapshot, in plain words: the CI steps have run on GitHub Actions and produced a package, but no acceptance on the C5 is recorded: issue #22 reports a first manual install of the CI package, and issue #9 is open. The steps that touch the TV are prepared, not accepted. This page gives no command that acts on the TV: for the PC and TV steps, follow section 3 of the owner guide, docs/INSTALL_ON_TV.md, in order. The steps follow acceptance cases V1 and V2, the specification and the merged #4 and #5 contributions.",
       "steps": [
         { "title": "The owner approves and merges small pull requests", "actor": "Owner", "tags": ["planned", "decision"], "files": [".github/copilot-instructions.md"], "what": "Agents propose a plan first, then open small single-intent pull requests. Nothing is merged without the owner's approval.", "cmd": null, "observe": "Main holds the intended revision.",         "evidence": "Rule stated in the working agreement. Pull requests #17, #18, #20 and #23 have been merged into main since." },
                 { "title": "CI runs the checks", "actor": "CI", "tags": ["gh"], "files": [".github/workflows/ci.yml", "package.json"], "what": "On pull requests and pushes to main: a locked install, lint, type check, unit tests, build and packaging. Least privilege, no TV, no private service.", "cmd": null, "observe": "A green run on the intended main revision, with its run ID and attempt recorded.", "evidence": "Read from GitHub: the push to main at the merge of #20 ran the single job to success on attempt 1, with 59 tests passing; every later push to main, up to the merge of #28 at 3ac5d50, also passed, the latest with 71 tests. Merging is not blocked by CI yet: branch protection is not enabled (issue #11)." },
                 { "title": "CI builds the single package", "actor": "CI", "tags": ["gh"], "files": [".github/workflows/ci.yml", "scripts/package.mjs", "plan:appmeta"], "what": "The workflow builds with a mark of the form `CI <run ID>.<attempt>`, then runs the packaging script from #4 into an empty ipk/ folder. One .ipk is produced.", "cmd": null, "observe": "Exactly one package, named for the version.", "evidence": "Read from GitHub: the packaging step printed `package: ok (7 app files)` and the artifact of the latest run, 16,142 bytes, is kept for 14 days. The artifact was not downloaded or installed for this snapshot." },
-                { "title": "Check the build mark inside the package", "actor": "CI", "tags": ["gh", "reported"], "files": ["plan:buildmark", "scripts/verify-ci-package.mjs", "scripts/webos.mjs", "src/ui/welcome.ts"], "what": "A verifier reads the real .ipk with the helpers of #4. It checks that the packaged files equal the build output and that the two icons equal the originals in public/. It then runs only the classic entry script linked from the packaged page, in a simulated page, and requires the version line to read `Version <version> (<mark>)`. It records the raw package SHA-256.", "cmd": null, "observe": "The rendered line carries this run ID and this attempt.", "evidence": "Three levels, kept apart. Rendering: in main, with its tests passing in CI. Check: the verifier step passed in the CI run on main (read from GitHub). Earlier PC simulations, reported before the merge, showed synthetic marks and refused a substituted package and a wrong attempt. The mark of the real run has not been seen on a screen." },
+                { "title": "Check the build mark inside the package", "actor": "CI", "tags": ["gh", "reported"], "files": ["plan:buildmark", "scripts/verify-ci-package.mjs", "scripts/webos.mjs", "src/ui/welcome.ts"], "what": "A verifier reads the real .ipk with the helpers of #4. It checks that the packaged files equal the build output and that the two icons equal the originals in public/. It then runs only the classic entry script linked from the packaged page, in a simulated page, and requires the version line to read `Version <version> (<mark>)`. It records the raw package SHA-256.", "cmd": null, "observe": "The rendered line carries this run ID and this attempt.", "evidence": "Three levels, kept apart. Rendering: in main, with its tests passing in CI. Check: the verifier step passed in the CI run on main (read from GitHub). Earlier PC simulations, reported before the merge, showed synthetic marks and refused a substituted package and a wrong attempt. No on-screen mark of the real run is recorded." },
         { "title": "The owner retrieves and verifies the artifact", "actor": "Owner", "tags": ["reported", "planned"], "files": ["plan:ipk", "docs/INSTALL_ON_TV.md", "README.md"], "what": "Follow section 3 of docs/INSTALL_ON_TV.md in order. Steps 1 to 3 are PC checks that do not touch the TV: pick a successful push to main at the intended revision, check the local copy, then check, extract and compare the package. Download the intact artifact ZIP from Actions > Artifacts of that run, not the repository's source ZIP, and keep it outside the repository. Do not create the delivery folder or extract by hand: step 3 compares the ZIP's SHA-256 with the run summary, checks that it holds one package, extracts it and compares the package's SHA-256 with the recorded raw one. Use the numeric run ID in the run address, not the displayed run number. The PC part stops at the line `package checks: ok`; if it does not appear, stop. Recover a missing or mismatched delivery; never substitute a local build.", "cmd": null, "observe": "Step 3 ends with `package checks: ok`, and both digests match.", "evidence": "The procedure is written in the owner guide and in the README section Verify a CI package, both in main. The guide's ZIP, folder and Git checks were tried earlier on a PC with a dummy ZIP, on guide revision 5 and then 6 (reported, M0-PC-07 and M0-PC-07b): they stop if the folder exists, the digest is wrong or a Git command fails. M0-PC-11 covers only the corrected install and launch blocks 4 and 5 of revision 7, not these retrieval checks. In local simulations the ZIP and the .ipk were checked as separate files (reported). No retrieval of the real CI artifact is recorded here." },
         { "title": "Prepare the TV", "actor": "Owner", "tags": ["reported", "tvnot"], "files": ["docs/INSTALL_ON_TV.md", "docs/ACCEPTANCE.md"],         "what": "Developer Mode is on and the PC is paired once. An owner guide is in main. The acceptance notes list LG setup and PC pairing as reported, and say they do not prove Sofaly playback.", "cmd": null, "observe": "The TV shows Developer Mode with a running counter.", "evidence": "Reported, not verified here." },
-        { "title": "Install the unchanged package", "actor": "Owner", "tags": ["tvnot"], "files": ["docs/INSTALL_ON_TV.md", "scripts/tv.mjs", "plan:ipk"], "what": "Step 4 of section 3 of docs/INSTALL_ON_TV.md is the first action on the TV, and it comes only after step 3 printed `package checks: ok`. The guide's block runs the install script, which checks the file name, the digest and the package contents, closes the app when it may be running or installs directly, and stops if the running or installed state is unknown. It must end with `install: ok`, then `install step: ok`. Run it only from the guide, in order: this page does not offer the command, so it is never run alone and the guide's checks are never skipped. CI never calls it.", "cmd": null, "observe": "The guide's block ends with `install: ok`, then `install step: ok`, and the app appears on the TV.", "evidence": "The scripts are in main and were exercised only with simulated TV functions or inert scripts (reported before the merge). The guide's corrected install and launch blocks were tried in M0-PC-11, on revision 7 of the guide, with 10 cases, the real npm launcher and inert scripts or a simulated absence of npm, without calling the real TV scripts. M0-PC-10 rehearsed revision 6 with simulated TV functions. Revision 6 corrected silent Git failures and a leftover state, and revision 7 corrected an old exit code 0 after npm was absent. Never run against a TV. Pull request #27 (issue #22) merged an empty running-app list rule for webOS 11: the install script then asks for the installed list; that too was tested with a simulated CLI only." },
-        { "title": "Launch the app afresh", "actor": "Owner", "tags": ["tvnot"], "files": ["docs/INSTALL_ON_TV.md", "scripts/tv.mjs", "plan:appmeta"], "what": "Step 5 of section 3 launches the same app ID without a development server, and it requires step 4 to have succeeded (`install: ok`, then `install step: ok`). It must end with `launch: ok`, then `launch step: ok`; then check the first screen. As for the install, this page offers no command: follow the guide.", "cmd": null, "observe": "The guide's block ends with `launch: ok`, then `launch step: ok`, and the app starts from its launcher entry.",         "evidence": "The script is in main. Never run against a TV." },
-                { "title": "Match the build mark", "actor": "Owner", "tags": ["planned", "tvnot"], "files": ["plan:buildmark", "src/ui/welcome.ts"], "what": "Compare the on-screen version and build mark with the verified delivery. A mismatch fails identity; ambiguity stays inconclusive. Do not uninstall to resolve it.", "cmd": null, "observe": "The mark equals the run ID and attempt of the verified package.", "evidence": "Planned. The screen renders the mark in main and CI sets it, but no mark has been seen on the TV (issue #9)." },
+        { "title": "Install the unchanged package", "actor": "Owner", "tags": ["tvnot"], "files": ["docs/INSTALL_ON_TV.md", "scripts/tv.mjs", "plan:ipk"], "what": "Step 4 of section 3 of docs/INSTALL_ON_TV.md is the first action on the TV, and it comes only after step 3 printed `package checks: ok`. The guide's block runs the install script, which checks the file name, the digest and the package contents, closes the app when it may be running or installs directly, and stops if the running or installed state is unknown. It must end with `install: ok`, then `install step: ok`. Run it only from the guide, in order: this page does not offer the command, so it is never run alone and the guide's checks are never skipped. CI never calls it.", "cmd": null, "observe": "The guide's block ends with `install: ok`, then `install step: ok`, and the app appears on the TV.", "evidence": "The scripts are in main and were exercised with simulated TV functions or inert scripts (reported before the merge), apart from the attempt reported below. The guide's corrected install and launch blocks were tried in M0-PC-11, on revision 7 of the guide, with 10 cases, the real npm launcher and inert scripts or a simulated absence of npm, without calling the real TV scripts. M0-PC-10 rehearsed revision 6 with simulated TV functions. Revision 6 corrected silent Git failures and a leftover state, and revision 7 corrected an old exit code 0 after npm was absent. Reported in the text of issue #22 (not witnessed here): install:tv, before the fix, was run against the C5 on webOS 11 and stopped at running: unknown because the running list was empty; the package was then installed by hand. Pull request #27 merged the empty-list rule, so the install script now asks for the installed list; that was tested with a simulated CLI only, and the merged script has no recorded TV run." },
+        { "title": "Launch the app afresh", "actor": "Owner", "tags": ["tvnot"], "files": ["docs/INSTALL_ON_TV.md", "scripts/tv.mjs", "plan:appmeta"], "what": "Step 5 of section 3 launches the same app ID without a development server, and it requires step 4 to have succeeded (`install: ok`, then `install step: ok`). It must end with `launch: ok`, then `launch step: ok`; then check the first screen. As for the install, this page offers no command: follow the guide.", "cmd": null, "observe": "The guide's block ends with `launch: ok`, then `launch step: ok`, and the app starts from its launcher entry.",         "evidence": "The script is in main. No TV run of launch:tv is recorded; issue #22 does not say whether the app was launched." },
+                { "title": "Match the build mark", "actor": "Owner", "tags": ["planned", "tvnot"], "files": ["plan:buildmark", "src/ui/welcome.ts"], "what": "Compare the on-screen version and build mark with the verified delivery. A mismatch fails identity; ambiguity stays inconclusive. Do not uninstall to resolve it.", "cmd": null, "observe": "The mark equals the run ID and attempt of the verified package.", "evidence": "Planned. The screen renders the mark in main and CI sets it, but no on-screen mark is recorded (issue #9)." },
         { "title": "Check the first screen", "actor": "Owner", "tags": ["planned", "tvnot"], "files": ["src/ui/welcome.ts", "src/ui/welcome.css"], "what": "Check the launcher, icon, title, visible version, a readable Hello Sofaly, focus and Back or Exit. Keep only a sanitized image.", "cmd": null, "observe": "Everything is readable from the sofa.", "evidence": "Planned. Readability on the TV is untested." },
         { "title": "Run the separate publication checks", "actor": "Owner", "tags": ["planned", "decision"], "files": ["docs/SPEC.md"], "what": "Review history and collaboration content for secrets, decide any visibility change, and verify branch and repository protections. A working screen cannot authorize a public release or a merge.", "cmd": null, "observe": "Each check is recorded on its own.", "evidence": "Planned. The repository is meant to stay private during setup." },
         { "title": "Prove continuity (M6)", "actor": "Owner", "tags": ["planned", "tvnot"], "files": ["docs/ACCEPTANCE.md"], "what": "Use the real Developer Mode counter. Show unattended renewal and one calendar month without maintenance as two separate proofs, and keep manual recovery available.", "cmd": null, "observe": "A counter that increases independently, then a month of use with no rescue.", "evidence": "Planned. No automated renewal is assumed to be supported or permitted." }
@@ -2197,7 +2199,7 @@
     { "id": "M6", "title": "Maintenance", "status": "Planned", "outcome": "Demonstrate unattended Developer Mode renewal and, separately, one calendar month of use without owner maintenance.", "evidence": "V2 and R4: renewal, an uninterrupted month and safe recovery shown separately.", "items": [] }
   ],
   "layers": [
-    { "row": 1, "label": "TV", "arrow": null, "boxes": [{ "t": "LG C5 TV", "d": "Hosts the app once installed. Developer Mode, remote control. Nothing tested.", "state": "planned", "go": "stage:tv" }] },
+    { "row": 1, "label": "TV", "arrow": null, "boxes": [{ "t": "LG C5 TV", "d": "Hosts the app once installed. Developer Mode, remote control. A manual first install was reported (#22); not accepted.", "state": "planned", "go": "stage:tv" }] },
     { "row": 2, "label": "App", "arrow": "The TV hosts the app: planned installation from the verified .ipk", "boxes": [
       { "t": "ui: welcome screen", "d": "In main. The one screen that exists.", "state": "main", "go": "src/ui/welcome.ts" },
       { "t": "ui: real screens", "d": "Planned: Home, grids, detail, episodes.", "state": "planned", "go": "plan:ui-screens" },
@@ -2320,11 +2322,11 @@
     { "cmd": "Read-only look at the foundation's earlier local commit, before its merge: its parent, the number of files in its tree, the paths it changes, whether any remote branch contains it, and a comparison of its blobs with those recorded on this page", "res": "Earlier observation, kept as history: the parent was main at bdc3aa4, the tree held 24 files, 20 paths were changed, the 19 added files and the README matched the recorded blobs, and no remote branch contained it. It was superseded by the merge below.", "covers": [] },
     { "cmd": "Read-only look at main after a fetch: the merge commit of pull request #17, its tree, its parents and its file list, compared with the earlier local commit and with the blobs recorded on this page", "res": "Earlier observation, kept as history: main was the merge commit b0336d8. Its tree, fcf1053e469973713b17dc9072b5a29db366f80d, was identical to the tree of the earlier local commit and held 24 files. All 24 inventory paths of main matched, and the 19 files the foundation added kept the recorded blobs. No application CI ran at that time.", "covers": [] },
     { "cmd": "Read-only look at main after a fetch: the merge commit of pull request #28, its file list and the blobs of every file, compared with the 35 inventory paths of main on this page", "res": "main is 3ac5d50. It holds 35 files, and every one is an inventory path of this page, with its recorded blob. The only inventory path not in main is this page. The README has the blob recorded for main, and the copy in the pull request of this page differs from it only by the final link section.", "covers": ["README.md", ".github/dependabot.yml", "scripts/webos.mjs", "scripts/tv.mjs", "scripts/webos.test.mjs", "scripts/verify-ci-package.test.mjs", "docs/INSTALL_ON_TV.md"] },
-    { "cmd": "Read from GitHub the CI runs on main: the run for the push at the merge of #20 (attempt 1), and the run for the push at the merge of #28 (3ac5d50) with its jobs, log and artifact record; the runs in between were listed", "res": "All concluded success, each with the single job ci. At 3ac5d50 Vitest reported 71 tests passed in 4 test files (63 in scripts/webos.test.mjs, 4 in scripts/verify-ci-package.test.mjs, 3 in src/ui/welcome.test.ts and 1 in vite.config.test.ts) and packaging printed package: ok (7 app files). The first run had 59 tests (52 in scripts/webos.test.mjs, 3 in scripts/verify-ci-package.test.mjs). The latest artifact is 16,142 bytes. Read only: the artifact was not downloaded and nothing was installed on a TV.", "covers": [".github/workflows/ci.yml", "scripts/package.mjs", "scripts/verify-ci-package.mjs", "scripts/webos.test.mjs", "scripts/verify-ci-package.test.mjs", "src/ui/welcome.test.ts", "vite.config.test.ts"] },
+    { "cmd": "Read from GitHub the CI runs on main: the run for the push at the merge of #20 (attempt 1), and the run for the push at the merge of #28 (3ac5d50) with its jobs, log and artifact record; the runs in between were listed", "res": "All concluded success, each with the single job ci. At 3ac5d50 Vitest reported 71 tests passed in 4 test files (63 in scripts/webos.test.mjs, 4 in scripts/verify-ci-package.test.mjs, 3 in src/ui/welcome.test.ts and 1 in vite.config.test.ts) and packaging printed package: ok (7 app files). The first run had 59 tests (52 in scripts/webos.test.mjs, 3 in scripts/verify-ci-package.test.mjs). The latest artifact is 16,142 bytes. Read only: the artifact was not downloaded and nothing was installed on a TV by this check.", "covers": [".github/workflows/ci.yml", "scripts/package.mjs", "scripts/verify-ci-package.mjs", "scripts/webos.test.mjs", "scripts/verify-ci-package.test.mjs", "src/ui/welcome.test.ts", "vite.config.test.ts"] },
     { "cmd": "In a scratch copy made from the tree of main at 3ac5d50 (exported without Git history) with this page and its README link added: a locked install, lint, type check, tests, build with a fictitious mark, then the package script", "res": "Lint, type check and the 71 tests in 4 test files passed. The build wrote seven app files and none refers to this page. The package script printed package: ok (7 app files) and wrote one local .ipk of 15,996 bytes. That package is a local one, not the CI artifact, and it was not installed anywhere. The formatting check was not run, and it does not cover this page.", "covers": ["package.json", "package-lock.json", "eslint.config.js", "tsconfig.json", "vite.config.ts", "scripts/package.mjs", "scripts/webos.mjs", "scripts/webos.test.mjs", "scripts/verify-ci-package.test.mjs", "src/ui/welcome.test.ts", "vite.config.test.ts", "docs/architecture.html"] },
     { "cmd": "npm run lint && npm run build, on a clean copy of the foundation with a previous version of docs/architecture.html added", "res": "Earlier observation, kept as history: lint passed and the build output was the same four files, none referring to the page. Not repeated for the later refreshes; the build now has seven app files, and the Vite entry still reads only index.html, src/ and public/.", "covers": ["docs/architecture.html", "vite.config.ts"] }
   ],
-  "checkScope": "The newest PC checks ran on a Windows PC in a scratch copy made from the tree of main at 3ac5d50 with this page and its README link added: a locked install, lint, type check, tests, build and packaging. Older PC checks ran on a clean install of the foundation before it was merged. The entries marked as read from GitHub are separate: they come from reading the CI runs on main, not from running anything here. Nothing was run on the TV. The temporary assemblies of #3 to #6 are reported results, not checks run for this snapshot.",
+  "checkScope": "The newest PC checks ran on a Windows PC in a scratch copy made from the tree of main at 3ac5d50 with this page and its README link added: a locked install, lint, type check, tests, build and packaging. Older PC checks ran on a clean install of the foundation before it was merged. The entries marked as read from GitHub are separate: they come from reading the CI runs on main, not from running anything here. Nothing was run on the TV by these checks. The temporary assemblies of #3 to #6 are reported results, not checks run for this snapshot.",
   "notRun": [
     "A human keyboard and layout walk-through of the foundation at 1920 x 1080, including Shift+Tab.",
     "The package verifier script (scripts/verify-ci-package.mjs) against a real CI package on a PC: its tests ran, and the script ran in CI.",
@@ -2347,16 +2349,16 @@
     { "from": "#4", "t": "The two launcher icons are original, drawn from the sofa. How they render on the C5 is unknown." },
     { "from": "#4", "t": "A secret search of the added files found no real address and no private path." },
     { "from": "#5", "t": "With the fix on top of #3 and #4 revision 3, the verifier's error cases are bounded and three targeted tests passed. Two separate local .ipk packages each held seven application files identical to the build output, and no documentation or configuration file. A substituted package and a wrong attempt were refused. The screen extracted from the packaged entry, offline at 1920 x 1080, showed a synthetic mark, CI 12345678901.2, legibly. An earlier draft of this page was used in that simulation. Earlier simulations on the first #4 reference showed CI 42.1 and CI 42.2. None of this was a GitHub Actions run." },
-    { "from": "#4", "t": "The code stays at revision 3. The owner guide is at revision 7, with PowerShell blocks for Windows PowerShell 5.1 and PowerShell 7.7. They stop when the extraction folder already exists, the digest is wrong or a Git command fails, and they check the ZIP, then the .ipk, before the TV. Reported trials, kept apart: M0-PC-07 and M0-PC-07b were earlier trials of the ZIP, folder and Git checks (revision 5, then 6); M0-PC-10 was a rehearsal with revision 6 and simulated TV functions; M0-PC-11 ran only 10 cases on the corrected blocks 4 and 5 of revision 7, with the real npm launcher and inert scripts or a simulated absence of npm, and did not call the real TV scripts. Revision 6 corrected silent Git failures and a leftover state; revision 7 corrected an old exit code 0 after npm was absent, a failure first reproduced on revision 6. Simulated only; no real installation and nothing reached a TV." },
+    { "from": "#4", "t": "The code stays at revision 3. The owner guide is at revision 7, with PowerShell blocks for Windows PowerShell 5.1 and PowerShell 7.7. They stop when the extraction folder already exists, the digest is wrong or a Git command fails, and they check the ZIP, then the .ipk, before the TV. Reported trials, kept apart: M0-PC-07 and M0-PC-07b were earlier trials of the ZIP, folder and Git checks (revision 5, then 6); M0-PC-10 was a rehearsal with revision 6 and simulated TV functions; M0-PC-11 ran only 10 cases on the corrected blocks 4 and 5 of revision 7, with the real npm launcher and inert scripts or a simulated absence of npm, and did not call the real TV scripts. Revision 6 corrected silent Git failures and a leftover state; revision 7 corrected an old exit code 0 after npm was absent, a failure first reproduced on revision 6. Simulated only; in these trials there was no real installation and nothing reached a TV." },
     { "from": "#5", "t": "Restoring dependencies from an empty cache succeeded through the PC's configured package registry, but direct access to the public registry stayed blocked, so that route is unconfirmed." },
     { "from": "Assembly M0-PC-08", "t": "On a PC, a temporary exact assembly of #3 to #6 with an earlier edition of this page, reference a90c3485332e, and its real README link held 36 of 36 inventory files with no difference. The README held four contributions (reference 0c750ba1f588) and its five internal links resolved. A strict dependency install through the PC's configured registry, lint, type check, 34 of 34 tests, a Prettier check on the formatting perimeter (which excludes this page), the build, and a simulated package marked CI 12345678901.3 with the verifier all passed. The package held the seven application files only. The nine Bash blocks were checked for syntax only. This result belongs to that edition: it does not cover this one, it fixes no merge order, and it was not a GitHub Actions run." },
     { "from": "Assembly M0-PC-10 (CI session)", "t": "Reported by the CI session, not by the owner, at 22:24 Paris time: a rehearsal with simulated TV functions, an assembly of 36 files that included the earlier edition of this page, reference 6e27ba899b40, the guide at revision 6 and #5 at 47821c04fa48, with the common README 0c750ba1f588, one build and seven application files. The package arrived identical, at 15,990 bytes. A fictitious CI 12345678910.2 was read in a simulated page, and an inversion of the digests was refused. This was neither GitHub Actions nor a TV. It does not cover this edition of the page." },
     { "from": "#3", "t": "The foundation was merged into main by pull request #17 (merge b0336d8, tree fcf1053e469973713b17dc9072b5a29db366f80d, 24 files) after a review without blocking comment, with no application CI run and no installation at that time. Confirmed then, read only after a fetch: the merge commit, its tree, which is identical to the tree of the earlier local commit 9a094e4c0057, and the blobs recorded on this page. Its issue, #3, is closed now. History, kept: the earlier snapshots described it as a local, unpublished commit." },
-    { "from": "Repository", "t": "Application CI has run on GitHub on main and succeeded at the merge of #20 and at every later push to main, up to the merge of #28 (read from GitHub). A separate documentation review by Copilot is not CI evidence. Nothing is deployed to the TV, and no TV evidence exists: issue #9 is open." }
+    { "from": "Repository", "t": "Application CI has run on GitHub on main and succeeded at the merge of #20 and at every later push to main, up to the merge of #28 (read from GitHub). A separate documentation review by Copilot is not CI evidence. On the TV, the only evidence is the report in issue #22 of a manual first install of the CI package; no acceptance is recorded and issue #9 is open." }
   ],
   "contributions": [
     { "id": "#3", "title": "Foundation: Vite and TypeScript skeleton", "state": "Merged in main (pull request #17), issue closed", "detail": "20 paths: 19 added and the README modified, merged into main by pull request #17 after a review without blocking comment (merge b0336d8, tree fcf1053e469973713b17dc9072b5a29db366f80d, 24 files). The tree is identical to the earlier local commit 9a094e4c0057 and to the simulation copy used for the PC checks (reported). Reported passing before the merge: the dev server, the preview server, opening the built page offline and the formatting check. Node.js 26.13.0 is retained as an LTS release (Lithium) and fixed in .nvmrc and engines; the toolchain later passed in CI on Ubuntu 24.04. History, kept: earlier snapshots described this contribution as a local commit that was not published, and its issue as open." },
-    { "id": "#4", "title": "webOS packaging and TV scripts", "state": "Merged in main (pull request #18), issue closed", "detail": "Seven added paths (three scripts, one test, two icons and the owner guide) and the foundation files it modifies, among them the README, merged into main by pull request #18. The manifest is generated at build time, not a source file. Before the merge it was reported at code revision 3, with the owner guide at revision 7: 29 tests with the foundation, the LG tooling's target line accepted only at the head of the list for the exact alias, a non-empty list required, a stop when the state is unknown, simulated CLI only; the guide's PowerShell blocks stop on a Git failure, an existing folder or a wrong digest, and check the ZIP and then the .ipk before the TV. M0-PC-07 and M0-PC-07b tried the ZIP, folder and Git checks on revisions 5 and 6; M0-PC-10 rehearsed revision 6 with simulated TV functions; M0-PC-11 ran only 10 cases on the corrected install and launch blocks of revision 7, with the real npm launcher and inert scripts or a simulated absence of npm, without calling the real TV scripts. Patch 8fa5914ee284 was the separate patch of the five foundation files, not the full code. The merged text is not claimed to be identical to those revisions. The icons are original, drawn from the sofa; their rendering on the C5 is unknown. Nothing was installed on a TV. Follow-ups #19 (consecutive PAX headers, pull request #28) and #22 (empty running-app list on webOS 11, pull request #27) are merged." },
+    { "id": "#4", "title": "webOS packaging and TV scripts", "state": "Merged in main (pull request #18), issue closed", "detail": "Seven added paths (three scripts, one test, two icons and the owner guide) and the foundation files it modifies, among them the README, merged into main by pull request #18. The manifest is generated at build time, not a source file. Before the merge it was reported at code revision 3, with the owner guide at revision 7: 29 tests with the foundation, the LG tooling's target line accepted only at the head of the list for the exact alias, a non-empty list required, a stop when the state is unknown, simulated CLI only; the guide's PowerShell blocks stop on a Git failure, an existing folder or a wrong digest, and check the ZIP and then the .ipk before the TV. M0-PC-07 and M0-PC-07b tried the ZIP, folder and Git checks on revisions 5 and 6; M0-PC-10 rehearsed revision 6 with simulated TV functions; M0-PC-11 ran only 10 cases on the corrected install and launch blocks of revision 7, with the real npm launcher and inert scripts or a simulated absence of npm, without calling the real TV scripts. Patch 8fa5914ee284 was the separate patch of the five foundation files, not the full code. The merged text is not claimed to be identical to those revisions. The icons are original, drawn from the sofa; their rendering on the C5 is unknown. At the merge, nothing was recorded as installed on a TV; issue #22 later reported a first manual install. Follow-ups #19 (consecutive PAX headers, pull request #28) and #22 (empty running-app list on webOS 11, pull request #27) are merged." },
     { "id": "#5", "title": "CI workflow, package verification and build mark", "state": "Merged in main (pull request #20), issue closed", "detail": "A workflow, a package verifier and its test (added), plus edits to the README and to three foundation files (src/main.ts, src/ui/welcome.ts and src/ui/welcome.test.ts), merged into main by pull request #20. The workflow has run on GitHub Actions on main and succeeded at the merge of #20 and at every later push to main, up to the merge of #28. Before the merge, reports covered simulations on a PC: bounded error cases, three targeted tests, two local .ipk packages of seven application files identical to the build output, a substitution and a wrong attempt refused, and a synthetic mark legible on the screen extracted offline at 1920 x 1080 (an earlier draft of this page was used). In the later assemblies M0-PC-08 and M0-PC-10, simulated packages marked CI 12345678901.3 and CI 12345678910.2 passed the verifier. Follow-up #21 (pull request #24) added a test that a valid package passes." },
     { "id": "#6", "title": "Dependabot configuration", "state": "Merged in main (pull request #23), issue closed", "detail": "A single added file, .github/dependabot.yml, merged into main by pull request #23. Dependabot has since opened pull requests #25 and #26, both open." },
     { "id": "This page", "title": "docs/architecture.html", "state": "In its own pull request, closes issue #16", "detail": "This reference, plus one discovery link in the README that explains how to open it: on GitHub, download the raw file and open it in a browser; from a local copy, open it directly. Both files are in the pull request that closes #16, on top of main at the snapshot revision, and are in main only after it is merged. It is documentation only and not part of the TV app. Earlier editions, references a90c3485332e and 6e27ba899b40, took part in the reported assemblies M0-PC-08 and M0-PC-10; this edition did not." },
@@ -2376,10 +2378,10 @@
     { "id": "U-10", "q": "Are the PC pairing and Developer Mode still valid at installation time?", "src": "docs/ACCEPTANCE.md", "next": "The owner confirmed on 18 December that the PC read the C5's information. Only validity at the moment of installation remains to be checked, during the first TV installation." },
     { "id": "U-11", "q": "What are the repository's visibility, protections and security features?", "src": "docs/SPEC.md (Security), issues #10 and #11", "next": "Read from GitHub at the snapshot: the repository is private and main is not protected. Both are still open work: issue #10 covers the history scan and any public visibility, and issue #11 covers the security settings and the protection of main. Whether secret scanning and push protection are enabled was not examined. Any change of visibility or settings is the owner's decision." },
     { "id": "U-12", "q": "Is the welcome screen readable from about three meters on the C5?", "src": "docs/ACCEPTANCE.md (U1)", "next": "A TV check after the first installation." },
-    { "id": "U-13", "q": "Does the build-mark check pass in a real GitHub Actions run?", "src": ".github/workflows/ci.yml, scripts/verify-ci-package.mjs", "next": "Answered for CI: the verifier step passed in the run on main at the merge of #20 and in every later run, up to the merge of #28, read from GitHub. What stays open is the TV: no mark has been seen on the C5 (issue #9). Earlier PC simulations, reported before the merge (M0-PC-08 with CI 12345678901.3 and M0-PC-10 with a fictitious CI 12345678910.2), were not GitHub runs." },
+    { "id": "U-13", "q": "Does the build-mark check pass in a real GitHub Actions run?", "src": ".github/workflows/ci.yml, scripts/verify-ci-package.mjs", "next": "Answered for CI: the verifier step passed in the run on main at the merge of #20 and in every later run, up to the merge of #28, read from GitHub. What stays open is the TV: no on-screen mark is recorded from the C5 (issue #9). Earlier PC simulations, reported before the merge (M0-PC-08 with CI 12345678901.3 and M0-PC-10 with a fictitious CI 12345678910.2), were not GitHub runs." },
     { "id": "U-14", "q": "Does a clean install work from the public package registry in CI?", "src": ".github/workflows/ci.yml", "next": "Answered for CI: the locked install passed on the GitHub runner in the runs on main. What stays open is only the earlier PC observation, where a restore from an empty cache worked through the PC's configured registry while direct access to the public registry was blocked." },
     { "id": "U-15", "q": "In what order will the open pull requests be merged?", "src": "Pull requests #25 and #26, and this page", "next": "#3, #4, #5 and #6 are merged, in the order of pull requests #17, #18, #20 and #23, followed by the follow-ups #24, #27 and #28. The open pull requests are the Dependabot pull requests #25 and #26 and the pull request of this page; no order is decided here. The temporary assemblies M0-PC-08 and M0-PC-10 were made before these merges, with earlier editions of this page (references a90c3485332e and 6e27ba899b40); they belong to those editions and settle nothing now. The owner decides; a later merge may still need a conflict resolution." },
-    { "id": "U-16", "q": "Do the TV scripts match the real C5 behavior?", "src": "scripts/tv.mjs, docs/INSTALL_ON_TV.md", "next": "The TV scripts were exercised only with a simulated CLI: in their tests, passing in CI, and in the M0-PC-10 rehearsal, which used simulated TV functions. The 10 cases of M0-PC-11 did not call the real TV scripts: they ran the corrected install and launch blocks of guide revision 7 with the real npm launcher and inert scripts or a simulated absence of npm, with no real installation. The real output of the running-apps and installed-apps lists (pull request #27 handles an empty running list on webOS 11, tested with a simulated CLI only), the close behavior, the icon and title rendering, file loading, permissions, Back and Exit and the Developer Mode session need the C5." },
+    { "id": "U-16", "q": "Do the TV scripts match the real C5 behavior?", "src": "scripts/tv.mjs, docs/INSTALL_ON_TV.md", "next": "The TV scripts were exercised with a simulated CLI: in their tests, passing in CI, and in the M0-PC-10 rehearsal, which used simulated TV functions. The only real TV contact reported is the install:tv attempt in issue #22, which stopped at an empty running list. The 10 cases of M0-PC-11 did not call the real TV scripts: they ran the corrected install and launch blocks of guide revision 7 with the real npm launcher and inert scripts or a simulated absence of npm, with no real installation. The real output of the running-apps and installed-apps lists (pull request #27 handles an empty running list on webOS 11, tested with a simulated CLI only), the close behavior, the icon and title rendering, file loading, permissions, Back and Exit and the Developer Mode session need the C5." },
     { "id": "U-17", "q": "Do the two launcher icons render acceptably on the TV?", "src": "public/icon.png, public/largeIcon.png", "next": "They are original, drawn from the sofa, at 80 x 80 and 130 x 130. Their rendering on the C5 is unknown." }
   ]
 }
@@ -2420,6 +2422,13 @@
   const go = (hash) => {
     if (location.hash === hash) route();
     else location.hash = hash;
+  };
+  // Runs fn once the route for the hash has been rendered, so focus lands on the rebuilt view.
+  const afterRoute = (hash, fn) => {
+    if (location.hash === hash) { route(); fn(); return; }
+    const once = () => { window.removeEventListener("hashchange", once); setTimeout(fn, 0); };
+    window.addEventListener("hashchange", once);
+    location.hash = hash;
   };
 
   /* ---------- Indexes ---------- */
@@ -2696,7 +2705,7 @@
         stat(c.planned, "planned components, no code", () => openExplorer({ st: "planned" }), "not files"),
         stat(c.pc, "files PC verified, complete", () => openExplorer({ pc: "checked" })),
         stat(c.part, "files PC verified, partial", () => openExplorer({ pc: "partial" })),
-        stat(0, "items tested on the TV", () => go("#/journey/tv/0"), "nothing installed or run"),
+        stat(0, "items tested on the TV", () => go("#/journey/tv/0"), "a manual install was reported (#22); none accepted"),
         stat(DATA.unknowns.length, "open questions", () => go("#/snapshot"))),
       h("div", { class: "section" }, h("h3", null, "How to read the states"),
         h("p", { class: "muted" }, "Every file and component carries a lifecycle state, and separately what was checked. Shapes and words repeat the colors, so the states stay readable without color."),
@@ -2720,7 +2729,7 @@
           h("div", { class: "layer-row" }, row.boxes.map((b) => {
             const t = resolve(b.go);
             return h("a", { class: "lbox " + b.state, href: t.href, style: "display:block;text-decoration:none;color:inherit" },
-              h("b", null, b.t), h("span", null, b.d), h("div", { class: "badges" }, badge(b.state === "local" ? "local" : "planned")));
+              h("b", null, b.t), h("span", null, b.d), h("div", { class: "badges" }, badge(b.state)));
           })),
         ]).flat())),
       h("div", { class: "section" }, h("h3", null, "Milestones"), h("div", { id: "ms-box" })),
@@ -2875,9 +2884,10 @@
 
   function backToList() {
     const key = EX.sel;
-    go("#/explorer");
-    const b = $$(".fitem").find((x) => x.dataset.key === key);
-    if (b) b.focus();
+    afterRoute("#/explorer", () => {
+      const b = $$(".fitem").find((x) => x.dataset.key === key) || $("#fsearch");
+      if (b) b.focus();
+    });
   }
 
   function pager() {
@@ -2949,7 +2959,7 @@
       pager());
   }
 
-  function renderDetail(initial) {
+  function renderDetail(initial, fromList) {
     const pane = $("#fdetail");
     const hadFocus = pane.contains(document.activeElement);
     const ex = $("#explorer");
@@ -2971,7 +2981,7 @@
     }
     pane.replaceChildren(h("button", { class: "btn back-to-list", type: "button", onclick: backToList }, "← Back to the list"), node);
     $$(".fitem").forEach((b) => b.setAttribute("aria-current", b.dataset.key === EX.sel ? "true" : "false"));
-    if (EX.sel && !initial && (hadFocus || isNarrow())) {
+    if (EX.sel && !initial && (hadFocus || fromList || isNarrow())) {
       const hd = $("#detail-h");
       if (hd) hd.focus({ preventScroll: true });
     }
@@ -3052,7 +3062,7 @@
     tabKeys(tabs);
     root.replaceChildren(
       h("header", null, h("h2", { id: "h-journeys", tabindex: "-1" }, "Journeys"),
-        h("p", { class: "lede" }, "Two paths through the project. The local run was checked on a PC, on earlier editions of the code. In the TV delivery, GitHub Actions has run the CI steps on main; every step that touches the TV is only prepared or planned: nothing has been installed or run on the C5.")),
+        h("p", { class: "lede" }, "Two paths through the project. The local run was checked on a PC, on earlier editions of the code. In the TV delivery, GitHub Actions has run the CI steps on main; the steps that touch the TV are prepared, not accepted: issue #22 reports a first manual install on the C5, and issue #9 is open.")),
       tabs, h("div", { id: "jpanel", role: "tabpanel" }));
   }
   function updateJourneys(r) {
@@ -3098,6 +3108,7 @@
           h("ul", { class: "rel" }, s.files.map((k) => { const t = resolve(k); return h("li", null, t.tag ? h("span", { class: "verb" }, t.tag) : null, h("a", { href: t.href }, t.label)); })),
           h("div", { class: "pager" }, prev, next))));
     if (focusI != null) { const l = $(`.stepbtn[data-i="${focusI}"]`); if (l) l.focus(); }
+    else if (hadFocus) { const hd = $("#jstep-h"); if (hd) hd.focus({ preventScroll: true }); }
   }
 
   /* ---------- Pipeline, roles, glossary ---------- */
@@ -3331,10 +3342,10 @@
         h("p", { class: "muted small" }, `Step ${FU.step + 1} of ${steps.length} · Milestones ${cur.ms}`),
         h("div", { class: "progress", "aria-hidden": "true" }, h("i", { style: `width:${((FU.step + 1) / steps.length) * 100}%` })),
         h("div", { class: "badges" }, badge("planned"), cur.cases.map(caseTag)),
-        h("h3", null, cur.t), h("p", null, cur.d),
+        h("h3", { id: "flow-h", tabindex: "-1" }, cur.t), h("p", null, cur.d),
         h("div", { class: "pager" },
-          FU.step > 0 ? h("button", { class: "btn", type: "button", onclick: () => { FU.step -= 1; renderFlow(); } }, "← Previous") : null,
-          FU.step < steps.length - 1 ? h("button", { class: "btn primary", type: "button", onclick: () => { FU.step += 1; renderFlow(); } }, "Next →") : null))));
+          FU.step > 0 ? h("button", { class: "btn", type: "button", onclick: () => { FU.step -= 1; renderFlow(); $("#flow-h").focus({ preventScroll: true }); } }, "← Previous") : null,
+          FU.step < steps.length - 1 ? h("button", { class: "btn primary", type: "button", onclick: () => { FU.step += 1; renderFlow(); $("#flow-h").focus({ preventScroll: true }); } }, "Next →") : null))));
   }
 
   /* ---------- Snapshot and data ---------- */
@@ -3407,9 +3418,10 @@
     $$("#nav a").forEach((a) => (a.dataset.view === r.view ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
     document.title = `${TITLES[r.view]} · Sofaly architecture reference`;
     if (r.view === "explorer") {
+      const fromList = $$(".fitem").includes(document.activeElement);
       EX.sel = r.sel;
       renderList();
-      renderDetail(changed && !r.sel);
+      renderDetail(changed && !r.sel, fromList);
     }
     if (r.view === "journeys") updateJourneys(r);
     if (r.view === "pipeline") updatePipeline(r);
@@ -3448,12 +3460,11 @@
       const t = e.target;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) return;
       e.preventDefault();
-      if (current !== "explorer") {
-        const once = () => { window.removeEventListener("hashchange", once); setTimeout(() => $("#fsearch").focus(), 0); };
-        window.addEventListener("hashchange", once);
-        go("#/explorer");
+      if (current !== "explorer" || (isNarrow() && $("#explorer").classList.contains("show-detail"))) {
+        afterRoute("#/explorer", () => $("#fsearch").focus());
       } else $("#fsearch").focus();
     });
+    $(".skip").addEventListener("click", (e) => { e.preventDefault(); $("#main").focus(); });
     route();
     started = true;
   }
