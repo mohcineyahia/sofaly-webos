@@ -71,6 +71,27 @@ test("an explicitly empty season explains why Down stays on the strip", async ()
   expect(document.activeElement).toBe(selected);
 });
 
+test("a later season sent as an object keyed by index lists its episodes", async () => {
+  const { app, fake } = fixture;
+  fake.override("get_series_info", {
+    body: {
+      seasons: [{ season_number: 1 }, { season_number: 2 }],
+      episodes: {
+        "1": [{ id: "11", episode_num: 1, title: "Premier", season: 1 }],
+        "2": { "1": { id: "21", episode_num: 1, title: "Retour", season: 2 } },
+      },
+    },
+  });
+  const detail = seriesDetail(app, series);
+  openFromPoster(app, detail);
+  const press = app.stack.handleKey.bind(app.stack);
+  await expectFocus("Saison 1");
+  press("right");
+  press("ok");
+  expect(document.activeElement?.textContent).toBe("Épisode 1 — Retour");
+  expect(detail.element.textContent).not.toContain("est inconnue");
+});
+
 test("unknown lists and omitted episodes are disclosed separately, and unknown formats never play", async () => {
   const { app, fake } = fixture;
   fake.override("get_series_info", {

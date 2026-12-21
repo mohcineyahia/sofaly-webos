@@ -374,6 +374,47 @@ test("an episode reference in two seasons is dropped as ambiguous", () => {
   expect(details.omittedEpisodes).toBe(2);
 });
 
+test("a later season encoded as an object keyed by index keeps its episodes", () => {
+  // PHP encodes a list whose indexes do not start at 0 as an object.
+  const details = parseSeriesDetails(
+    {
+      seasons: [{ season_number: 1 }, { season_number: 2 }],
+      episodes: {
+        "1": [
+          { id: "11", episode_num: 1, season: 1 },
+          { id: "12", episode_num: 2, season: 1 },
+        ],
+        "2": {
+          "3": { id: "22", episode_num: 2, season: 2 },
+          "2": { id: "21", episode_num: 1, season: "2" },
+        },
+        "3": { "4": { id: "31", episode_num: 1 } },
+      },
+    },
+    "9",
+  );
+  expect(
+    details.seasons.map((s) => [s.number, s.episodes?.map((e) => e.id)]),
+  ).toEqual([
+    [1, ["11", "12"]],
+    [2, ["21", "22"]],
+    [3, ["31"]],
+  ]);
+  expect(details.omittedEpisodes).toBe(0);
+});
+
+test("an empty or mixed object group stays unknown, not empty", () => {
+  const details = parseSeriesDetails(
+    {
+      seasons: [{ season_number: 1 }, { season_number: 2 }],
+      episodes: { "1": {}, "2": { "0": { id: "21" }, x: "y" } },
+    },
+    "9",
+  );
+  expect(details.seasons.map((s) => s.episodes)).toEqual([null, null]);
+  expect(details.omittedEpisodes).toBe(2);
+});
+
 test("series details accept grouped lists and reject other series or no collections", () => {
   const details = parseSeriesDetails(
     { episodes: [[{ id: "1", season: 1 }], [{ id: "2" }]] },
