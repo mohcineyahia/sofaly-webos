@@ -145,6 +145,32 @@ test("a refused account stays signed out after a relaunch until Retry confirms i
   expect(relaunch().account?.scope).toBe(scope);
 });
 
+test("a refusal under a full quota still keeps the account signed out after a relaunch", async () => {
+  const { app, storage, press } = await signedIn();
+  const scope = app.account?.scope ?? "";
+  press("ok");
+  await settle("Tout");
+  storage.setItem(scopeKey(scope, "history"), '{"movie:15":120}');
+  storage.quota = [...storage.data].reduce(
+    (used, [key, value]) => used + key.length + value.length,
+    0,
+  );
+  fake.override("get_vod_info", { body: { user_info: { auth: 0 } } });
+  press("down", "ok");
+  await settle("Se connecter");
+
+  const container = document.createElement("div");
+  document.body.replaceChildren(container);
+  const next = startShell(container, {
+    version: "1.0.0",
+    buildMark: undefined,
+    storage,
+  }).app;
+  expect(next.account).toBeNull();
+  expect(document.body.textContent).toContain("Réessayer");
+  expect(storage.getItem(scopeKey(scope, "history"))).not.toBeNull();
+});
+
 test("Retry restores the saved account only once the server confirms it", async () => {
   const { app, storage, press } = await signedIn();
   const scope = app.account?.scope;

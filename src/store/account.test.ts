@@ -295,3 +295,16 @@ test("a refusal marker survives a relaunch and goes with a replaced or forgotten
   expect(forgetAccount(storage)).toBe(true);
   expect(isRefused(storage, next)).toBe(false);
 });
+
+test("when no marker can be written, the refused account's catalog cache is dropped", async () => {
+  const { storage } = await signedInAsA();
+  const scope = loadAccount(storage)?.scope ?? "";
+  storage.setItem(scopeKey(scope, "cache.movies.titles"), "[]");
+  storage.failWrites = true;
+  expect(markRefused(storage, scope)).toBe(false);
+  const keys = [...storage.data.keys()];
+  expect(keys.some((key) => key.startsWith(scopeKey(scope, "cache.")))).toBe(
+    false,
+  );
+  expect(storage.getItem(scopeKey(scope, "history"))).not.toBeNull();
+});
