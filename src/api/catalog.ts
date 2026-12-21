@@ -383,9 +383,13 @@ export function parseMovieDetails(data: unknown, movieId: Ref): MovieDetails {
     textSources: parseTextSources(info, movieId),
   };
   if (
+    details.name === null &&
+    details.year === null &&
     details.plot === null &&
     details.durationSeconds === null &&
     details.extension === null &&
+    details.poster === null &&
+    details.backdrop === null &&
     details.textSources.status === "unknown"
   ) {
     throw new XtreamError("invalid");
