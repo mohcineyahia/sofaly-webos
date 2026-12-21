@@ -235,6 +235,10 @@ function mergeTitles<
   return finish(entries, [...byId.values()], omitted);
 }
 
+function sameValue<T>(a: T | null, b: T | null): boolean {
+  return a === null || b === null || a === b;
+}
+
 function same(a: string | null, b: string | null): boolean {
   return a === null || b === null || a === b;
 }
@@ -376,20 +380,28 @@ export function parseSeriesDetails(
   }
 
   // Episodes arrive grouped by season, as an object keyed by number or as a list of lists.
-  const grouped: [number | null, unknown][] = isObject(groups)
+  const keyed = isObject(groups);
+  const grouped: [number | null, unknown][] = keyed
     ? Object.entries(groups).map(([key, list]) => [toSeasonNumber(key), list])
     : Array.isArray(groups)
       ? groups.map((list) => [null, list])
       : [];
 
-  const homes = new Map<Ref, Episode | null>();
+  type Home = { episode: Episode; entries: number; conflict: boolean };
+  const homes = new Map<Ref, Home>();
   let omittedEpisodes = 0;
+  let supplied = declared?.length ?? 0;
   for (const [key, list] of grouped) {
-    if (!Array.isArray(list)) {
-      omittedEpisodes++;
+    if (!Array.isArray(list) || (keyed && key === null)) {
+      // A malformed group or season key hides its entries, so count at least one.
+      const lost = Array.isArray(list) ? Math.max(list.length, 1) : 1;
+      omittedEpisodes += lost;
+      supplied += lost;
       continue;
     }
-    if (key !== null) seasonFor(key).episodes ??= [];
+    supplied += list.length;
+    // Only an explicitly empty list confirms an empty season; rejected entries leave it unknown.
+    if (key !== null && list.length === 0) seasonFor(key).episodes ??= [];
     for (const entry of list) {
       const id = isObject(entry) ? toRef(entry.id) : null;
       const stated = isObject(entry) ? toSeasonNumber(entry.season) : null;
@@ -412,24 +424,34 @@ export function parseSeriesDetails(
         extension: toExtension(entry.container_extension),
         textSources: parseTextSources(entry.info, id),
       };
-      if (!homes.has(id)) {
-        homes.set(id, episode);
+      const home = homes.get(id);
+      if (!home) {
+        homes.set(id, { episode, entries: 1, conflict: false });
         continue;
       }
-      const known = homes.get(id);
-      if (known && known.season === episode.season) {
-        omittedEpisodes++; // A repeated entry in the same season adds nothing.
+      home.entries++;
+      const known = home.episode;
+      if (
+        known.season === episode.season &&
+        sameValue(known.number, episode.number) &&
+        sameValue(known.title, episode.title) &&
+        sameValue(known.extension, episode.extension)
+      ) {
+        known.number ??= episode.number;
+        known.title ??= episode.title;
+        known.extension ??= episode.extension;
+        if (known.textSources.status === "unknown")
+          known.textSources = episode.textSources;
       } else {
-        // One reference in two seasons has no unambiguous membership.
-        if (known) omittedEpisodes++;
-        omittedEpisodes++;
-        homes.set(id, null);
+        // Another season, number, title or file type: the identity is not unambiguous.
+        home.conflict = true;
       }
     }
   }
 
-  for (const episode of homes.values()) {
-    if (episode) (seasonFor(episode.season).episodes ??= []).push(episode);
+  for (const { episode, entries, conflict } of homes.values()) {
+    if (conflict) omittedEpisodes += entries;
+    else (seasonFor(episode.season).episodes ??= []).push(episode);
   }
   const ordered = [...seasons.values()].sort((a, b) => a.number - b.number);
   for (const season of ordered) {
@@ -439,7 +461,7 @@ export function parseSeriesDetails(
         a.id.localeCompare(b.id),
     );
   }
-  if (ordered.length === 0 && (declared?.length || omittedEpisodes)) {
+  if (ordered.length === 0 && supplied > 0) {
     throw new XtreamError("invalid");
   }
   return {
@@ -463,8 +485,7 @@ export function streamUrl(
   extension: string | null,
 ): string {
   const ext = toExtension(extension);
-  if (!ext || !/^[A-Za-z0-9_-]{1,64}$/.test(id))
-    throw new XtreamError("invalid");
+  if (!ext || toRef(id) !== id) throw new XtreamError("invalid");
   const user = encodeURIComponent(account.username);
   const pass = encodeURIComponent(account.password);
   return `${account.server}/${kind}/${user}/${pass}/${id}.${ext}`;

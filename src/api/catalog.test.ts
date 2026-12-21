@@ -370,7 +370,6 @@ test("an episode reference in two seasons is dropped as ambiguous", () => {
   );
   expect(details.seasons.map((s) => s.episodes?.map((e) => e.id))).toEqual([
     ["6"],
-    [],
   ]);
   expect(details.omittedEpisodes).toBe(2);
 });
@@ -407,5 +406,60 @@ test("stream addresses need a safe reference and a known file type", () => {
   expect(kindOf(() => streamUrl(owner, "movie", "007", null))).toBe("invalid");
   expect(kindOf(() => streamUrl(owner, "movie", "../x", "mkv"))).toBe(
     "invalid",
+  );
+});
+
+test("wholly unusable episode collections fail instead of confirming emptiness", () => {
+  expect(
+    kindOf(() =>
+      parseSeriesDetails({ episodes: { "1": [{ title: "x" }] } }, "9"),
+    ),
+  ).toBe("invalid");
+  expect(
+    kindOf(() => parseSeriesDetails({ episodes: { invalid: [] } }, "9")),
+  ).toBe("invalid");
+  const partial = parseSeriesDetails(
+    { seasons: [{ season_number: 1 }], episodes: { "1": [{ title: "x" }] } },
+    "9",
+  );
+  expect(partial.seasons).toEqual([{ number: 1, name: null, episodes: null }]);
+  expect(partial.omittedEpisodes).toBe(1);
+});
+
+test("same-season duplicate episodes merge when compatible and are quarantined otherwise", () => {
+  const details = parseSeriesDetails(
+    {
+      episodes: {
+        "1": [
+          { id: "4", episode_num: 4 },
+          { id: "4", title: "Quatre", container_extension: "mkv" },
+          { id: "5", container_extension: "mkv" },
+          { id: "5", container_extension: "mp4" },
+          { id: "6", episode_num: 6 },
+        ],
+      },
+    },
+    "9",
+  );
+  expect(details.seasons[0].episodes).toEqual([
+    expect.objectContaining({
+      id: "4",
+      number: 4,
+      title: "Quatre",
+      extension: "mkv",
+    }),
+    expect.objectContaining({ id: "6" }),
+  ]);
+  expect(details.omittedEpisodes).toBe(2);
+});
+
+test("dotted references are playable like any other reference", () => {
+  const owner = {
+    server: "http://example.invalid",
+    username: "u",
+    password: "p",
+  };
+  expect(streamUrl(owner, "movie", "item.007", "mkv")).toBe(
+    "http://example.invalid/movie/u/p/item.007.mkv",
   );
 });
