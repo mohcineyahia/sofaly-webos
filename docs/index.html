@@ -904,7 +904,7 @@
         <div class="wrap">
           <span class="cap">Reference</span>
           <h2 id="files-h">File map</h2>
-          <p class="sub">Every file on main, one line each. Press <kbd class="mono">/</kbd> to filter.</p>
+          <p class="sub">Every file on main, one line each. The media clips are grouped in one row, and the empty store folder is listed as a folder. Press <kbd class="mono">/</kbd> to filter.</p>
           <div class="tools">
             <input
               class="search"
@@ -940,8 +940,8 @@
       const DATA = {
         repo: "https://github.com/mohcineyahia/sofaly-webos",
         pages: "https://mohcineyahia.github.io/sofaly-webos/",
-        snapshot: { date: "21 Dec 2026", main: "24cb05e" },
-        today: "Home screen and TV probe",
+        snapshot: { date: "21 Dec 2026", main: "fa358c6" },
+        today: "Home, TV probe, Xtream transport",
 
         scope: [
           { t: "Sign in to an Xtream account", ms: "M2", st: ["wip", "In progress"] },
@@ -1028,14 +1028,14 @@
             id: "api",
             name: "API",
             path: "src/api/",
-            chips: [["tag", "Placeholder"], ["wip", "M2 in progress"]],
+            chips: [["done", "Transport on main"], ["wip", "M2 in progress"]],
             summary: "A typed client for the Xtream player_api.php.",
             points: [
-              "Six actions: movie and series categories, lists and details.",
-              "Builds playback URLs. They hold credentials, so they are never logged.",
-              "Tested only against a fake server with synthetic data.",
+              "Today: address parsing, one call with a 10 s timeout, five error kinds, secret masking.",
+              "Next: normalize the six catalog actions, verify access, cache the catalog (M2).",
+              "Tested only against a fake server with synthetic data. Stream URLs hold credentials and are never logged.",
             ],
-            files: ["src/api/", "docs/SPEC.md", "docs/ACCEPTANCE.md"],
+            files: ["src/api/xtream.ts", "src/api/errors.ts", "scripts/fake-xtream.mjs", "docs/SPEC.md"],
           },
           {
             id: "server",
@@ -1128,9 +1128,9 @@
         ],
 
         findings: [
-          ["MKV plays and its audio tracks switch", "Play files directly in video. No relay in v1."],
-          ["Embedded MKV subtitles are not exposed", "Load subtitles as external WebVTT."],
-          ["DTS and TrueHD do not play", "Known limit. No transcoding in v1."],
+          ["MKV plays and exposes its embedded audio tracks", "Play files directly in video. No relay in v1."],
+          ["In the tested MKVs, embedded subtitles were not exposed", "Load subtitles as external WebVTT."],
+          ["DTS and TrueHD clips listed no audio track", "Probably silent. Not confirmed; a relay stays out of v1."],
           ["canPlayType answers empty for MKV", "Never gate playback on it."],
           ["The runtime is Chromium 132", "Vite builds for chrome132."],
         ],
@@ -1266,8 +1266,8 @@
         milestones: [
           { n: 1, id: "M0", title: "Setup", state: "closed", open: 0, closed: 16, exit: "Reproducible delivery (V1)." },
           { n: 2, id: "M1", title: "TV exploration", state: "closed", open: 0, closed: 8, exit: "Probes on the real TV (L1-L4, U3)." },
-          { n: 3, id: "M2", title: "Xtream client", state: "open", open: 4, closed: 0, exit: "Data rules and privacy (C1-C4, E1)." },
-          { n: 4, id: "M3", title: "TV UI", state: "open", open: 0, closed: 0, exit: "Browsing and navigation (C1-C4, U1-U2, U4)." },
+          { n: 3, id: "M2", title: "Xtream client", state: "open", focus: true, open: 3, closed: 1, exit: "Data rules and privacy (C1-C4, E1)." },
+          { n: 4, id: "M3", title: "TV UI", state: "open", open: 1, closed: 0, exit: "Browsing and navigation (C1-C4, U1-U2, U4)." },
           { n: 5, id: "M4", title: "Player", state: "open", open: 1, closed: 0, exit: "Playback, audio, subtitles (L1-L4, U1-U4, R4)." },
           { n: 6, id: "M5", title: "Comfort", state: "open", open: 0, closed: 0, exit: "Favorites, progress, search (R1-R4)." },
           { n: 7, id: "M6", title: "Maintenance", state: "open", open: 0, closed: 0, exit: "Renewal and safe recovery (V2, R4)." },
@@ -1340,7 +1340,9 @@
           ["src/player/probe.ts", "App", "Capability probe: MIME checks, clips, audio switch, WebVTT."],
           ["src/player/report.ts", "App", "Probe report types and pure helpers."],
           ["src/player/report.test.ts", "App", "Tests for the report helpers.", "test"],
-          ["src/api/", "App", "Xtream client. Empty until M2 lands.", "placeholder"],
+          ["src/api/xtream.ts", "App", "Xtream transport: address parsing, one call with a timeout, the six action names."],
+          ["src/api/errors.ts", "App", "Error kinds with French messages, and secret masking."],
+          ["src/api/xtream.test.ts", "App", "Tests for the transport, run against the fake server.", "test"],
           ["src/store/", "App", "Local state and persistence. Empty until later.", "placeholder"],
           ["public/media/", "Assets", "Synthetic clips and subtitle files used by the probe."],
           ["public/icon.png", "Assets", "App icon."],
@@ -1364,6 +1366,8 @@
           ["scripts/verify-ci-package.mjs", "Scripts", "CI check: build mark and package match dist."],
           ["scripts/verify-ci-package.test.mjs", "Scripts", "Tests for the CI check.", "test"],
           ["scripts/make-clips.mjs", "Scripts", "Generates the synthetic clips with ffmpeg."],
+          ["scripts/fake-xtream.mjs", "Scripts", "Synthetic Xtream server for tests and npm run fake:xtream."],
+          ["scripts/fake-xtream.d.mts", "Scripts", "Type declarations for the fake server."],
           [".github/workflows/ci.yml", "Repo", "The ci job on pull requests and main."],
           [".github/dependabot.yml", "Repo", "Weekly dependency and Actions updates."],
           [".github/copilot-instructions.md", "Repo", "Working rules for agents."],
@@ -1442,7 +1446,7 @@
 
       function renderHero() {
         const done = DATA.milestones.filter((m) => m.state === "closed").length;
-        const next = DATA.milestones.find((m) => m.state === "open");
+        const next = DATA.milestones.find((m) => m.focus);
         const fact = (cap, val) => el("div", { class: "fact" }, el("span", { class: "cap", text: cap }), el("strong", { text: val }));
         $("#facts").append(
           fact("On main today", DATA.today),
@@ -1603,7 +1607,7 @@
                 "div",
                 { class: "ms-top" },
                 el("h3", {}, el("a", { href: `${DATA.repo}/milestone/${m.n}`, target: "_blank", rel: "noopener", text: `${m.id} ${m.title}` })),
-                chip(isDone ? "done" : m.open ? "wip" : "tag", isDone ? "Done" : m.open ? "In progress" : "Planned"),
+                chip(isDone ? "done" : m.focus ? "wip" : "tag", isDone ? "Done" : m.focus ? "In progress" : "Planned"),
               ),
               el("div", { class: `bar${isDone ? " done" : ""}`, style: `--p:${pct}%`, role: "img", "aria-label": `${pct}% closed` }, el("i")),
               el("p", { text: `${counts}. ${m.exit}` }),
@@ -1658,7 +1662,7 @@
                 )
               : [el("li", { class: "empty", text: "No file matches. Clear the filter to see all." })]),
           );
-          count.textContent = `${rows.length} of ${DATA.files.length} files`;
+          count.textContent = `${rows.length} of ${DATA.files.length} entries`;
         };
         const select = bindGroup(areaBtns, (i) => {
           state.area = names[i];
