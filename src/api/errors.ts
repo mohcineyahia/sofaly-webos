@@ -1,5 +1,5 @@
 export type XtreamErrorKind =
-  "refused" | "unavailable" | "timeout" | "canceled" | "invalid";
+  "refused" | "unavailable" | "timeout" | "canceled" | "invalid" | "conflict";
 
 const MESSAGES: Record<XtreamErrorKind, string> = {
   refused: "Le serveur a refusé l'accès avec ces identifiants.",
@@ -7,6 +7,7 @@ const MESSAGES: Record<XtreamErrorKind, string> = {
   timeout: "Le serveur n'a pas répondu dans les 10 secondes.",
   canceled: "La demande a été annulée.",
   invalid: "La réponse du serveur est inutilisable.",
+  conflict: "Le serveur a renvoyé un autre titre que celui demandé.",
 };
 
 /**
