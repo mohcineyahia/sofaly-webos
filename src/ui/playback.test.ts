@@ -370,6 +370,45 @@ test("late audio changes clear stale confirmation without confirming an expired 
   expect(focused()).toBe("FR");
 });
 
+test("the open audio panel shows late tracks without moving focus to the new choice", async () => {
+  const tracks = notifying([track("en", "EN")]);
+  const fr = track("fr", "FR");
+  const { press } = mounted(tracks);
+  await vi.advanceTimersByTimeAsync(50);
+  press("red");
+  expect(focused()).toBe("EN");
+  tracks.unshift(fr);
+  tracks.dispatch("addtrack");
+  expect(focused()).toBe("EN");
+  press("up");
+  expect(focused()).toBe("FR");
+  press("ok");
+  await vi.advanceTimersByTimeAsync(50);
+  expect(fr.enabled).toBe(true);
+  tracks.shift();
+  tracks.dispatch("removetrack");
+  expect(focused()).toBe("EN");
+});
+
+test("a confirmed manual switch clears the startup fallback notice", async () => {
+  const tracks = notifying([track("en", "EN")]);
+  const { screen, press } = mounted(tracks);
+  const notice = () =>
+    screen.element.querySelector(".player-notice")?.textContent;
+  await vi.advanceTimersByTimeAsync(50);
+  expect(notice()).toContain("Français indisponible");
+
+  const fr = track("fr", "FR");
+  tracks.push(fr);
+  press("red");
+  press("down");
+  press("ok");
+  await vi.advanceTimersByTimeAsync(50);
+  expect(fr.enabled).toBe(true);
+  press("back");
+  expect(notice()).not.toContain("Français indisponible");
+});
+
 function embedded(language: string, text: string) {
   return Object.assign(new EventTarget(), {
     kind: "subtitles",

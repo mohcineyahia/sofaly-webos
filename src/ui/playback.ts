@@ -154,7 +154,8 @@ export function playback(
   let cueCount = 0;
   let offset = 0;
   let step = 1;
-  let audioNote = unreadable ? "Préférences de langue illisibles." : "";
+  const languageNote = unreadable ? "Préférences de langue illisibles." : "";
+  let audioFallback = "";
   let textNote = "";
   let playbackNote = "";
   let viewerSelectedText = false;
@@ -375,7 +376,12 @@ export function playback(
   }
 
   function updateNotice() {
-    const messages = [playbackNote, audioNote, textNote];
+    const messages = [
+      playbackNote,
+      languageNote,
+      audio && audioConfirmed(video, audio) ? audioFallback : "",
+      textNote,
+    ];
     for (const channel of ["audio", "subtitles"] as const) {
       if (!updates[channel] || panel?.name === channel) continue;
       messages.push(`${NAMES[channel]} — ${selectionMessage(channel)}`);
@@ -460,6 +466,7 @@ export function playback(
         const poll = setInterval(() => {
           if (!audioConfirmed(video, track)) return;
           audio = track;
+          if (!preplay) audioFallback = "";
           confirm();
           if (preplay) startVideo();
         }, 50);
@@ -481,21 +488,28 @@ export function playback(
     ]);
   }
 
+  function refreshAudio() {
+    if (panel?.name === "audio") panel.refresh();
+    updateNotice();
+  }
+
   function establishAudio() {
     if (disposed) return;
     const listing = audioInventory(video);
     if (listing !== observedAudio) {
       observedAudio = listing;
-      listing?.addEventListener?.("addtrack", establishAudio, {
-        signal: inventory.signal,
-      });
       listing?.addEventListener?.(
-        "change",
+        "addtrack",
         () => {
-          if (panel?.name === "audio") panel.refresh();
+          establishAudio();
+          refreshAudio();
         },
         { signal: inventory.signal },
       );
+      for (const event of ["change", "removetrack"])
+        listing?.addEventListener?.(event, refreshAudio, {
+          signal: inventory.signal,
+        });
     }
     if (phase !== "opening" || video.readyState < 1) return;
     const listed = audioTracks(video);
@@ -521,7 +535,7 @@ export function playback(
     clearWatchdog();
     if (decision.kind === "select") {
       if (decision.fallback)
-        audioNote = `${LANGUAGES[defaults.audio]} indisponible : ${trackLabel(decision.track, 0)} sera utilisée pour cette lecture.`;
+        audioFallback = `${LANGUAGES[defaults.audio]} indisponible au démarrage : ${trackLabel(decision.track, 0)} a été choisie.`;
       selectAudio(decision.track, true);
     } else {
       const reason =
@@ -698,10 +712,11 @@ export function playback(
     content.append(heading, info, buttons);
     layer.append(content);
     const list = new FocusList([]);
-    type TextOption = TextTrack | TextSource | "off" | "preferred" | "back";
-    const textOptions = new WeakMap<HTMLElement, TextOption>();
-    const textOption = (button: HTMLButtonElement, key: TextOption) => {
-      textOptions.set(button, key);
+    type TrackOption =
+      AudioTrack | TextTrack | TextSource | "off" | "preferred" | "back";
+    const trackOptions = new WeakMap<HTMLElement, TrackOption>();
+    const trackOption = (button: HTMLButtonElement, key: TrackOption) => {
+      trackOptions.set(button, key);
       return button;
     };
     followFocus(buttons, () => list);
@@ -734,7 +749,7 @@ export function playback(
         selection !== errorDismissed;
       const clock = `${offset > 0 ? "+" : ""}${(offset / 10).toFixed(1).replace(".", ",")} s`;
       const next: HTMLButtonElement[] = [];
-      const previousTextOption = list.current && textOptions.get(list.current);
+      const previousOption = list.current && trackOptions.get(list.current);
       let activeIndex = -1;
       adjustment = false;
       if (troublesome) {
@@ -747,12 +762,15 @@ export function playback(
         const confirmed = audio && audioConfirmed(video, audio) ? audio : null;
         info.textContent =
           selectionMessage(name) ||
-          (confirmed ? audioNote : "Piste active non confirmée.");
+          (confirmed ? audioFallback : "Piste active non confirmée.");
         const tracks = audioTracks(video);
         const labels = distinctLabels(tracks.map(trackLabel));
         next.push(
           ...tracks.map((track, i) => {
-            const button = action(labels[i], () => selectAudio(track));
+            const button = trackOption(
+              action(labels[i], () => selectAudio(track)),
+              track,
+            );
             const selected = confirmed === track;
             button.setAttribute("aria-pressed", String(selected));
             if (selected) activeIndex = i;
@@ -766,7 +784,7 @@ export function playback(
           selectionMessage(name) ||
           textNote ||
           (subtitles ? subtitleLabel(subtitles, 0) : "Sous-titres désactivés");
-        const off = textOption(
+        const off = trackOption(
           action("Désactiver", () => chooseText(null)),
           "off",
         );
@@ -775,7 +793,7 @@ export function playback(
         next.push(
           off,
           ...choices.map((choice, i) => {
-            const button = textOption(
+            const button = trackOption(
               action(labels[i], () => chooseText(choice)),
               choice.kind === "embedded" ? choice.track : choice.source,
             );
@@ -787,7 +805,7 @@ export function playback(
         );
         if (textNote && defaults.subtitles !== "off")
           next.push(
-            textOption(
+            trackOption(
               action("Réessayer la langue préférée", () => {
                 viewerSelectedText = false;
                 chooseDefaultText();
@@ -819,20 +837,20 @@ export function playback(
       }
       if (!troublesome && !adjustment) {
         const back = action("Retour", leave);
-        next.push(name === "subtitles" ? textOption(back, "back") : back);
+        next.push(name === "timing" ? back : trackOption(back, "back"));
       }
       const restore =
         first || forceFocus || buttons.contains(document.activeElement);
-      const keptTextIndex =
-        previousTextOption === undefined
+      const keptIndex =
+        previousOption === undefined
           ? -1
           : next.findIndex(
-              (button) => textOptions.get(button) === previousTextOption,
+              (button) => trackOptions.get(button) === previousOption,
             );
       list.items = next;
       if (troublesome && (first || forceFocus)) list.index = 0;
-      else if (keptTextIndex >= 0) list.index = keptTextIndex;
-      else if (first || (!troublesome && previousTextOption !== undefined))
+      else if (keptIndex >= 0) list.index = keptIndex;
+      else if (first || (!troublesome && previousOption !== undefined))
         list.index = Math.max(0, activeIndex);
       first = false;
       buttons.replaceChildren(...next);
