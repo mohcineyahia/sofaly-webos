@@ -1,0 +1,544 @@
+import { XtreamError } from "./errors";
+import { callAction, type Account, type RequestOptions } from "./xtream";
+
+/** Opaque provider reference, kept as text so leading zeros survive. */
+export type Ref = string;
+
+export interface Listing<T> {
+  items: T[];
+  /** Entries dropped because they were unusable or conflicting; not a count of missing titles. */
+  omitted: number;
+}
+
+export interface Category {
+  id: Ref;
+  /** Null when the provider gave no name; the UI shows a neutral label. */
+  name: string | null;
+}
+
+export interface Movie {
+  id: Ref;
+  name: string | null;
+  categoryIds: Ref[];
+  /** Null means the file type is unknown and details are needed before playback. */
+  extension: string | null;
+  poster: string | null;
+}
+
+export interface Series {
+  id: Ref;
+  name: string | null;
+  categoryIds: Ref[];
+  poster: string | null;
+}
+
+export interface TextSource {
+  language: string;
+  format: "srt" | "vtt";
+  url: string;
+}
+
+/**
+ * External subtitle files for one playable item. "unknown" means the provider gave no
+ * list, which is not evidence that no text exists. Only entries that explicitly name the
+ * same item reference are eligible; other cuts and unusable sources are only counted.
+ */
+export type TextSources =
+  | { status: "unknown" }
+  | { status: "listed"; eligible: TextSource[]; ineligible: number };
+
+export interface MovieDetails {
+  id: Ref;
+  name: string | null;
+  plot: string | null;
+  durationSeconds: number | null;
+  extension: string | null;
+  poster: string | null;
+  textSources: TextSources;
+}
+
+export interface Episode {
+  id: Ref;
+  seriesId: Ref;
+  season: number;
+  number: number | null;
+  title: string | null;
+  extension: string | null;
+  textSources: TextSources;
+}
+
+export interface Season {
+  number: number;
+  name: string | null;
+  /** Null when the provider did not say which episodes the season holds. */
+  episodes: Episode[] | null;
+}
+
+export interface SeriesDetails {
+  id: Ref;
+  name: string | null;
+  plot: string | null;
+  poster: string | null;
+  seasons: Season[];
+  /** Episodes dropped for a missing reference or an ambiguous season. */
+  omittedEpisodes: number;
+}
+
+type Data = Record<string, unknown>;
+
+function isObject(value: unknown): value is Data {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function toRef(value: unknown): Ref | null {
+  if (typeof value === "number") {
+    return Number.isSafeInteger(value) && value >= 0 ? String(value) : null;
+  }
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  return /^[A-Za-z0-9_.-]{1,64}$/.test(text) ? text : null;
+}
+
+function toText(value: unknown): string | null {
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  return text ? text : null;
+}
+
+function toCount(value: unknown): number | null {
+  const number =
+    typeof value === "string" && /^\d+$/.test(value.trim())
+      ? Number(value)
+      : value;
+  return typeof number === "number" &&
+    Number.isSafeInteger(number) &&
+    number >= 0
+    ? number
+    : null;
+}
+
+function toExtension(value: unknown): string | null {
+  return typeof value === "string" && /^[a-z0-9]{2,5}$/i.test(value.trim())
+    ? value.trim().toLowerCase()
+    : null;
+}
+
+/** Accepts only plain http(s) addresses without embedded credentials. */
+function toSafeUrl(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    if (url.username || url.password) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+function toDuration(info: Data): number | null {
+  const seconds = toCount(info.duration_secs);
+  if (seconds !== null) return seconds;
+  const match = /^(\d+):([0-5]\d):([0-5]\d)$/.exec(toText(info.duration) ?? "");
+  return match
+    ? Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3])
+    : null;
+}
+
+function categoryIds(entry: Data): Ref[] {
+  const ids = [
+    entry.category_id,
+    ...(Array.isArray(entry.category_ids) ? entry.category_ids : []),
+  ]
+    .map(toRef)
+    .filter((id): id is Ref => id !== null);
+  return [...new Set(ids)];
+}
+
+function listOf(data: unknown): unknown[] {
+  if (!Array.isArray(data)) throw new XtreamError("invalid");
+  return data;
+}
+
+function finish<T>(
+  entries: unknown[],
+  items: T[],
+  omitted: number,
+): Listing<T> {
+  if (entries.length > 0 && items.length === 0)
+    throw new XtreamError("invalid");
+  return { items, omitted };
+}
+
+export function parseCategories(data: unknown): Listing<Category> {
+  const entries = listOf(data);
+  const byId = new Map<Ref, Category>();
+  let omitted = 0;
+  for (const entry of entries) {
+    const id = isObject(entry) ? toRef(entry.category_id) : null;
+    if (!isObject(entry) || id === null) {
+      omitted++;
+      continue;
+    }
+    const known = byId.get(id);
+    if (known) {
+      known.name ??= toText(entry.category_name);
+    } else {
+      byId.set(id, { id, name: toText(entry.category_name) });
+    }
+  }
+  return finish(entries, [...byId.values()], omitted);
+}
+
+/**
+ * Merges duplicate references: compatible entries pool their category memberships, while
+ * entries that disagree on name or file type are quarantined and counted as omitted.
+ */
+function mergeTitles<
+  T extends { id: Ref; name: string | null; categoryIds: Ref[] },
+>(
+  entries: unknown[],
+  parse: (entry: Data) => T | null,
+  compatible: (a: T, b: T) => boolean,
+): Listing<T> {
+  const byId = new Map<Ref, T>();
+  const counts = new Map<Ref, number>();
+  const conflicts = new Set<Ref>();
+  let omitted = 0;
+  for (const entry of entries) {
+    const item = isObject(entry) ? parse(entry) : null;
+    if (!item) {
+      omitted++;
+      continue;
+    }
+    counts.set(item.id, (counts.get(item.id) ?? 0) + 1);
+    const known = byId.get(item.id);
+    if (!known) {
+      byId.set(item.id, item);
+    } else if (compatible(known, item)) {
+      for (const [key, value] of Object.entries(item)) {
+        const field = key as keyof T;
+        if (known[field] === null) known[field] = value as T[keyof T];
+      }
+      known.categoryIds = [
+        ...new Set([...known.categoryIds, ...item.categoryIds]),
+      ];
+    } else {
+      conflicts.add(item.id);
+    }
+  }
+  for (const id of conflicts) {
+    byId.delete(id);
+    omitted += counts.get(id) ?? 0;
+  }
+  return finish(entries, [...byId.values()], omitted);
+}
+
+function same(a: string | null, b: string | null): boolean {
+  return a === null || b === null || a === b;
+}
+
+export function parseMovies(data: unknown): Listing<Movie> {
+  return mergeTitles(
+    listOf(data),
+    (entry): Movie | null => {
+      const id = toRef(entry.stream_id);
+      return id === null
+        ? null
+        : {
+            id,
+            name: toText(entry.name),
+            categoryIds: categoryIds(entry),
+            extension: toExtension(entry.container_extension),
+            poster: toSafeUrl(entry.stream_icon),
+          };
+    },
+    (a, b) => same(a.name, b.name) && same(a.extension, b.extension),
+  );
+}
+
+export function parseSeriesList(data: unknown): Listing<Series> {
+  return mergeTitles(
+    listOf(data),
+    (entry): Series | null => {
+      const id = toRef(entry.series_id);
+      return id === null
+        ? null
+        : {
+            id,
+            name: toText(entry.name),
+            categoryIds: categoryIds(entry),
+            poster: toSafeUrl(entry.cover),
+          };
+    },
+    (a, b) => same(a.name, b.name),
+  );
+}
+
+/**
+ * Reads the provisional `subtitles` list of a movie or episode. Each entry must name the
+ * same item reference (`stream_id` or `id`), a language, an explicit SRT or WebVTT format
+ * and a plain http(s) address; a filename alone never establishes a match.
+ */
+export function parseTextSources(holder: unknown, itemId: Ref): TextSources {
+  if (!isObject(holder) || !("subtitles" in holder))
+    return { status: "unknown" };
+  const list = holder.subtitles;
+  if (!Array.isArray(list)) return { status: "unknown" };
+  const eligible: TextSource[] = [];
+  let ineligible = 0;
+  for (const entry of list) {
+    if (!isObject(entry)) {
+      ineligible++;
+      continue;
+    }
+    const target = toRef(entry.stream_id ?? entry.id);
+    const language = toText(entry.language);
+    const format = toText(entry.format)?.toLowerCase();
+    const url = toSafeUrl(entry.url);
+    if (
+      target === itemId &&
+      language &&
+      url &&
+      (format === "srt" || format === "vtt")
+    ) {
+      eligible.push({ language, format, url });
+    } else {
+      ineligible++;
+    }
+  }
+  return { status: "listed", eligible, ineligible };
+}
+
+export function parseMovieDetails(data: unknown, movieId: Ref): MovieDetails {
+  if (!isObject(data)) throw new XtreamError("invalid");
+  const info = isObject(data.info) ? data.info : {};
+  const movie = isObject(data.movie_data) ? data.movie_data : {};
+  const target = toRef(movie.stream_id);
+  if (target !== null && target !== movieId) throw new XtreamError("conflict");
+  const details: MovieDetails = {
+    id: movieId,
+    name: toText(movie.name) ?? toText(info.name),
+    plot: toText(info.plot) ?? toText(info.description),
+    durationSeconds: toDuration(info),
+    extension: toExtension(movie.container_extension),
+    poster: toSafeUrl(info.movie_image) ?? toSafeUrl(info.cover_big),
+    textSources: parseTextSources(info, movieId),
+  };
+  if (
+    details.plot === null &&
+    details.durationSeconds === null &&
+    details.extension === null &&
+    details.textSources.status === "unknown"
+  ) {
+    throw new XtreamError("invalid");
+  }
+  return details;
+}
+
+function toSeasonNumber(value: unknown): number | null {
+  const number = toCount(value);
+  return number !== null && number <= 9999 ? number : null;
+}
+
+export function parseSeriesDetails(
+  data: unknown,
+  seriesId: Ref,
+): SeriesDetails {
+  if (!isObject(data)) throw new XtreamError("invalid");
+  const info = isObject(data.info) ? data.info : {};
+  const target = toRef(info.series_id);
+  if (target !== null && target !== seriesId) throw new XtreamError("conflict");
+
+  const declared = Array.isArray(data.seasons) ? data.seasons : null;
+  const groups = data.episodes;
+  if (!declared && !isObject(groups) && !Array.isArray(groups)) {
+    throw new XtreamError("invalid");
+  }
+
+  const seasons = new Map<number, Season>();
+  const seasonFor = (number: number) => {
+    let season = seasons.get(number);
+    if (!season) {
+      season = { number, name: null, episodes: null };
+      seasons.set(number, season);
+    }
+    return season;
+  };
+
+  for (const entry of declared ?? []) {
+    const number = isObject(entry) ? toSeasonNumber(entry.season_number) : null;
+    if (!isObject(entry) || number === null) continue;
+    const season = seasonFor(number);
+    season.name ??= toText(entry.name);
+    if (toCount(entry.episode_count) === 0) season.episodes ??= [];
+  }
+
+  // Episodes arrive grouped by season, as an object keyed by number or as a list of lists.
+  const grouped: [number | null, unknown][] = isObject(groups)
+    ? Object.entries(groups).map(([key, list]) => [toSeasonNumber(key), list])
+    : Array.isArray(groups)
+      ? groups.map((list) => [null, list])
+      : [];
+
+  const homes = new Map<Ref, Episode | null>();
+  let omittedEpisodes = 0;
+  for (const [key, list] of grouped) {
+    if (!Array.isArray(list)) {
+      omittedEpisodes++;
+      continue;
+    }
+    if (key !== null) seasonFor(key).episodes ??= [];
+    for (const entry of list) {
+      const id = isObject(entry) ? toRef(entry.id) : null;
+      const stated = isObject(entry) ? toSeasonNumber(entry.season) : null;
+      const number = key ?? stated;
+      if (
+        !isObject(entry) ||
+        id === null ||
+        number === null ||
+        (stated !== null && stated !== number)
+      ) {
+        omittedEpisodes++;
+        continue;
+      }
+      const episode: Episode = {
+        id,
+        seriesId,
+        season: number,
+        number: toCount(entry.episode_num),
+        title: toText(entry.title),
+        extension: toExtension(entry.container_extension),
+        textSources: parseTextSources(entry.info, id),
+      };
+      if (!homes.has(id)) {
+        homes.set(id, episode);
+        continue;
+      }
+      const known = homes.get(id);
+      if (known && known.season === episode.season) {
+        omittedEpisodes++; // A repeated entry in the same season adds nothing.
+      } else {
+        // One reference in two seasons has no unambiguous membership.
+        if (known) omittedEpisodes++;
+        omittedEpisodes++;
+        homes.set(id, null);
+      }
+    }
+  }
+
+  for (const episode of homes.values()) {
+    if (episode) (seasonFor(episode.season).episodes ??= []).push(episode);
+  }
+  const ordered = [...seasons.values()].sort((a, b) => a.number - b.number);
+  for (const season of ordered) {
+    season.episodes?.sort(
+      (a, b) =>
+        (a.number ?? Infinity) - (b.number ?? Infinity) ||
+        a.id.localeCompare(b.id),
+    );
+  }
+  if (ordered.length === 0 && (declared?.length || omittedEpisodes)) {
+    throw new XtreamError("invalid");
+  }
+  return {
+    id: seriesId,
+    name: toText(info.name),
+    plot: toText(info.plot),
+    poster: toSafeUrl(info.cover),
+    seasons: ordered,
+    omittedEpisodes,
+  };
+}
+
+/**
+ * Builds a playback address. It contains the credentials: keep it in memory only and never
+ * log, persist or display it.
+ */
+export function streamUrl(
+  account: Account,
+  kind: "movie" | "series",
+  id: Ref,
+  extension: string | null,
+): string {
+  const ext = toExtension(extension);
+  if (!ext || !/^[A-Za-z0-9_-]{1,64}$/.test(id))
+    throw new XtreamError("invalid");
+  const user = encodeURIComponent(account.username);
+  const pass = encodeURIComponent(account.password);
+  return `${account.server}/${kind}/${user}/${pass}/${id}.${ext}`;
+}
+
+export async function getVodCategories(
+  account: Account,
+  options?: RequestOptions,
+) {
+  return parseCategories(
+    await callAction(account, "get_vod_categories", {}, options),
+  );
+}
+
+export async function getSeriesCategories(
+  account: Account,
+  options?: RequestOptions,
+) {
+  return parseCategories(
+    await callAction(account, "get_series_categories", {}, options),
+  );
+}
+
+/** All movies, or one category's movies when `categoryId` is given. */
+export async function getVodStreams(
+  account: Account,
+  categoryId?: Ref,
+  options?: RequestOptions,
+) {
+  const params: Record<string, string> = categoryId
+    ? { category_id: categoryId }
+    : {};
+  return parseMovies(
+    await callAction(account, "get_vod_streams", params, options),
+  );
+}
+
+export async function getSeries(
+  account: Account,
+  categoryId?: Ref,
+  options?: RequestOptions,
+) {
+  const params: Record<string, string> = categoryId
+    ? { category_id: categoryId }
+    : {};
+  return parseSeriesList(
+    await callAction(account, "get_series", params, options),
+  );
+}
+
+export async function getVodInfo(
+  account: Account,
+  movieId: Ref,
+  options?: RequestOptions,
+) {
+  const data = await callAction(
+    account,
+    "get_vod_info",
+    { vod_id: movieId },
+    options,
+  );
+  return parseMovieDetails(data, movieId);
+}
+
+export async function getSeriesInfo(
+  account: Account,
+  seriesId: Ref,
+  options?: RequestOptions,
+) {
+  const data = await callAction(
+    account,
+    "get_series_info",
+    { series_id: seriesId },
+    options,
+  );
+  return parseSeriesDetails(data, seriesId);
+}

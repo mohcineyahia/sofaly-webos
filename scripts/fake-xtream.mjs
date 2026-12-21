@@ -109,7 +109,74 @@ function payload(query) {
       ? items.filter((item) => item.category_id === category)
       : items;
   }
+  if (action === "get_vod_info") {
+    const movie = catalog.get_vod_streams.find(
+      (item) => String(item.stream_id) === query.get("vod_id"),
+    );
+    return movie ? movieInfo(movie) : [];
+  }
+  if (action === "get_series_info") {
+    const series = catalog.get_series.find(
+      (item) => String(item.series_id) === query.get("series_id"),
+    );
+    return series ? seriesInfo(series) : [];
+  }
   return catalog[action] ?? [];
+}
+
+function movieInfo(movie) {
+  return {
+    info: {
+      plot: `Résumé synthétique de ${movie.name}.`,
+      duration_secs: 5400,
+      duration: "01:30:00",
+      subtitles: [
+        {
+          stream_id: movie.stream_id,
+          language: "fr",
+          format: "srt",
+          url: "https://subs.example.invalid/fr.srt",
+        },
+      ],
+    },
+    movie_data: {
+      stream_id: movie.stream_id,
+      name: movie.name,
+      container_extension: movie.container_extension,
+    },
+  };
+}
+
+function seriesInfo(series) {
+  const episode = (id, season, number) => ({
+    id: String(id),
+    episode_num: number,
+    title: `${series.name} S${season}E${number}`,
+    season,
+    container_extension: "mkv",
+    info: {},
+  });
+  return {
+    info: { name: series.name, plot: "Série synthétique." },
+    seasons: [
+      { season_number: 0, name: "Bonus" },
+      { season_number: 1, name: "Saison 1" },
+      { season_number: 2, name: "Saison 2", episode_count: 2 },
+      { season_number: 3, name: "Saison 3", episode_count: 0 },
+    ],
+    episodes: {
+      0: [episode(`${series.series_id}00`, 0, 1)],
+      1: [
+        episode(`${series.series_id}11`, 1, 1),
+        episode(`${series.series_id}12`, 1, 2),
+      ],
+      2: [
+        episode(`${series.series_id}21`, 2, 1),
+        episode(`${series.series_id}22`, 2, 2),
+      ],
+      3: [],
+    },
+  };
 }
 
 /**
