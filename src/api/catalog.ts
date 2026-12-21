@@ -315,6 +315,29 @@ export function parseTextSources(holder: unknown, itemId: Ref): TextSources {
   return { status: "listed", eligible, ineligible };
 }
 
+function mergeTextSources(a: TextSources, b: TextSources): TextSources {
+  if (a.status === "unknown") return b;
+  if (b.status === "unknown") return a;
+  const eligible = [...a.eligible];
+  for (const source of b.eligible) {
+    if (
+      !eligible.some(
+        (known) =>
+          known.url === source.url &&
+          known.language === source.language &&
+          known.format === source.format,
+      )
+    ) {
+      eligible.push(source);
+    }
+  }
+  return {
+    status: "listed",
+    eligible,
+    ineligible: a.ineligible + b.ineligible,
+  };
+}
+
 export function parseMovieDetails(data: unknown, movieId: Ref): MovieDetails {
   if (!isObject(data)) throw new XtreamError("invalid");
   const info = isObject(data.info) ? data.info : {};
@@ -391,6 +414,7 @@ export function parseSeriesDetails(
   const homes = new Map<Ref, Home>();
   let omittedEpisodes = 0;
   let supplied = declared?.length ?? 0;
+  const contradicted = new Set<Ref>();
   for (const [key, list] of grouped) {
     if (!Array.isArray(list) || (keyed && key === null)) {
       // A malformed group or season key hides its entries, so count at least one.
@@ -412,6 +436,9 @@ export function parseSeriesDetails(
         number === null ||
         (stated !== null && stated !== number)
       ) {
+        // A row that contradicts its season key makes every row of that reference ambiguous.
+        if (id !== null && stated !== null && number !== null)
+          contradicted.add(id);
         omittedEpisodes++;
         continue;
       }
@@ -440,8 +467,10 @@ export function parseSeriesDetails(
         known.number ??= episode.number;
         known.title ??= episode.title;
         known.extension ??= episode.extension;
-        if (known.textSources.status === "unknown")
-          known.textSources = episode.textSources;
+        known.textSources = mergeTextSources(
+          known.textSources,
+          episode.textSources,
+        );
       } else {
         // Another season, number, title or file type: the identity is not unambiguous.
         home.conflict = true;
@@ -450,7 +479,7 @@ export function parseSeriesDetails(
   }
 
   for (const { episode, entries, conflict } of homes.values()) {
-    if (conflict) omittedEpisodes += entries;
+    if (conflict || contradicted.has(episode.id)) omittedEpisodes += entries;
     else (seasonFor(episode.season).episodes ??= []).push(episode);
   }
   const ordered = [...seasons.values()].sort((a, b) => a.number - b.number);

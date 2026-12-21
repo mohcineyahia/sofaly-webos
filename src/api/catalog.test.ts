@@ -463,3 +463,63 @@ test("dotted references are playable like any other reference", () => {
     "http://example.invalid/movie/u/p/item.007.mkv",
   );
 });
+
+test("a row that contradicts its season key quarantines every row of that episode", () => {
+  for (const order of [
+    [
+      ["1", { id: "5", season: 1 }],
+      ["2", { id: "5", season: 1 }],
+    ],
+    [
+      ["2", { id: "5", season: 1 }],
+      ["1", { id: "5", season: 1 }],
+    ],
+  ]) {
+    const episodes = Object.fromEntries(
+      order.map(([key, row]) => [key, [row, { id: `k${String(key)}` }]]),
+    );
+    const details = parseSeriesDetails({ episodes }, "9");
+    const ids = details.seasons
+      .flatMap((s) => s.episodes ?? [])
+      .map((e) => e.id);
+    expect(ids).not.toContain("5");
+    expect(details.omittedEpisodes).toBe(2);
+  }
+});
+
+test("compatible duplicate episodes pool their subtitle sources", () => {
+  const source = (language: string) => ({
+    id: "4",
+    language,
+    format: "srt",
+    url: `https://s.example.invalid/${language}.srt`,
+  });
+  const details = parseSeriesDetails(
+    {
+      episodes: {
+        "1": [
+          { id: "4", info: { subtitles: [] } },
+          { id: "4", info: { subtitles: [source("en"), { id: "4" }] } },
+          { id: "4", info: { subtitles: [source("fr"), source("en")] } },
+        ],
+      },
+    },
+    "9",
+  );
+  expect(details.seasons[0].episodes?.[0].textSources).toEqual({
+    status: "listed",
+    eligible: [
+      {
+        language: "en",
+        format: "srt",
+        url: "https://s.example.invalid/en.srt",
+      },
+      {
+        language: "fr",
+        format: "srt",
+        url: "https://s.example.invalid/fr.srt",
+      },
+    ],
+    ineligible: 1,
+  });
+});
