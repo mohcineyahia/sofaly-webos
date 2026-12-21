@@ -205,6 +205,145 @@ test("the stated age is recomputed when the section is shown again", async () =>
   }
 });
 
+function titlesList(ids: number[]) {
+  return ids.map((id) => ({
+    stream_id: id,
+    name: `Titre ${id}`,
+    container_extension: "mp4",
+  }));
+}
+const range = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, i) => from + i);
+
+async function returnLater(app: App, hours: number) {
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + hours * 3_600_000);
+  press(app, "ok", "back");
+}
+
+test("returning after 24 h reloads the list and keeps the focused title and rows", async () => {
+  fake.override("get_vod_streams", { body: titlesList(range(1, 19)) });
+  const { app } = await open("a");
+  await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
+  press(app, "down", "down", "down", "right");
+  expect(focused().dataset.index).toBe("13");
+  const load = vi.spyOn(app.library(), "load");
+  try {
+    await returnLater(app, 23);
+    expect(load).not.toHaveBeenCalled();
+
+    fake.override("get_vod_streams", {
+      body: titlesList([0, ...range(1, 19)]),
+    });
+    await returnLater(app, 25);
+    expect(load).toHaveBeenCalledWith(
+      "movies",
+      expect.objectContaining({ refresh: true }),
+    );
+    await vi.waitFor(() => expect(focused().dataset.index).toBe("14"));
+    expect(footer()).toContain("Titre 14");
+    expect((document.querySelector(".tile") as HTMLElement).dataset.index).toBe(
+      "6",
+    );
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
+test("a title removed by the reload leaves focus on its old rank and says so", async () => {
+  fake.override("get_vod_streams", { body: titlesList(range(1, 19)) });
+  const { app } = await open("a");
+  await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
+  press(app, "down", "down", "down", "right");
+  try {
+    fake.override("get_vod_streams", {
+      body: titlesList(range(1, 19).filter((id) => id !== 14)),
+    });
+    await returnLater(app, 25);
+    await vi.waitFor(() =>
+      expect(document.querySelector(".section-heading")?.textContent).toContain(
+        "« Titre 14 » n’est plus dans la liste.",
+      ),
+    );
+    expect(focused().dataset.index).toBe("13");
+    expect(footer()).toContain("Titre 15");
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
+test("a list dated in the future is reloaded on return", async () => {
+  const { app } = await open("a");
+  await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
+  press(app, "down");
+  const requests = fake.received("get_vod_streams");
+  try {
+    await returnLater(app, -2);
+    await vi.waitFor(() =>
+      expect(fake.received("get_vod_streams")).toBeGreaterThan(requests),
+    );
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
+const twoCategories = [
+  { category_id: "1", category_name: "Drames" },
+  { category_id: "2", category_name: "Comédies" },
+];
+const inCategory = (id: number, category: string) => ({
+  stream_id: id,
+  name: `Titre ${id}`,
+  category_id: category,
+});
+
+test("a category explored during the reload keeps focus", async () => {
+  fake.override("get_vod_categories", { body: twoCategories });
+  const body = [inCategory(1, "1"), inCategory(2, "2")];
+  fake.override("get_vod_streams", { body });
+  const { app } = await open("a");
+  await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
+  press(app, "down");
+  try {
+    fake.override("get_vod_streams", { body, delayMs: 300 });
+    const requests = fake.received("get_vod_streams");
+    await returnLater(app, 25);
+    press(app, "up", "right");
+    expect(focused().textContent).toBe("Drames");
+    // The fake server delays the preflight and the request: wait for the request, then its reply.
+    await vi.waitFor(() =>
+      expect(fake.received("get_vod_streams")).toBe(requests + 2),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(focused().textContent).toBe("Drames");
+    expect(focused().getAttribute("aria-pressed")).toBe("false");
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
+test("a reload that empties the category still names the removed title", async () => {
+  fake.override("get_vod_categories", { body: twoCategories });
+  fake.override("get_vod_streams", {
+    body: [inCategory(1, "1"), inCategory(2, "2")],
+  });
+  const { app } = await open("a");
+  await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
+  press(app, "right", "ok");
+  expect(footer()).toContain("Titre 1");
+  try {
+    fake.override("get_vod_streams", { body: [inCategory(2, "2")] });
+    await returnLater(app, 25);
+    await vi.waitFor(() =>
+      expect(document.querySelector(".section-heading")?.textContent).toContain(
+        "« Titre 1 » n’est plus dans la liste.",
+      ),
+    );
+    expect(focused().textContent).toBe("Drames");
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
 test("an empty list with ignored entries is called incomplete, not empty", async () => {
   fake.override("get_vod_streams", {
     body: [{ stream_id: 5, name: "Seul", category_id: "01" }, { name: "x" }],
