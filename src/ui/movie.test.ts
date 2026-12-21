@@ -66,6 +66,22 @@ test("a failed detail alone does not block the unambiguous list target", async (
   );
 });
 
+test("display-only details retain the year and still reject a conflicting name", async () => {
+  const { app, fake } = fixture;
+  fake.override("get_vod_info", { body: { info: { year: 2020 } } });
+  const detail = movieDetail(app, movie);
+  openFromPoster(app, detail);
+  await expectFocus("Lire");
+  expect(detail.element.textContent).toContain("2020");
+  app.stack.handleKey("back");
+
+  fake.override("get_vod_info", { body: { info: { name: "Un autre film" } } });
+  const conflict = movieDetail(app, movie);
+  app.stack.push(conflict);
+  await expectFocus("Retour");
+  expect(conflict.element.querySelector("h1")?.textContent).toBe(movie.name);
+});
+
 test("a recoverable failure without a list format retries the same target", async () => {
   const { app, fake } = fixture;
   fake.override("get_vod_info", { body: [] });
