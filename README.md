@@ -18,7 +18,7 @@ M1 (TV exploration): a launch with a collector address (`npm run probe:tv`) open
 
 M2 (Xtream client): the typed client in `src/api/`, the account and catalog cache store in `src/store/` and the fake server in `scripts/fake-xtream.mjs`.
 
-M3 (TV interface): sign-in with an on-screen keyboard, Home, category strips and 6-column poster grids, movie and series details with seasons and episodes, and the Account screen, all driven by the remote (`src/ui/`). Back closes exactly one layer, and a hint appears after 10 s of blocked presses. Lire opens a simulated playback layer; the real player comes in M4.
+M3 (TV interface): sign-in with an on-screen keyboard, Home, category strips and 6-column poster grids, movie and series details with seasons and episodes, and the Account screen, all driven by the remote (`src/ui/`). Back closes exactly one layer, and a hint appears after 10 s of blocked presses. Lire opens a simulated playback layer; the real player comes in M4. The screens pass the PC tests against the fake server; M3 closes after the acceptance check on the TV ([#78](https://github.com/mohcineyahia/sofaly-webos/issues/78)).
 
 See [the specification](docs/SPEC.md) and [acceptance criteria](docs/ACCEPTANCE.md) for the planned features and device checks.
 
