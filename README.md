@@ -56,7 +56,7 @@ Repeat the keyboard and layout checks in the production preview, then open `dist
 
 Packaged webOS apps are loaded from the file system. Chromium blocks module scripts and `crossorigin` stylesheets loaded from file URLs, so the production build emits one classic script bundle. `index.html` loads that bundle with `defer` and links a plain local stylesheet. `vite.config.ts` rewrites only the tags Vite generates and stops the build if their form changes. `npm run dev` still uses Vite's normal module server.
 
-Vite uses `base: "./"` so every asset path stays relative. The provisional `es2017` build target is **to be confirmed in M1** against the C5's Chromium version. A desktop check does not establish packaged launch, remote behavior or readability from three meters on the TV.
+Vite uses `base: "./"` so every asset path stays relative. The build targets `chrome132`, the Chromium version measured on the C5 (see [TV capabilities](docs/TV_CAPABILITIES.md)). A desktop check does not establish packaged launch, remote behavior or readability from three meters on the TV.
 
 ## Package for webOS
 
