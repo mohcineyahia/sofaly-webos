@@ -1,0 +1,210 @@
+import type { TextSource } from "../api/catalog";
+
+export const TRACK_TIMEOUT_MS = 5000;
+
+const ALIASES = new Map([
+  ["fra", "fr"],
+  ["fre", "fr"],
+  ["eng", "en"],
+  ["spa", "es"],
+  ["deu", "de"],
+  ["ger", "de"],
+  ["ita", "it"],
+  ["por", "pt"],
+  ["ara", "ar"],
+]);
+
+export function languageOf(tag: string) {
+  const base = tag.trim().toLowerCase().split(/[-_]/, 1)[0];
+  return /^[a-z]{2,3}$/.test(base) && base !== "und"
+    ? (ALIASES.get(base) ?? base)
+    : null;
+}
+
+export interface AudioTrack {
+  readonly language: string;
+  readonly label: string;
+  readonly kind: string;
+  readonly default?: boolean;
+  enabled: boolean;
+}
+
+type VideoWithAudio = HTMLVideoElement & {
+  readonly audioTracks?: ArrayLike<AudioTrack> & Partial<EventTarget>;
+};
+
+export function audioInventory(video: VideoWithAudio) {
+  return video.audioTracks;
+}
+
+export function audioTracks(video: VideoWithAudio) {
+  return Array.from(audioInventory(video) ?? []);
+}
+
+export function isMainAudio(track: AudioTrack) {
+  return ["", "main", "alternative"].includes(track.kind);
+}
+
+export function preferredAudio(tracks: AudioTrack[], preference: string) {
+  const choices = tracks.filter(isMainAudio);
+  const matches = choices.filter(
+    (track) => languageOf(track.language) === preference,
+  );
+  if (matches.length === 1)
+    return { kind: "select", track: matches[0], fallback: false } as const;
+  if (matches.length > 1)
+    return { kind: "choose", choices: matches, reason: "multiple" } as const;
+  if (!choices.length) return { kind: "unknown" } as const;
+  if (choices.some((track) => !languageOf(track.language)))
+    return { kind: "choose", choices, reason: "unknown" } as const;
+  const main = choices.filter(
+    (track) => track.kind === "main" || track.kind === "alternative",
+  );
+  const defaults = main.filter((track) => track.default === true);
+  if (
+    main.length === choices.length &&
+    (defaults.length === 1 || main.length === 1)
+  )
+    return {
+      kind: "select",
+      track: defaults[0] ?? main[0],
+      fallback: true,
+    } as const;
+  return { kind: "choose", choices, reason: "absent" } as const;
+}
+
+export function audioConfirmed(video: HTMLVideoElement, target: AudioTrack) {
+  const active = audioTracks(video).filter((track) => track.enabled);
+  return active.length === 1 && active[0] === target;
+}
+
+export function requestAudio(video: HTMLVideoElement, target: AudioTrack) {
+  const tracks = audioTracks(video);
+  if (!tracks.includes(target)) return false;
+  target.enabled = true;
+  for (const track of tracks) {
+    if (track !== target && track.enabled) track.enabled = false;
+  }
+  return true;
+}
+
+export type SubtitleChoice =
+  | { kind: "embedded"; track: TextTrack }
+  | { kind: "external"; source: TextSource };
+
+export interface Cue {
+  start: number;
+  end: number;
+  text: string;
+}
+
+function cueText(text: string) {
+  return text
+    .replace(/<[^>]*>/g, "")
+    .replace(/&(amp|lt|gt|nbsp|lrm|rlm);/g, (entity) => {
+      switch (entity) {
+        case "&amp;":
+          return "&";
+        case "&lt;":
+          return "<";
+        case "&gt;":
+          return ">";
+        case "&nbsp;":
+          return "\u00a0";
+        case "&lrm;":
+          return "\u200e";
+        default:
+          return "\u200f";
+      }
+    })
+    .trim();
+}
+
+export function embeddedCues(track: TextTrack): Cue[] {
+  return Array.from(track.cues ?? [])
+    .flatMap((cue) => {
+      if (!("text" in cue) || typeof cue.text !== "string") return [];
+      const text = cueText(cue.text);
+      return text && cue.endTime > cue.startTime
+        ? [{ start: cue.startTime, end: cue.endTime, text }]
+        : [];
+    })
+    .sort((a, b) => a.start - b.start);
+}
+
+export function embeddedTracks(video: HTMLVideoElement) {
+  const tracks = Array.from(video.textTracks ?? []).filter(
+    (track) => track.kind === "subtitles" || track.kind === "captions",
+  );
+  // Hidden activates cue delivery without also showing the browser's own text layer.
+  for (const track of tracks) {
+    if (track.mode !== "hidden") track.mode = "hidden";
+  }
+  return tracks;
+}
+
+function timestamp(raw: string) {
+  const match = /^(?:(\d{2,}):)?([0-5]\d):([0-5]\d)[.,](\d{3})$/.exec(raw);
+  if (!match) return NaN;
+  const [, hours, minutes, seconds, millis] = match;
+  return (
+    Number(hours ?? 0) * 3600 +
+    Number(minutes) * 60 +
+    Number(seconds) +
+    Number(millis) / 1000
+  );
+}
+
+export function parseSubtitles(
+  input: string,
+  format: TextSource["format"],
+): Cue[] {
+  const normalized = input.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+  if (format === "vtt" && !/^WEBVTT(?:[ \t][^\n]*)?\n/.test(normalized))
+    return [];
+  return normalized
+    .trim()
+    .split(/\n[ \t]*\n/)
+    .flatMap((block) => {
+      const lines = block.split("\n");
+      if (
+        format === "vtt" &&
+        /^(?:WEBVTT|NOTE|STYLE|REGION)(?:\s|$)/.test(lines[0])
+      )
+        return [];
+      const timingLine = lines[0].includes("-->") ? 0 : 1;
+      const match = /^(\S+)[ \t]+-->[ \t]+(\S+)(?:[ \t].*)?$/.exec(
+        lines[timingLine] ?? "",
+      );
+      if (!match) return [];
+      const start = timestamp(match[1]);
+      const end = timestamp(match[2]);
+      const text = cueText(lines.slice(timingLine + 1).join("\n"));
+      return end > start && text ? [{ start, end, text }] : [];
+    })
+    .sort((a, b) => a.start - b.start);
+}
+
+export async function readSidecar(source: TextSource, signal: AbortSignal) {
+  const response = await fetch(source.url, {
+    signal,
+    credentials: "omit",
+    redirect: "error",
+    referrerPolicy: "no-referrer",
+  });
+  if (!response.ok) {
+    await response.body?.cancel();
+    return [];
+  }
+  return parseSubtitles(await response.text(), source.format);
+}
+
+export function cueAt(cues: Cue[], time: number, tenths: number) {
+  const offset = tenths / 10;
+  const active: string[] = [];
+  for (const cue of cues) {
+    if (time < cue.start + offset) break;
+    if (time < cue.end + offset) active.push(cue.text);
+  }
+  return active.join("\n");
+}

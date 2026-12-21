@@ -6,6 +6,13 @@ import { MemoryStorage } from "../store/memory-storage";
 import type { App } from "./app";
 import { ScreenStack, action, type Screen } from "./stack";
 
+export function testLayer(label: string): Screen {
+  const element = document.createElement("section");
+  const button = action(label, () => {});
+  element.append(button);
+  return { element, show: () => button.focus(), handleKey: () => false };
+}
+
 export async function detailFixture() {
   const fake = await startFakeXtream();
   const root = document.createElement("main");

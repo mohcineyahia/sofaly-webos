@@ -97,11 +97,11 @@ Honor **Off**. Otherwise, match the requested subtitle language first and prefer
 | M1 — TV exploration | Test codecs, MKV/MP4 containers, audio and text tracks, and Chromium; document C5 capabilities. |
 | M2 — Xtream client | Typed client, fake server and passing tests for movie and series actions. |
 | M3 — TV interface | Home, grids, details, seasons and episodes navigable entirely by remote on the TV. |
-| M4 — Player | Playback, track selection, subtitle timing and language preferences; hear French, English, French before and again after a seek in one direct playback of a multi-audio MKV with synchronized French text on the C5 (L4). |
-| M5 — Convenience | Resume playback, favorites, search and automatic playback only for an eligible, unstarted next episode (R3). |
+| M4 — Player | Playback, track selection, subtitle timing, language preferences and basic title-prefix search from Home; hear French, English, French before and again after a seek in one direct playback of a multi-audio MKV with synchronized French text on the C5 (L4). |
+| M5 — Convenience | Resume playback, favorites, design refinement and automatic playback only for an eligible, unstarted next episode (R3). |
 | M6 — Maintenance | Demonstrate unattended Developer Mode renewal and, separately, one calendar month of use without owner maintenance (V2). |
 
-M0 to M3 are complete. M2 provides the typed client in `src/api/`, the account and catalog cache store in `src/store/` and the fake server in `scripts/fake-xtream.mjs`. M3 provides the remote-driven screens in `src/ui/`: sign-in, Home, category strips and poster grids, details, seasons and episodes, and Account; playback is simulated until M4. Later milestones describe planned work.
+M0 to M3 are complete. M2 provides the typed client in `src/api/`, the account and catalog cache store in `src/store/` and the fake server in `scripts/fake-xtream.mjs`. M3 provides the remote-driven screens in `src/ui/`: sign-in, Home, category strips and poster grids, details, seasons and episodes, and Account. The M4 candidate adds direct playback and remote-driven Search and Languages entries on Home; its C5 acceptance is still open.
 
 ## Risks and contingency
 

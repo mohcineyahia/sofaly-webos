@@ -1,6 +1,8 @@
 // Synthetic Xtream server for tests and PC development. It serves only invented data for
 // invented accounts and listens on the loopback interface; it is never a real provider.
 import { createServer } from "node:http";
+import { createReadStream, statSync } from "node:fs";
+import { join } from "node:path";
 import process from "node:process";
 import { clearTimeout, setTimeout } from "node:timers";
 import { pathToFileURL, URL } from "node:url";
@@ -97,7 +99,7 @@ function accountFor(username, password) {
   );
 }
 
-function payload(query) {
+function payload(query, origin) {
   const account = accountFor(query.get("username"), query.get("password"));
   if (!account) return { user_info: { auth: 0 } };
   const action = query.get("action");
@@ -113,7 +115,7 @@ function payload(query) {
     const movie = catalog.get_vod_streams.find(
       (item) => String(item.stream_id) === query.get("vod_id"),
     );
-    return movie ? movieInfo(movie) : [];
+    return movie ? movieInfo(movie, origin) : [];
   }
   if (action === "get_series_info") {
     const series = catalog.get_series.find(
@@ -124,20 +126,20 @@ function payload(query) {
   return catalog[action] ?? [];
 }
 
-function movieInfo(movie) {
+function movieInfo(movie, origin) {
   return {
     info: {
       plot: `Résumé synthétique de ${movie.name}.`,
-      duration_secs: 5400,
-      duration: "01:30:00",
-      subtitles: [
-        {
-          stream_id: movie.stream_id,
-          language: "fr",
-          format: "srt",
-          url: "https://subs.example.invalid/fr.srt",
-        },
-      ],
+      duration_secs: movie.container_extension === "mkv" ? 120 : 6,
+      subtitles:
+        movie.container_extension === "mkv"
+          ? ["fr", "en"].map((language) => ({
+              stream_id: movie.stream_id,
+              language,
+              format: "vtt",
+              url: `${origin}/fixture/${language}.vtt`,
+            }))
+          : [],
     },
     movie_data: {
       stream_id: movie.stream_id,
@@ -179,12 +181,94 @@ function seriesInfo(series) {
   };
 }
 
+const MEDIA = join(import.meta.dirname, "..", "public", "media");
+
+function sample(path) {
+  const text = /^\/fixture\/(fr|en)\.(vtt|srt)$/.exec(path);
+  if (text)
+    return [
+      join(MEDIA, "player", `${text[1]}.${text[2]}`),
+      `${text[2] === "vtt" ? "text/vtt" : "text/plain"}; charset=utf-8`,
+    ];
+  const stream =
+    /^\/(movie|series)\/([^/]+)\/([^/]+)\/([0-9]+)\.(mkv|mp4)$/.exec(path);
+  if (!stream) return null;
+  const [, type, user, pass, id, extension] = stream;
+  const account = accountFor(user, pass);
+  if (!account) return null;
+  const catalog = CATALOGS[account.username]();
+  const available =
+    type === "movie"
+      ? catalog.get_vod_streams.some(
+          (movie) =>
+            String(movie.stream_id) === id &&
+            movie.container_extension === extension,
+        )
+      : catalog.get_series.some((series) =>
+          Object.values(seriesInfo(series).episodes)
+            .flat()
+            .some(
+              (episode) =>
+                episode.id === id && episode.container_extension === extension,
+            ),
+        );
+  if (!available) return null;
+  return extension === "mp4"
+    ? [join(MEDIA, "tracks.mp4"), "video/mp4"]
+    : [join(MEDIA, "player", "reference.mkv"), "video/x-matroska"];
+}
+
+function serveSample(request, response, file, contentType) {
+  const size = statSync(file, { throwIfNoEntry: false })?.size;
+  if (!size) {
+    response.writeHead(404).end();
+    return;
+  }
+  const headers = {
+    "Content-Type": contentType,
+    "Accept-Ranges": "bytes",
+    "Access-Control-Allow-Origin": "*",
+  };
+  let start = 0;
+  let end = size - 1;
+  const range = request.headers.range;
+  if (range) {
+    const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+    if (match?.[1]) {
+      start = Number(match[1]);
+      if (match[2]) end = Math.min(end, Number(match[2]));
+    } else if (match?.[2]) {
+      start = Math.max(0, size - Number(match[2]));
+    } else start = size;
+    if (start > end) {
+      response
+        .writeHead(416, { ...headers, "Content-Range": `bytes */${size}` })
+        .end();
+      return;
+    }
+    headers["Content-Range"] = `bytes ${start}-${end}/${size}`;
+  }
+  response.writeHead(range ? 206 : 200, {
+    ...headers,
+    "Content-Length": end - start + 1,
+  });
+  if (request.method === "HEAD") {
+    response.end();
+    return;
+  }
+  const body = createReadStream(file, { start, end });
+  body.on("error", () => response.destroy());
+  response.on("close", () => body.destroy());
+  body.pipe(response);
+}
+
 /**
- * Starts the fake server on 127.0.0.1. `override(action, behavior)` replaces the next replies
+ * Starts on loopback unless LAN delivery of synthetic fixtures is explicitly enabled.
+ * `override(action, behavior)` replaces the next replies
  * for an action with `{ status, body, raw, delayMs }` so tests can simulate partial, invalid,
  * delayed and refused responses; `override()` restores normal behavior.
  */
-export function startFakeXtream({ port = 0 } = {}) {
+export function startFakeXtream({ port = 0, lan = false } = {}) {
   const overrides = new Map();
   const received = new Map();
   const sockets = new Set();
@@ -197,7 +281,10 @@ export function startFakeXtream({ port = 0 } = {}) {
       return;
     }
     if (url.pathname !== "/player_api.php") {
-      response.writeHead(404).end();
+      const fixture = sample(url.pathname);
+      if (fixture && (request.method === "GET" || request.method === "HEAD"))
+        serveSample(request, response, ...fixture);
+      else response.writeHead(404).end();
       return;
     }
     const action = url.searchParams.get("action") ?? "";
@@ -210,7 +297,10 @@ export function startFakeXtream({ port = 0 } = {}) {
         JSON.stringify(
           behavior.body !== undefined
             ? behavior.body
-            : payload(url.searchParams),
+            : payload(
+                url.searchParams,
+                `http://${request.socket.localAddress}:${request.socket.localPort}`,
+              ),
         );
       response.writeHead(behavior.status ?? 200, {
         "Content-Type": "application/json; charset=utf-8",
@@ -231,7 +321,7 @@ export function startFakeXtream({ port = 0 } = {}) {
   });
   return new Promise((resolve, reject) => {
     server.once("error", reject);
-    server.listen(port, "127.0.0.1", () => {
+    server.listen(port, lan ? "0.0.0.0" : "127.0.0.1", () => {
       const { port: actual } = server.address();
       resolve({
         origin: `http://127.0.0.1:${actual}`,
@@ -252,8 +342,18 @@ export function startFakeXtream({ port = 0 } = {}) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const fake = await startFakeXtream({ port: Number(process.argv[2] ?? 8787) });
+  const [port = "8787", mode, ...extra] = process.argv.slice(2);
+  if (
+    !/^\d+$/.test(port) ||
+    (mode !== undefined && mode !== "--lan") ||
+    extra.length
+  )
+    throw new Error("Usage: node scripts/fake-xtream.mjs [port] [--lan]");
+  const fake = await startFakeXtream({
+    port: Number(port),
+    lan: mode === "--lan",
+  });
   process.stdout.write(
-    `Fake Xtream server: ${fake.origin} (synthetic accounts only)\n`,
+    `Fake Xtream server: ${fake.origin} (synthetic accounts only${mode ? ", LAN enabled" : ""})\n`,
   );
 }

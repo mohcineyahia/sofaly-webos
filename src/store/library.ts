@@ -151,6 +151,19 @@ export class Library {
         );
   }
 
+  /** Search needs fresh titles, even when categories aren't cached yet. */
+  async loadTitles<K extends Kind>(
+    kind: K,
+    signal?: AbortSignal,
+  ): Promise<Pick<Shelf<K>, "titles" | "refreshError">> {
+    if (signal?.aborted || this.controller.signal.aborted)
+      throw new XtreamError("canceled");
+    const cached = this.read<Listing<Title<K>>>(kind, "titles");
+    return cached?.fresh
+      ? { titles: cached.data, refreshError: null }
+      : this.load(kind, { signal });
+  }
+
   movieDetails(id: Ref, signal?: AbortSignal) {
     const request = this.request(signal);
     return getVodInfo(this.account, id, request).finally(request.done);

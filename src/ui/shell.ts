@@ -13,7 +13,9 @@ import type { App } from "./app";
 import { BlockageHint } from "./hint";
 import { home, type Section } from "./home";
 import { toKey } from "./keys";
+import { languages } from "./languages";
 import { movieDetail } from "./movie";
+import { search } from "./search";
 import { section } from "./section";
 import { seriesDetail } from "./series";
 import { signedOut } from "./signed-out";
@@ -118,7 +120,12 @@ export function startShell(container: HTMLElement, options: ShellOptions) {
       }
       stack.reset(
         app.account
-          ? home(app, { openSection, openAccount: account })
+          ? home(app, {
+              openSection,
+              openAccount: account,
+              openSearch: search,
+              openLanguages: languages,
+            })
           : signedOut(app),
       );
     },

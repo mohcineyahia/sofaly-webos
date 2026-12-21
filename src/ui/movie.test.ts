@@ -44,9 +44,10 @@ test("confirmed details supply a missing format and Back restores Play then the 
     detail.element.querySelector(".detail-backdrop img")?.getAttribute("src"),
   ).toBe(art);
   app.stack.handleKey("ok");
-  expect(app.stack.top?.element.textContent).toContain("Lecture simulée");
   expect(app.stack.top?.element.querySelector("h1")?.textContent).toBe(title);
-  expect(app.stack.top?.element.querySelector("video")).toBeNull();
+  expect(app.stack.top?.element.querySelector("video")?.src).toMatch(
+    /\/movie\/[^/]+\/[^/]+\/15\.mp4$/,
+  );
   app.stack.handleKey("back");
   expect(document.activeElement).toBe(play);
   app.stack.handleKey("back");
@@ -64,6 +65,7 @@ test("a failed detail alone does not block the unambiguous list target", async (
   expect(app.stack.top?.element.querySelector("h1")?.textContent).toBe(
     movie.name,
   );
+  app.stack.handleKey("back");
 });
 
 test("display-only details retain the year and still reject a conflicting name", async () => {

@@ -18,7 +18,9 @@ M1 (TV exploration): a launch with a collector address (`npm run probe:tv`) open
 
 M2 (Xtream client): the typed client in `src/api/`, the account and catalog cache store in `src/store/` and the fake server in `scripts/fake-xtream.mjs`.
 
-M3 (TV interface): sign-in with an on-screen keyboard, Home, category strips and 6-column poster grids, movie and series details with seasons and episodes, and the Account screen, all driven by the remote (`src/ui/`). Back closes exactly one layer, and a hint appears after 10 s of blocked presses. Lire opens a simulated playback layer; the real player comes in M4. M3 was accepted on the TV ([#78](https://github.com/mohcineyahia/sofaly-webos/issues/78)).
+M3 (TV interface): sign-in with an on-screen keyboard, Home, category strips and 6-column poster grids, movie and series details with seasons and episodes, and the Account screen, all driven by the remote (`src/ui/`). Back closes exactly one layer, and a hint appears after 10 s of blocked presses. M3 was accepted on the TV ([#78](https://github.com/mohcineyahia/sofaly-webos/issues/78)).
+
+M4 (player and search): the app opens movie and episode streams in a direct player, with audio and subtitle selection, subtitle timing, and language preferences. Home also offers a title-prefix search over the movie and series catalog. Real-device playback acceptance remains open until the C5 run confirms audible switching and visible synchronization.
 
 See [the specification](docs/SPEC.md) and [acceptance criteria](docs/ACCEPTANCE.md) for the planned features and device checks.
 
@@ -43,7 +45,9 @@ npm ci
 npm run dev
 ```
 
-For catalog work, `npm run fake:xtream` starts the synthetic Xtream server on `127.0.0.1:8787` (pass another port as an argument). It serves only invented data for the synthetic accounts in `scripts/fake-xtream.mjs`; tests start their own instance. Never point the app or tests at a real provider.
+For catalog and player work, `npm run fake:xtream` starts the synthetic Xtream server on `127.0.0.1:8787` (pass another port as an argument). It serves only invented data for the synthetic accounts in `scripts/fake-xtream.mjs`; tests start their own instance. The `Titre commun` MKV contains a media clock, French and English voices and embedded SubRip. The same cut has French and English WebVTT and SubRip sidecars under `public/media/player/`. The synthetic API lists the WebVTT sidecars. Regenerate the fixture with `scripts/make-player-fixture.ps1` on Windows with FFmpeg and installed French and English text-to-speech voices.
+
+For the owner's C5 fixture check only, the synthetic server can listen on the trusted local network: `npm run fake:xtream -- 8787 --lan`. Enter the PC's local address and a synthetic account in the app, then stop the server with Ctrl+C after the check. Do not expose the port to the internet. Development and CI never use a real provider.
 
 Open the local app at 1920 x 1080 without using a mouse. Check that the title and version fit, and that the single focus outline is visible immediately. Use Tab and Shift+Tab to leave and return to the greeting. Arrow keys, Enter and Escape should not open anything or move focus to another app element. Stop the server with Ctrl+C.
 
