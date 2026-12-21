@@ -124,3 +124,179 @@
 .playback-simulated .action {
   margin-top: var(--space-4);
 }
+
+/* Section: category strip, poster grid and footer (U1 layout). */
+
+.section {
+  display: grid;
+  grid-template-rows:
+    var(--layout-header) calc(2 * var(--layout-row) + var(--layout-gap))
+    var(--layout-footer);
+  overflow: hidden;
+}
+
+.backdrop {
+  position: absolute;
+  inset: -80px;
+  width: calc(100% + 160px);
+  height: calc(100% + 160px);
+  object-fit: cover;
+  filter: blur(48px) brightness(0.45);
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.backdrop[hidden] {
+  display: none;
+}
+
+.section > :not(.backdrop) {
+  position: relative;
+}
+
+.section-header {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.section-heading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.section-heading .caption {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.strip {
+  display: flex;
+  gap: var(--space-2);
+  padding: 6px;
+  margin: -6px;
+  overflow: hidden;
+}
+
+.chip {
+  flex: none;
+  max-width: 480px;
+  padding: 10px var(--space-3);
+  border: 0;
+  border-radius: 999px;
+  background: rgb(26 22 20 / 80%);
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--font-caption);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Applied differs from focused by more than color: text weight and an underline bar. */
+.chip[aria-pressed="true"] {
+  color: var(--color-text);
+  font-weight: 600;
+  text-decoration: underline 3px var(--color-accent);
+  text-underline-offset: 8px;
+}
+
+.chip:focus {
+  color: var(--color-text);
+}
+
+.poster-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--grid-columns), 200px);
+  grid-auto-rows: var(--layout-row);
+  row-gap: var(--layout-gap);
+  column-gap: 48px;
+  justify-content: center;
+  align-content: start;
+}
+
+.poster-grid > .status-view {
+  grid-column: 1 / -1;
+  padding-top: var(--space-4);
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  align-self: center;
+  width: 200px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+}
+
+.poster {
+  display: grid;
+  place-items: center;
+  width: 200px;
+  height: 300px;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  outline: 1px solid rgb(244 237 228 / 12%);
+  outline-offset: -1px;
+}
+
+.poster img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.poster-placeholder {
+  padding: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-caption);
+  text-align: center;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.tile-label {
+  padding: 2px var(--space-1);
+  border-radius: 6px;
+  background: rgb(14 12 11 / 70%);
+  font-size: var(--font-caption);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.section-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.footer-title {
+  margin: 0;
+  font-size: var(--font-body);
+  font-weight: 600;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.section-footer .caption {
+  flex: none;
+}

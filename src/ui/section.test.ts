@@ -1,0 +1,161 @@
+// @vitest-environment happy-dom
+import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import {
+  FAKE_ACCOUNTS,
+  startFakeXtream,
+  type FakeXtream,
+} from "../../scripts/fake-xtream.mjs";
+import { replaceAccount } from "../store/account";
+import { MemoryStorage } from "../store/memory-storage";
+import type { App } from "./app";
+import type { Key } from "./keys";
+import { simulatedPlayback } from "./playback";
+import { age, section, type Title } from "./section";
+import { startShell } from "./shell";
+
+let fake: FakeXtream;
+beforeAll(async () => {
+  fake = await startFakeXtream();
+});
+afterEach(() => fake.override());
+afterAll(() => fake.close());
+
+async function open(
+  account: keyof typeof FAKE_ACCOUNTS,
+  onOpen?: (title: Title) => void,
+) {
+  const storage = new MemoryStorage();
+  await replaceAccount(
+    storage,
+    { server: fake.origin, ...FAKE_ACCOUNTS[account] },
+    {
+      verify: async () => ({ status: "confirmed" }),
+      confirm: async () => true,
+    },
+  );
+  const container = document.createElement("div");
+  document.body.replaceChildren(container);
+  const { app } = startShell(container, {
+    version: "1.0.0",
+    buildMark: undefined,
+    storage,
+  });
+  const screen = section(app, "movies", {
+    open: (title) => {
+      onOpen?.(title);
+      return simulatedPlayback(app, title.name ?? "");
+    },
+  });
+  app.stack.push(screen);
+  return { app, screen };
+}
+
+const focused = () => document.activeElement as HTMLElement;
+const press = (app: App, ...keys: Key[]) =>
+  keys.map((key) => app.stack.handleKey(key));
+const footer = () =>
+  document.querySelector(".section-footer")?.textContent?.replace(/\s/g, " ");
+
+test("loading focuses Cancel, then All with the coverage stated", async () => {
+  const { app } = await open("large");
+  expect(focused().textContent).toBe("Annuler");
+  await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
+  expect(focused().getAttribute("aria-pressed")).toBe("true");
+  expect(document.querySelector(".section-heading")?.textContent).toContain(
+    "titres",
+  );
+  expect(document.querySelectorAll(".tile")).toHaveLength(12);
+
+  press(app, "down", "down", "down", "right");
+  expect(focused().dataset.index).toBe("13");
+  expect(footer()).toContain("Film synthétique 14");
+  expect(footer()).toContain("14 sur 3 001");
+  // Only the two visible rows are rendered.
+  expect(document.querySelectorAll(".tile")).toHaveLength(12);
+
+  expect(press(app, "up", "up", "up")).toEqual([true, true, true]);
+  expect(focused().textContent).toBe("Tout");
+  // Down from the strip restores the last focused poster.
+  press(app, "down");
+  expect(focused().dataset.index).toBe("1");
+});
+
+test("OK on a category applies it and focuses its first poster; Back returns one level at a time", async () => {
+  const { app, screen } = await open("large");
+  await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
+  press(app, "right", "right");
+  expect(focused().textContent).toBe("Catégorie 2");
+  press(app, "ok");
+  expect(focused().dataset.index).toBe("0");
+  expect(footer()).toContain("1 sur 100");
+
+  press(app, "back");
+  expect(focused().textContent).toBe("Catégorie 2");
+  expect(focused().getAttribute("aria-pressed")).toBe("true");
+  press(app, "back");
+  expect(app.stack.contains(screen)).toBe(false);
+});
+
+test("an explicitly empty category keeps focus on the strip and explains", async () => {
+  fake.override("get_vod_categories", {
+    body: [
+      { category_id: "01", category_name: "Films A" },
+      { category_id: "77", category_name: "Vide" },
+    ],
+  });
+  const { app } = await open("a");
+  await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
+  press(app, "right", "right", "ok");
+  expect(focused().textContent).toBe("Vide");
+  expect(document.querySelector(".poster-grid")?.textContent).toContain(
+    "Aucun titre dans cette catégorie.",
+  );
+  expect(press(app, "down")).toEqual([false]);
+});
+
+test("a recoverable failure offers Retry for the same section", async () => {
+  fake.override("get_vod_streams", { status: 503 });
+  const { app } = await open("a");
+  await vi.waitFor(() => expect(focused().textContent).toBe("Réessayer"));
+  fake.override();
+  press(app, "ok");
+  await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
+});
+
+test("a poster opens its detail and Back restores the same poster", async () => {
+  const opened = vi.fn();
+  const { app } = await open("a", opened);
+  await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
+  press(app, "down", "right");
+  // Missing artwork shows the name instead of an image.
+  expect(focused().querySelector(".poster-placeholder")?.textContent).toBe(
+    "Agent A",
+  );
+  press(app, "ok");
+  expect(opened).toHaveBeenCalledWith(expect.objectContaining({ id: "007" }));
+  expect(document.body.textContent).toContain("Lecture simulée");
+  press(app, "back");
+  expect(focused().dataset.index).toBe("1");
+});
+
+test("ages are stated in French and unknown dates are not guessed", () => {
+  const now = 10 * 24 * 3_600_000;
+  expect(age(now - 30_000, now)).toBe("à l’instant");
+  expect(age(now - 5 * 60_000, now)).toBe("il y a 5 min");
+  expect(age(now - 3 * 3_600_000, now)).toBe("il y a 3 h");
+  expect(age(now - 3 * 24 * 3_600_000, now)).toBe("il y a 3 j");
+  expect(age(NaN, now)).toBe("date inconnue");
+  expect(age(now + 60_000, now)).toBe("date inconnue");
+});
+
+test("each press across page boundaries of the 3,001-title grid answers within 0.2 s", async () => {
+  const { app } = await open("large");
+  await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
+  press(app, "down");
+  for (let i = 0; i < 20; i++) {
+    const start = performance.now();
+    press(app, "down");
+    expect(performance.now() - start).toBeLessThan(200);
+    expect(focused().dataset.index).toBe(String((i + 1) * 6));
+  }
+});
