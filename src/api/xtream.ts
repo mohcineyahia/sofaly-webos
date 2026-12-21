@@ -1,0 +1,136 @@
+import { XtreamError } from "./errors";
+
+export const ACTIONS = [
+  "get_vod_categories",
+  "get_vod_streams",
+  "get_vod_info",
+  "get_series_categories",
+  "get_series",
+  "get_series_info",
+] as const;
+
+export type Action = (typeof ACTIONS)[number];
+
+export interface Account {
+  /** Normalized server address returned by `parseServer`. */
+  server: string;
+  username: string;
+  password: string;
+}
+
+export const REQUEST_TIMEOUT_MS = 10_000;
+
+/**
+ * Normalizes a typed server address to `http(s)://host[:port][/path]` without a trailing
+ * slash. Returns null for other schemes, embedded credentials, queries or fragments.
+ */
+export function parseServer(input: string): string | null {
+  const text = input.trim();
+  const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(text)
+    ? text
+    : `http://${text}`;
+  let url: URL;
+  try {
+    url = new URL(withScheme);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  if (!url.hostname || url.username || url.password || url.search || url.hash) {
+    return null;
+  }
+  if (/[?#]/.test(text)) return null;
+  const path = url.pathname
+    .replace(/\/+$/, "")
+    .replace(/\/player_api\.php$/i, "");
+  return `${url.protocol}//${url.host}${path}`;
+}
+
+export interface RequestOptions {
+  signal?: AbortSignal;
+  timeoutMs?: number;
+  fetch?: typeof fetch;
+}
+
+/**
+ * Calls one catalog action and returns the decoded JSON. Each call waits at most
+ * `timeoutMs` (10 s by default), never retries, and ignores any reply that arrives after
+ * cancellation. Failures are `XtreamError`s without addresses or credentials.
+ */
+export async function callAction(
+  account: Account,
+  action: Action,
+  params: Record<string, string> = {},
+  options: RequestOptions = {},
+): Promise<unknown> {
+  const {
+    signal,
+    timeoutMs = REQUEST_TIMEOUT_MS,
+    fetch: fetchImpl = fetch,
+  } = options;
+  if (signal?.aborted) throw new XtreamError("canceled");
+
+  const query = new URLSearchParams({
+    username: account.username,
+    password: account.password,
+    action,
+    ...params,
+  });
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  const cancel = () => controller.abort();
+  signal?.addEventListener("abort", cancel, { once: true });
+
+  const failure = (fallback: XtreamError) => {
+    if (signal?.aborted) return new XtreamError("canceled");
+    if (timedOut) return new XtreamError("timeout");
+    return fallback;
+  };
+
+  try {
+    let text: string;
+    let status: number;
+    try {
+      const response = await fetchImpl(
+        `${account.server}/player_api.php?${query}`,
+        {
+          signal: controller.signal,
+          credentials: "omit",
+          cache: "no-store",
+          // A redirect could carry the credentials to another origin.
+          redirect: "error",
+        },
+      );
+      status = response.status;
+      text = await response.text();
+    } catch {
+      throw failure(new XtreamError("unavailable"));
+    }
+    if (signal?.aborted || timedOut)
+      throw failure(new XtreamError("unavailable"));
+    if (status === 401 || status === 403) throw new XtreamError("refused");
+    if (status < 200 || status > 299) throw new XtreamError("unavailable");
+
+    let data: unknown;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      throw new XtreamError("invalid");
+    }
+    if (isRefusal(data)) throw new XtreamError("refused");
+    return data;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", cancel);
+  }
+}
+
+function isRefusal(data: unknown): boolean {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return false;
+  const info = (data as { user_info?: { auth?: unknown } }).user_info;
+  return info?.auth === 0 || info?.auth === "0";
+}
