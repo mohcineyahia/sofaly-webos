@@ -356,6 +356,10 @@ function readTar(gzipped) {
         ? `${prefix}/${tarField(block, 0, 100)}`
         : tarField(block, 0, 100));
     const body = data.subarray(start, start + size);
+    // A PAX header applies to the next entry only; readers differ on consecutive ones.
+    if (type === "x" && pax) {
+      throw new CheckError("the package contains an unsupported tar entry");
+    }
     pax = undefined;
     if (type === "x") {
       pax = paxFields(body);
