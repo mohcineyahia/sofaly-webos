@@ -1024,7 +1024,7 @@
             summary: "Video, audio tracks and subtitles.",
             points: [
               "tracks.ts: audio by preferred language, 5 s change confirmation, embedded and external text, offset from -5 to +5 s.",
-              "native-text.ts: on the C5, embedded MKV subtitles never reach textTracks, so the TV pipeline (com.webos.media) draws them. Language and Off only, no offset; an unsupported API that LG's ACG may block from March 2027.",
+              "native-text.ts: in the tested C5 files, embedded MKV subtitles did not reach textTracks; when none do, the TV pipeline (com.webos.media) draws them. Language and Off only, no offset; an unsupported API that LG's ACG may block from March 2027.",
               "An eligible external file in the requested language comes before TV-drawn text and keeps the offset.",
               "The capability probe still plays synthetic clips; report.ts holds its types.",
             ],
