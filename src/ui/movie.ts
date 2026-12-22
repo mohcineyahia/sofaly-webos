@@ -1,4 +1,9 @@
-import { getVodInfo, type Movie, type MovieDetails } from "../api/catalog";
+import {
+  formatSubtitleProbe,
+  getVodInfo,
+  type Movie,
+  type MovieDetails,
+} from "../api/catalog";
 import { XtreamError } from "../api/errors";
 import type { App } from "./app";
 import { detailRequest, detailView } from "./detail";
@@ -69,7 +74,7 @@ export function movieDetail(app: App, movie: Movie): Screen {
         textSources: details.identityConfirmed
           ? details.textSources
           : { status: "unknown" },
-        subtitleProbe: details.subtitleProbe,
+        subtitleProbe: formatSubtitleProbe(details.subtitleProbe),
       };
       play.hidden = false;
     } else {

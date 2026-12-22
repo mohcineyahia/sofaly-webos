@@ -18,6 +18,7 @@ import {
   parseSeriesList,
   parseTextSources,
   streamUrl,
+  formatSubtitleProbe,
   subtitleProbe,
 } from "./catalog";
 import { XtreamError } from "./errors";
@@ -646,7 +647,7 @@ test("a zero duration is unknown, not a useful detail", () => {
   }
 });
 
-test("the subtitle probe names only allowlisted keys and never values", () => {
+test("the subtitle probe reports only allowlisted names, never values or other keys", () => {
   const row = {
     id: "secret-ref-77",
     title: "Private Episode Title",
@@ -658,13 +659,18 @@ test("the subtitle probe names only allowlisted keys and never values", () => {
     subtitles: [{ url: "https://s.example.invalid/y.vtt" }, {}],
     captions: { a: 1 },
     srt: "",
-    tracks: null,
-    cc: 3,
     "203.0.113.9": "value",
+    "Private Title Key": 4,
   };
   const probe = subtitleProbe(row, info);
-  expect(probe).toBe(
-    "ligne [sub:texte] autres 4 · info [subtitles:liste 2, srt:texte vide, captions:objet 1, cc:autre, tracks:vide] autres 1",
+  expect(probe).toEqual({
+    row: ["sub"],
+    info: ["subtitles", "srt", "captions"],
+    others: 6,
+  });
+  const text = formatSubtitleProbe(probe);
+  expect(text).toBe(
+    "ligne [sub] · info [subtitles, srt, captions] · autres champs 6",
   );
   for (const leak of [
     "secret",
@@ -673,29 +679,41 @@ test("the subtitle probe names only allowlisted keys and never values", () => {
     "example",
     "203.0.113.9",
     "https",
+    "url",
+    "liste",
+    "2",
   ])
-    expect(probe).not.toContain(leak);
-  expect(subtitleProbe(undefined, [])).toBe("ligne absent · info absent");
-  expect(subtitleProbe({}, {})).toBe(
-    "ligne [aucun] autres 0 · info [aucun] autres 0",
+    expect(text).not.toContain(leak);
+  expect(formatSubtitleProbe(subtitleProbe(undefined, []))).toBe(
+    "ligne absent · info absent · autres champs 0",
+  );
+  expect(formatSubtitleProbe(subtitleProbe({}, {}))).toBe(
+    "ligne [aucun] · info [aucun] · autres champs 0",
   );
 });
 
-test("movie and episode details carry the subtitle probe", () => {
+test("movie details and duplicate episode rows carry a merged subtitle probe", () => {
   expect(
     parseMovieDetails(
       { info: { name: "M", sub_url: "x" }, movie_data: { stream_id: "15" } },
       "15",
     ).subtitleProbe,
-  ).toBe("ligne [aucun] autres 1 · info [sub_url:texte] autres 1");
+  ).toEqual({ row: [], info: ["sub_url"], others: 2 });
   const details = parseSeriesDetails(
     {
       info: { series_id: "9" },
-      episodes: { "1": [{ id: "40", season: 1, info: { vtt: [] } }] },
+      episodes: {
+        "1": [
+          { id: "40", season: 1 },
+          { id: "40", season: 1, info: { vtt: [] } },
+        ],
+      },
     },
     "9",
   );
-  expect(details.seasons[0].episodes?.[0].subtitleProbe).toBe(
-    "ligne [aucun] autres 3 · info [vtt:liste 0] autres 0",
-  );
+  expect(details.seasons[0].episodes?.[0].subtitleProbe).toEqual({
+    row: [],
+    info: ["vtt"],
+    others: 3,
+  });
 });

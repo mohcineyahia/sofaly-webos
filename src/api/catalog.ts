@@ -64,7 +64,7 @@ export interface MovieDetails {
   backdrop: string | null;
   textSources: TextSources;
   /** Diagnostic only: candidate subtitle field names present in the response. */
-  subtitleProbe: string;
+  subtitleProbe: SubtitleProbe;
 }
 
 export interface Episode {
@@ -75,8 +75,8 @@ export interface Episode {
   title: string | null;
   extension: string | null;
   textSources: TextSources;
-  /** Diagnostic only: candidate subtitle field names present in the episode row. */
-  subtitleProbe: string;
+  /** Diagnostic only: candidate subtitle field names present in the episode rows. */
+  subtitleProbe: SubtitleProbe;
 }
 
 export interface Season {
@@ -422,28 +422,52 @@ const SUBTITLE_KEYS = [
   "external_subs",
 ];
 
-function probeKind(value: unknown) {
-  if (Array.isArray(value)) return `liste ${value.length}`;
-  if (isObject(value)) return `objet ${Object.keys(value).length}`;
-  if (typeof value === "string") return value.trim() ? "texte" : "texte vide";
-  if (value === null || value === undefined) return "vide";
-  return "autre";
-}
-
-function probeHolder(name: string, holder: unknown) {
-  if (!isObject(holder)) return `${name} absent`;
-  const found = SUBTITLE_KEYS.filter((key) => key in holder);
-  const others = Object.keys(holder).length - found.length;
-  const shown = found.map((key) => `${key}:${probeKind(holder[key])}`);
-  return `${name} [${shown.join(", ") || "aucun"}] autres ${others}`;
-}
-
 /**
- * Title-free diagnostic of the metadata already received: which candidate subtitle names
- * are present, with their shape only. No value and no other key name is ever shown.
+ * Diagnostic only: which allowlisted subtitle names the received metadata contains.
+ * `null` means the object itself was missing. Values are never kept.
  */
-export function subtitleProbe(row: unknown, info: unknown) {
-  return `${probeHolder("ligne", row)} · ${probeHolder("info", info)}`;
+export interface SubtitleProbe {
+  row: string[] | null;
+  info: string[] | null;
+  /** How many other field names were present, never which ones. */
+  others: number;
+}
+
+function probeHolder(holder: unknown) {
+  if (!isObject(holder)) return { found: null, others: 0 };
+  const found = SUBTITLE_KEYS.filter((key) => Object.hasOwn(holder, key));
+  return { found, others: Object.keys(holder).length - found.length };
+}
+
+/** Presence-only probe of the metadata already received; no value is read or kept. */
+export function subtitleProbe(row: unknown, info: unknown): SubtitleProbe {
+  const a = probeHolder(row);
+  const b = probeHolder(info);
+  return { row: a.found, info: b.found, others: a.others + b.others };
+}
+
+function mergeNames(a: string[] | null, b: string[] | null) {
+  if (a === null) return b;
+  if (b === null) return a;
+  return SUBTITLE_KEYS.filter((key) => a.includes(key) || b.includes(key));
+}
+
+/** Combines the probes of duplicate rows, so a later row's names are not lost. */
+export function mergeSubtitleProbes(
+  a: SubtitleProbe,
+  b: SubtitleProbe,
+): SubtitleProbe {
+  return {
+    row: mergeNames(a.row, b.row),
+    info: mergeNames(a.info, b.info),
+    others: Math.max(a.others, b.others),
+  };
+}
+
+export function formatSubtitleProbe(probe: SubtitleProbe) {
+  const names = (found: string[] | null) =>
+    found === null ? "absent" : `[${found.join(", ") || "aucun"}]`;
+  return `ligne ${names(probe.row)} · info ${names(probe.info)} · autres champs ${probe.others}`;
 }
 
 function mergeTextSources(a: TextSources, b: TextSources): TextSources {
@@ -632,6 +656,10 @@ export function parseSeriesDetails(
         known.textSources = mergeTextSources(
           known.textSources,
           episode.textSources,
+        );
+        known.subtitleProbe = mergeSubtitleProbes(
+          known.subtitleProbe,
+          episode.subtitleProbe,
         );
       } else {
         // Another season, number, title or file type: the identity is not unambiguous.

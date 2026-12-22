@@ -1,4 +1,5 @@
 import {
+  formatSubtitleProbe,
   getSeriesInfo,
   type Episode,
   type Season,
@@ -116,7 +117,7 @@ export function seriesDetail(app: App, series: Series): Screen {
             id: episode.id,
             extension: episode.extension,
             textSources: episode.textSources,
-            subtitleProbe: episode.subtitleProbe,
+            subtitleProbe: formatSubtitleProbe(episode.subtitleProbe),
           }),
         );
       }),

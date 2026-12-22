@@ -383,8 +383,7 @@ test("the Subtitles panel shows a title-free track diagnostic", async () => {
     { audio: "fr", subtitles: "off" },
     {
       textSources: { status: "listed", eligible: [], ineligible: 1 },
-      subtitleProbe:
-        "ligne [aucun] autres 3 · info [subtitles:liste 1] autres 2",
+      subtitleProbe: "ligne [aucun] · info [subtitles] · autres champs 5",
     },
   );
   await vi.advanceTimersByTimeAsync(50);
@@ -396,7 +395,7 @@ test("the Subtitles panel shows a title-free track diagnostic", async () => {
   press("ok");
   const line = document.querySelector(".player-diagnostic");
   expect(line?.textContent).toBe(
-    "Diagnostic : texte 0 · audio 2 [main/fr, main/en] · fichiers externes listés 0 utilisables, 1 ignorés · mediaId non · conteneur mkv · natif luna indisponible · sauts non demandés 0 · sondage ligne [aucun] autres 3 · info [subtitles:liste 1] autres 2",
+    "Diagnostic : texte 0 · audio 2 [main/fr, main/en] · fichiers externes listés 0 utilisables, 1 ignorés · mediaId non · conteneur mkv · natif luna indisponible · sauts non demandés 0 · sondage ligne [aucun] · info [subtitles] · autres champs 5",
   );
   expect(line?.textContent).not.toContain("Test MKV");
   tracks.push(track("de", "DE"));
