@@ -483,6 +483,8 @@ export function nativeText(
     },
     dispose() {
       disposed = true;
+      // Replies already queued must not continue a sequence or notify the caller.
+      generation++;
       stopDiscovery();
       clearTimeout(detailTimer);
       clearTimeout(selectTimer);

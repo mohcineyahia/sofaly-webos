@@ -378,6 +378,21 @@ test("a track waiting for its delay yields to Off, a newer choice and disposal",
   await vi.advanceTimersByTimeAsync(1000);
   expect(sent()).toHaveLength(7);
   expect(latest).not.toHaveBeenCalled();
+
+  // An enable reply already queued at disposal cannot continue or report.
+  for (const ok of [true, false]) {
+    const other = nativeText(video, () => {}, call);
+    await vi.advanceTimersByTimeAsync(300);
+    const late = vi.fn();
+    other.select({ index: 0, language: "fr" }, late);
+    const queued = replies.at(-1)!;
+    other.dispose();
+    const before = replies.length;
+    queued.answer(ok);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(replies).toHaveLength(before);
+    expect(late).not.toHaveBeenCalled();
+  }
 });
 
 test("native text reports a refused call, a missing media id and a missing bridge", async () => {

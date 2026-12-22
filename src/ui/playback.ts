@@ -1154,6 +1154,12 @@ export function playback(
   });
   video.addEventListener("seeked", () => {
     if (phase !== "ready") return;
+    // An older event delivered while a newer jump is still seeking must not consume that jump.
+    if (video.seeking) {
+      unrequestedSeeks++;
+      if (panel?.name === "subtitles") panel.detail?.();
+      return;
+    }
     // Only the viewer's own jumps re-enable TV text; the TV also reports seeks of its own.
     const requested = seekTarget !== undefined;
     if (!requested) {

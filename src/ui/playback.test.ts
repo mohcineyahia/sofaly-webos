@@ -191,6 +191,12 @@ test("embedded text hidden from the web falls back to the TV pipeline without of
   press("right");
   expect(focused()).toBe("+10 s");
   press("ok");
+  // A TV event delivered while the jump is still seeking must not consume it.
+  Object.defineProperty(video, "seeking", { configurable: true, value: true });
+  video.dispatchEvent(new Event("seeked"));
+  await vi.advanceTimersByTimeAsync(100);
+  expect(sent).toHaveLength(reapplied);
+  Object.defineProperty(video, "seeking", { configurable: true, value: false });
   video.dispatchEvent(new Event("seeked"));
   await vi.advanceTimersByTimeAsync(2000);
   expect(sent.slice(reapplied).map(({ body }) => body)).toEqual([
@@ -205,12 +211,12 @@ test("embedded text hidden from the web falls back to the TV pipeline without of
   const panel = () => document.querySelector(".player-panel")?.textContent;
   expect(panel()).toContain("intégré (TV)");
   expect(panel()).toContain(
-    "natif pistes 2 [eng, fre/srt] champs language,codec +1 autres · abonnement fermé · messages 1 · dernier setSubtitleEnable ok 0:10 · réapplications 1 · sauts non demandés 1",
+    "natif pistes 2 [eng, fre/srt] champs language,codec +1 autres · abonnement fermé · messages 1 · dernier setSubtitleEnable ok 0:10 · réapplications 1 · sauts non demandés 2",
   );
   expect(focused()).toBe("Français · intégré (TV)");
   const focusedButton = document.activeElement;
   video.dispatchEvent(new Event("seeked"));
-  expect(panel()).toContain("sauts non demandés 2");
+  expect(panel()).toContain("sauts non demandés 3");
   expect(document.activeElement).toBe(focusedButton);
   press("up");
   press("up");
