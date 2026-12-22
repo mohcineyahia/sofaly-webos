@@ -112,8 +112,12 @@ function mounted(
 const focused = () => document.activeElement?.textContent;
 
 test("the Subtitles panel shows a title-free track diagnostic", async () => {
+  const tracks = notifying<AudioTrack>([
+    track("fr", "FR", true),
+    track("en", "EN"),
+  ]);
   const { press } = mounted(
-    [track("fr", "FR", true), track("en", "EN")],
+    tracks,
     { audio: "fr", subtitles: "off" },
     { textSources: { status: "listed", eligible: [], ineligible: 1 } },
   );
@@ -129,6 +133,11 @@ test("the Subtitles panel shows a title-free track diagnostic", async () => {
     "Diagnostic : texte 0 · audio 2 [main/fr, main/en] · fichiers externes listés 0 utilisables, 1 ignorés · mediaId non · conteneur mkv",
   );
   expect(line?.textContent).not.toContain("Test MKV");
+  tracks.push(track("de", "DE"));
+  tracks.dispatch("addtrack");
+  expect(document.querySelector(".player-diagnostic")?.textContent).toContain(
+    "audio 3 [main/fr, main/en, main/de]",
+  );
 });
 
 test("audio tracks announced after metadata can start playback", async () => {

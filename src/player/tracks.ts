@@ -143,10 +143,10 @@ export function embeddedTracks(video: HTMLVideoElement) {
   return tracks;
 }
 
-/** A provider-controlled tag, reduced to a short code or "?", never printed verbatim. */
+/** A provider-controlled tag, kept only as a language code with an optional region, else "?". */
 function safeTag(value: unknown) {
   return typeof value === "string" &&
-    /^[A-Za-z]{1,3}(?:[-_][A-Za-z0-9]{1,8})?$/.test(value)
+    /^[A-Za-z]{2,3}(?:[-_](?:[A-Za-z]{2}|\d{3}))?$/.test(value)
     ? value.toLowerCase()
     : value === "" || value === undefined
       ? "∅"

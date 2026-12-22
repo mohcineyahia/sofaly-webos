@@ -27,6 +27,9 @@ test("the track diagnostic lists every track without labels, titles or addresses
     audioTracks: [
       { kind: "main", language: "fr", label: "Private", enabled: true },
       { kind: "provider-kind", language: "", label: "", enabled: false },
+      { kind: "main", language: "The-Matrix", label: "", enabled: false },
+      { kind: "main", language: "abc-12345678", label: "", enabled: false },
+      { kind: "main", language: "pt-BR", label: "", enabled: false },
     ],
     mediaId: "_opaque-media-ref",
   } as unknown as HTMLVideoElement;
@@ -36,13 +39,15 @@ test("the track diagnostic lists every track without labels, titles or addresses
     ineligible: 2,
   });
   expect(line).toBe(
-    "Diagnostic : texte 2 [metadata/fre/disabled/–, subtitles/?/hidden/3] · audio 2 [main/fr, ?/∅] · fichiers externes listés 0 utilisables, 2 ignorés · mediaId oui",
+    "Diagnostic : texte 2 [metadata/fre/disabled/–, subtitles/?/hidden/3] · audio 5 [main/fr, ?/∅, main/?, main/?, main/pt-br] · fichiers externes listés 0 utilisables, 2 ignorés · mediaId oui",
   );
   for (const secret of [
     "Private",
     "example.invalid",
     "opaque",
     "provider-kind",
+    "matrix",
+    "12345678",
   ])
     expect(line).not.toContain(secret);
   expect(trackDiagnostic({} as HTMLVideoElement, { status: "unknown" })).toBe(

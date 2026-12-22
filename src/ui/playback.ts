@@ -506,7 +506,7 @@ export function playback(
   }
 
   function refreshAudio() {
-    if (panel?.name === "audio") panel.refresh();
+    if (panel?.name === "audio" || panel?.name === "subtitles") panel.refresh();
     updateNotice();
   }
 
