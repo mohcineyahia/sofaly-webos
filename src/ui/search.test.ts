@@ -111,6 +111,60 @@ test.each([false, true])(
   },
 );
 
+test("a failed retry removes the final ambiguous title from Search and the section", async () => {
+  const { app, fake } = await detailFixture();
+  const press = app.stack.handleKey.bind(app.stack);
+  try {
+    fake.override("get_series_categories", {
+      body: [{ category_id: "10" }, { category_id: "12" }],
+    });
+    fake.override("get_series", (id) =>
+      id === null
+        ? { body: [] }
+        : id === "10"
+          ? { body: [{ series_id: "2", name: "Série A" }] }
+          : { body: { invalid: true } },
+    );
+    const parent = section(app, "series", {
+      open: (title) => seriesDetail(app, title),
+    });
+    app.stack.push(parent);
+    await expectFocus("Tout");
+    press("left");
+    press("ok");
+    press("ok");
+    typePrefix("s", "Terminé");
+    press("down");
+    expect(focused()).toBe("Série : Série A");
+
+    fake.override("get_series", (id) => ({
+      body:
+        id === null
+          ? []
+          : [
+              { series_id: "2", name: "Série A" },
+              { series_id: "2", name: "Série B" },
+            ],
+    }));
+    press("down");
+    press("ok");
+    await vi.waitFor(() =>
+      expect(status()).toBe("Le catalogue est indisponible."),
+    );
+    expect(document.querySelector(".search")?.textContent).not.toContain(
+      "Série : Série A",
+    );
+    press("back");
+    expect(focused()).toBe("Rechercher");
+    expect(parent.element.querySelector(".tile")).toBeNull();
+    expect(parent.element.querySelector(".status-message")?.textContent).toBe(
+      "La réponse du serveur est inutilisable.",
+    );
+  } finally {
+    await fake.close();
+  }
+});
+
 test.each([false, true])(
   "a retry preserves a result moved to another page while detail is open (%s)",
   async (openDetail) => {

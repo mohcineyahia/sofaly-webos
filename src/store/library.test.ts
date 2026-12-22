@@ -163,14 +163,18 @@ test("category responses cannot restore a reference quarantined in another categ
       id === null
         ? []
         : id === "01"
-          ? [{ stream_id: "015", name: "One" }]
-          : [{ stream_id: "015", name: "Two" }],
+          ? [{ stream_id: "016", name: "One" }]
+          : [{ stream_id: "016", name: "Two" }],
   }));
   const kept = await library.load("movies", { refresh: true });
   expect(kept.refreshError?.kind).toBe("invalid");
-  expect(kept.titles.items.map((title) => title.id)).toEqual(["016"]);
-  await expect(setup().library.load("movies")).rejects.toMatchObject({
-    kind: "invalid",
+  expect(kept.titles.items).toEqual([]);
+  expect(kept.fresh).toBe(false);
+  const uncached = await setup().library.load("movies");
+  expect(uncached).toMatchObject({
+    refreshError: { kind: "invalid" },
+    titles: { items: [] },
+    stored: false,
   });
 });
 

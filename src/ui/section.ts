@@ -402,13 +402,16 @@ export function section(
     if (titles.length === 0) {
       status.set({
         kind: "notice",
-        message: shelf.titles.categoryOnly
-          ? "Aucun titre trouvé dans les listes disponibles."
-          : shelf.titles.omitted > 0
-            ? "Aucun titre utilisable ici : des entrées illisibles ont été ignorées, la liste est incomplète."
-            : category
-              ? "Aucun titre dans cette catégorie."
-              : "Aucun titre dans cette section.",
+        message:
+          shelf.refreshError && shelf.titles.items.length === 0
+            ? failureMessage(shelf.refreshError)
+            : shelf.titles.categoryOnly
+              ? "Aucun titre trouvé dans les listes disponibles."
+              : shelf.titles.omitted > 0
+                ? "Aucun titre utilisable ici : des entrées illisibles ont été ignorées, la liste est incomplète."
+                : category
+                  ? "Aucun titre dans cette catégorie."
+                  : "Aucun titre dans cette section.",
       });
       grid.replaceChildren(status.element);
       zone = "strip";

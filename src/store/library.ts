@@ -196,8 +196,15 @@ export class Library {
           : new XtreamError("invalid");
       // Re-read: writing the categories may have evicted the stored titles.
       const fallback = readFallback();
-      if (fallback && (!invalid || fallback.data.items.length > 0))
-        return this.shelf(kind, categoryList, fallback, error);
+      if (fallback) return this.shelf(kind, categoryList, fallback, error);
+      // A section may still show a previous partial result that was never cached.
+      if (data?.conflictingIds)
+        return this.shelf(
+          kind,
+          categoryList,
+          { data, savedAt: Date.now(), fresh: false, stored: false },
+          error,
+        );
       throw error;
     } finally {
       request.done();
