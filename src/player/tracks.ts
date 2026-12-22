@@ -1,4 +1,4 @@
-import type { TextSource } from "../api/catalog";
+import type { TextSource, TextSources } from "../api/catalog";
 
 export const TRACK_TIMEOUT_MS = 5000;
 
@@ -141,6 +141,58 @@ export function embeddedTracks(video: HTMLVideoElement) {
     if (track.mode !== "hidden") track.mode = "hidden";
   }
   return tracks;
+}
+
+/** A provider-controlled tag, reduced to a short code or "?", never printed verbatim. */
+function safeTag(value: unknown) {
+  return typeof value === "string" &&
+    /^[A-Za-z]{1,3}(?:[-_][A-Za-z0-9]{1,8})?$/.test(value)
+    ? value.toLowerCase()
+    : value === "" || value === undefined
+      ? "∅"
+      : "?";
+}
+
+const TRACK_KINDS = new Set([
+  "",
+  "main",
+  "alternative",
+  "translation",
+  "commentary",
+  "descriptions",
+  "main-desc",
+  "subtitles",
+  "captions",
+  "chapters",
+  "metadata",
+  "sign",
+]);
+
+/**
+ * Title-free, address-free summary of what the player exposes, read aloud by the owner
+ * when subtitles are missing: every text and audio track (kind, language, mode, cues),
+ * the external files the provider listed, and whether webOS assigned a media ID.
+ */
+export function trackDiagnostic(video: HTMLVideoElement, sources: TextSources) {
+  const kind = (value: string) => (TRACK_KINDS.has(value) ? value || "∅" : "?");
+  const text = Array.from(video.textTracks ?? []).map(
+    (track) =>
+      `${kind(track.kind)}/${safeTag(track.language)}/${track.mode}/${track.cues?.length ?? "–"}`,
+  );
+  const audio = audioTracks(video).map(
+    (track) => `${kind(track.kind)}/${safeTag(track.language)}`,
+  );
+  const external =
+    sources.status === "listed"
+      ? `listés ${sources.eligible.length} utilisables, ${sources.ineligible} ignorés`
+      : "non listés";
+  const media = (video as { mediaId?: unknown }).mediaId;
+  return [
+    `Diagnostic : texte ${text.length}${text.length ? ` [${text.join(", ")}]` : ""}`,
+    `audio ${audio.length}${audio.length ? ` [${audio.join(", ")}]` : ""}`,
+    `fichiers externes ${external}`,
+    `mediaId ${typeof media === "string" && media ? "oui" : "non"}`,
+  ].join(" · ");
 }
 
 function timestamp(raw: string) {

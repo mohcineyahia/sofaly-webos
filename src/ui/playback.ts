@@ -17,6 +17,7 @@ import {
   readSidecar,
   requestAudio,
   TRACK_TIMEOUT_MS,
+  trackDiagnostic,
   type AudioTrack,
   type Cue,
   type SubtitleChoice,
@@ -749,7 +750,10 @@ export function playback(
     const info = document.createElement("p");
     info.setAttribute("role", "status");
     const buttons = document.createElement("div");
-    content.append(heading, info, buttons);
+    const diagnostic = document.createElement("small");
+    diagnostic.className = "player-diagnostic";
+    diagnostic.hidden = name !== "subtitles";
+    content.append(heading, info, diagnostic, buttons);
     layer.append(content);
     const list = new FocusList([]);
     type TrackOption =
@@ -792,6 +796,8 @@ export function playback(
       const previousOption = list.current && trackOptions.get(list.current);
       let activeIndex = -1;
       adjustment = false;
+      if (name === "subtitles")
+        diagnostic.textContent = `${trackDiagnostic(video, item.textSources)} · conteneur ${/^[a-z0-9]{1,5}$/.test(item.extension) ? item.extension : "?"}`;
       if (troublesome) {
         info.textContent = selectionMessage(name as Channel);
         next.push(

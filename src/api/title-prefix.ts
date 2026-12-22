@@ -19,9 +19,16 @@ export function matchesWordStart(
   normalizedQuery: string,
 ) {
   if (!normalizedQuery) return false;
-  for (let i = 0; i < normalizedTitle.length; i++) {
-    if (i > 0 && WORD.test(normalizedTitle[i - 1])) continue;
-    if (normalizedTitle.startsWith(normalizedQuery, i)) return true;
+  let offset = 0;
+  let previous = "";
+  for (const char of normalizedTitle) {
+    if (
+      !WORD.test(previous) &&
+      normalizedTitle.startsWith(normalizedQuery, offset)
+    )
+      return true;
+    previous = char;
+    offset += char.length;
   }
   return false;
 }

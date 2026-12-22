@@ -1,5 +1,54 @@
 import { expect, test } from "vitest";
-import { cueAt, parseSubtitles, preferredAudio } from "./tracks";
+import {
+  cueAt,
+  parseSubtitles,
+  preferredAudio,
+  trackDiagnostic,
+} from "./tracks";
+
+test("the track diagnostic lists every track without labels, titles or addresses", () => {
+  const video = {
+    textTracks: [
+      {
+        kind: "metadata",
+        language: "fre",
+        label: "Private title",
+        mode: "disabled",
+        cues: null,
+      },
+      {
+        kind: "subtitles",
+        language: "https://example.invalid/",
+        label: "",
+        mode: "hidden",
+        cues: { length: 3 },
+      },
+    ],
+    audioTracks: [
+      { kind: "main", language: "fr", label: "Private", enabled: true },
+      { kind: "provider-kind", language: "", label: "", enabled: false },
+    ],
+    mediaId: "_opaque-media-ref",
+  } as unknown as HTMLVideoElement;
+  const line = trackDiagnostic(video, {
+    status: "listed",
+    eligible: [],
+    ineligible: 2,
+  });
+  expect(line).toBe(
+    "Diagnostic : texte 2 [metadata/fre/disabled/–, subtitles/?/hidden/3] · audio 2 [main/fr, ?/∅] · fichiers externes listés 0 utilisables, 2 ignorés · mediaId oui",
+  );
+  for (const secret of [
+    "Private",
+    "example.invalid",
+    "opaque",
+    "provider-kind",
+  ])
+    expect(line).not.toContain(secret);
+  expect(trackDiagnostic({} as HTMLVideoElement, { status: "unknown" })).toBe(
+    "Diagnostic : texte 0 · audio 0 · fichiers externes non listés · mediaId non",
+  );
+});
 
 test("the unique designated main default wins regardless of list order", () => {
   const fr = { kind: "main", language: "fra", label: "FR", enabled: true };
