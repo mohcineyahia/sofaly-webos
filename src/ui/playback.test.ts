@@ -195,7 +195,7 @@ test("embedded text hidden from the web falls back to the TV pipeline without of
   const panel = () => document.querySelector(".player-panel")?.textContent;
   expect(panel()).toContain("intégré (TV)");
   expect(panel()).toContain(
-    "natif pistes 2 [eng, fre] · abonnement fermé · messages 1 · dernier selectTrack ok 0:40 · réapplications 2",
+    "natif pistes 2 [eng, fre] champs language · abonnement fermé · messages 1 · dernier selectTrack ok 0:40 · réapplications 2",
   );
   expect(focused()).toBe("Français · intégré (TV)");
   video.dispatchEvent(new Event("seeked"));

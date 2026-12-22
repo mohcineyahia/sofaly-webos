@@ -39,9 +39,26 @@ test("source info yields indexed tracks and blanks unknown languages", () => {
       },
     }),
   ).toEqual([
-    { index: 0, language: "fre" },
-    { index: 1, language: "" },
-    { index: 2, language: "" },
+    { index: 0, language: "fre", format: "", fields: ["language"] },
+    { index: 1, language: "", format: "", fields: ["language"] },
+    { index: 2, language: "", format: "", fields: [] },
+  ]);
+  expect(
+    nativeTracksOf({
+      sourceInfo: {
+        programInfo: [
+          {
+            subtitleTrackInfo: [
+              { language: "fre", codec: "S_TEXT/ASS", private_title: "x" },
+              { language: "eng", type: "Private Title" },
+            ],
+          },
+        ],
+      },
+    })?.map(({ format, fields }) => [format, fields]),
+  ).toEqual([
+    ["s_text/ass", ["language", "codec", "private_title"]],
+    ["?", ["language", "type"]],
   ]);
   expect(nativeTracksOf({ returnValue: true })).toBeUndefined();
   expect(nativeTracksOf({ sourceInfo: { programInfo: [{}] } })).toBeUndefined();

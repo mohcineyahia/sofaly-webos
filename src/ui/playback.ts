@@ -909,7 +909,7 @@ export function playback(
       adjustment = false;
       if (name === "subtitles") {
         const nativeLanguages = native?.tracks.length
-          ? ` [${native.tracks.map((track) => safeTag(track.language)).join(", ")}]`
+          ? ` [${native.tracks.map((track) => `${safeTag(track.language)}${track.format ? `/${track.format}` : ""}`).join(", ")}] champs ${native.tracks[0].fields?.join(",") || "aucun"}`
           : "";
         diagnostic.textContent = `${trackDiagnostic(video, item.textSources)} · conteneur ${/^[a-z0-9]{1,5}$/.test(item.extension) ? item.extension : "?"} · natif ${native?.status ?? "inactif"}${nativeLanguages}${native?.detail ? ` · ${native.detail}` : ""}`;
       }

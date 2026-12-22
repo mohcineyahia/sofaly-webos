@@ -42,7 +42,27 @@ export function palmLuna(): LunaCall | undefined {
   };
 }
 
-export type NativeTextTrack = { index: number; language: string };
+export type NativeTextTrack = {
+  index: number;
+  language: string;
+  /** A short codec or type reported by the TV, "?" when unreadable, "" when absent. */
+  format?: string;
+  /** Field names reported for this track, for the diagnostic line only. */
+  fields?: string[];
+};
+
+const FORMAT_KEYS = ["codec", "codecType", "type", "format", "subtitleType"];
+
+function formatOf(track: Record<string, unknown>) {
+  for (const key of FORMAT_KEYS) {
+    const value = track[key];
+    if (typeof value === "number" && Number.isInteger(value))
+      return String(value);
+    if (typeof value === "string" && value)
+      return /^[A-Za-z0-9_./-]{1,16}$/.test(value) ? value.toLowerCase() : "?";
+  }
+  return "";
+}
 
 /** The embedded text tracks announced in a pipeline message, if it describes the source. */
 export function nativeTracksOf(message: LunaMessage) {
@@ -56,11 +76,19 @@ export function nativeTracksOf(message: LunaMessage) {
   if (!Array.isArray(program.subtitleTrackInfo)) return undefined;
   const list = program.subtitleTrackInfo as unknown[];
   return list.map((track, index): NativeTextTrack => {
-    const language = (track as { language?: unknown } | null)?.language;
+    const info =
+      track && typeof track === "object"
+        ? (track as Record<string, unknown>)
+        : {};
+    const language = info.language;
     return {
       index,
       language:
         typeof language === "string" && language !== "(null)" ? language : "",
+      format: formatOf(info),
+      fields: Object.keys(info)
+        .filter((key) => /^[A-Za-z][A-Za-z0-9_]{0,23}$/.test(key))
+        .slice(0, 8),
     };
   });
 }
