@@ -150,7 +150,15 @@ export function nativeText(
           if (disposed) return;
           const found = nativeTracksOf(message);
           if (found) {
-            tracks = found;
+            // Keep identities stable so an open panel keeps its focus.
+            tracks = found.map(
+              (track) =>
+                tracks.find(
+                  (known) =>
+                    known.index === track.index &&
+                    known.language === track.language,
+                ) ?? track,
+            );
             status = `pistes ${found.length}`;
             onTracks();
           } else if (

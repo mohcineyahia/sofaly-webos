@@ -111,15 +111,25 @@ function mounted(
 
 const focused = () => document.activeElement?.textContent;
 
-function stubPalm() {
-  const sent: { uri: string; body: Record<string, unknown> }[] = [];
+function stubPalm(hold = false) {
+  const sent: {
+    uri: string;
+    body: Record<string, unknown>;
+    reply: (ok: boolean) => void;
+  }[] = [];
   vi.stubGlobal(
     "PalmServiceBridge",
     class {
       onservicecallback: ((text: string) => void) | null = null;
       call(uri: string, payload: string) {
         const body = JSON.parse(payload) as Record<string, unknown>;
-        sent.push({ uri, body });
+        sent.push({
+          uri,
+          body,
+          reply: (ok) =>
+            this.onservicecallback?.(JSON.stringify({ returnValue: ok })),
+        });
+        if (hold && !uri.endsWith("/subscribe")) return;
         const reply = uri.endsWith("/subscribe")
           ? {
               sourceInfo: {
@@ -216,6 +226,64 @@ test("an eligible external file stays ahead of TV-drawn embedded text", async ()
   ]);
   press("green");
   expect(focused()).toBe("Français · fichier externe");
+});
+
+test("switching to TV-drawn text shows one layer and a seek cannot undo a pending Off", async () => {
+  const sent = stubPalm(true);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      async () => new Response("WEBVTT\n\n00:10.000 --> 00:12.000\nSidecar FR"),
+    ),
+  );
+  const { caption, press, seeked, video } = mounted(
+    [track("fr", "FR", true)],
+    { audio: "fr", subtitles: "fr" },
+    {
+      textSources: {
+        status: "listed",
+        eligible: [
+          {
+            language: "fr",
+            format: "vtt",
+            url: `${fixture.fake.origin}/fixture/fr.vtt`,
+          },
+        ],
+        ineligible: 0,
+      },
+    },
+  );
+  await vi.advanceTimersByTimeAsync(50);
+  Object.assign(video, { mediaId: "_media" });
+  await vi.advanceTimersByTimeAsync(300);
+  seeked(10);
+  expect(caption().textContent).toBe("Sidecar FR");
+  press("green");
+  expect(focused()).toBe("Français · fichier externe");
+  press("down");
+  expect(focused()).toBe("Anglais · intégré (TV)");
+  press("ok");
+  expect(caption().hidden).toBe(true);
+  sent.at(-1)!.reply(true);
+  expect(sent.at(-1)?.body).toEqual({
+    mediaId: "_media",
+    type: "text",
+    index: 0,
+  });
+  sent.at(-1)!.reply(true);
+  press("up");
+  press("up");
+  expect(focused()).toBe("Désactiver");
+  press("ok");
+  const pending = sent.length;
+  expect(sent.at(-1)?.body).toEqual({ mediaId: "_media", enable: false });
+  seeked(11);
+  expect(sent).toHaveLength(pending);
+  sent.at(-1)!.reply(true);
+  expect(document.querySelector(".player-panel")?.textContent).toContain(
+    "Sous-titres désactivés",
+  );
+  expect(caption().hidden).toBe(true);
 });
 
 test("an unusable external file leaves the TV-drawn track on screen", async () => {

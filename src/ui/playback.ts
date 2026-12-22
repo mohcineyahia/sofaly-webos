@@ -172,6 +172,7 @@ export function playback(
   let textNote = "";
   let playbackNote = "";
   let viewerSelectedText = false;
+  let captionSuspended = false;
   let native: NativeText | undefined;
   const inventory = new AbortController();
   let observedAudio: ReturnType<typeof audioInventory>;
@@ -360,6 +361,7 @@ export function playback(
     const text =
       phase === "ready" &&
       subtitles &&
+      !captionSuspended &&
       !video.seeking &&
       seekTarget === undefined
         ? cueAt(cues, video.currentTime, offset)
@@ -765,6 +767,7 @@ export function playback(
           cues = ready;
           cueCount =
             choice?.kind === "embedded" ? (choice.track.cues?.length ?? 0) : 0;
+          captionSuspended = false;
           renderCaption();
           committed = true;
           confirm();
@@ -773,7 +776,12 @@ export function playback(
         let touchedNative = false;
         // An unconfirmed native step must not outlive its request: match the TV to the UI.
         signal.addEventListener("abort", () => {
-          if (touchedNative && !committed)
+          if (committed) return;
+          if (captionSuspended) {
+            captionSuspended = false;
+            renderCaption();
+          }
+          if (touchedNative)
             native?.select(
               subtitles?.kind === "native" ? subtitles.track : null,
               () => {},
@@ -795,6 +803,9 @@ export function playback(
           if (!native) reject();
           else {
             touchedNative = true;
+            // Only one layer: stop drawing page cues before the TV may draw its own.
+            captionSuspended = true;
+            renderCaption();
             native.select(
               choice.track,
               answered(() => use([])),
@@ -1107,7 +1118,7 @@ export function playback(
     if (!video.paused) watchPlayback();
     updateClock();
     renderCaption();
-    if (subtitles?.kind === "native") native?.reapply();
+    if (subtitles?.kind === "native" && !updates.subtitles) native?.reapply();
   });
   video.addEventListener("waiting", () => {
     if (phase !== "ready" || seekTarget !== undefined || video.paused) return;

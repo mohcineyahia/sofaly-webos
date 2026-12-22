@@ -71,6 +71,15 @@ test("native text waits for a media id, lists tracks and selects through the pip
   });
   expect(text.status).toBe("pistes 2");
   expect(text.tracks.map((track) => track.language)).toEqual(["eng", "fre"]);
+  const announced = text.tracks;
+  luna.listeners.get("subscribe")!({
+    sourceInfo: {
+      programInfo: [
+        { subtitleTrackInfo: [{ language: "eng" }, { language: "fre" }] },
+      ],
+    },
+  });
+  expect(text.tracks[1]).toBe(announced[1]);
 
   const done = vi.fn();
   text.select(text.tracks[1], done);
