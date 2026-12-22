@@ -47,22 +47,42 @@ export type NativeTextTrack = {
   language: string;
   /** A short codec or type reported by the TV, "?" when unreadable, "" when absent. */
   format?: string;
-  /** Field names reported for this track, for the diagnostic line only. */
+  /** Known schema field names reported for this track, for the diagnostic line only. */
   fields?: string[];
+  /** How many other field names the track reported; their names are never shown. */
+  otherFields?: number;
 };
 
 // Codec identifiers only: any other value, even code-shaped, is shown as "?".
-const FORMATS = new Set(
+const CODECS = new Set(
   (
     "srt subrip ass ssa s_text/ass s_text/ssa s_text/utf8 s_text/webvtt webvtt vtt " +
     "pgs s_hdmv/pgs hdmv_pgs_subtitle dvdsub dvd_subtitle s_vobsub vobsub dvbsub " +
-    "dvb_subtitle mov_text tx3g ttml smi sami text bitmap image"
+    "dvb_subtitle mov_text tx3g ttml smi sami"
   ).split(" "),
 );
+const GENERIC = new Set(["text", "bitmap", "image"]);
 const FORMAT_KEYS = ["codec", "codecType", "format", "subtitleType", "type"];
+// Only these field names are shown; an unexpected key could carry a private name.
+const KNOWN_FIELDS = new Set([
+  "language",
+  "index",
+  "id",
+  "pid",
+  "trackId",
+  ...FORMAT_KEYS,
+  "title",
+  "name",
+  "default",
+  "forced",
+  "external",
+]);
 
 function formatOf(track: Record<string, unknown>) {
   let present = false;
+  let generic = "";
+  let code = "";
+  // A named codec anywhere wins over a generic label or a numeric code.
   for (const key of FORMAT_KEYS) {
     const value = track[key];
     if (value === undefined || value === null || value === "") continue;
@@ -72,12 +92,16 @@ function formatOf(track: Record<string, unknown>) {
       Number.isInteger(value) &&
       value >= 0 &&
       value < 256
-    )
-      return String(value);
-    if (typeof value === "string" && FORMATS.has(value.toLowerCase()))
-      return value.toLowerCase();
+    ) {
+      code ||= String(value);
+      continue;
+    }
+    if (typeof value !== "string") continue;
+    const lower = value.toLowerCase();
+    if (CODECS.has(lower)) return lower;
+    if (GENERIC.has(lower)) generic ||= lower;
   }
-  return present ? "?" : "";
+  return generic || code || (present ? "?" : "");
 }
 
 /** The embedded text tracks announced in a pipeline message, if it describes the source. */
@@ -97,14 +121,15 @@ export function nativeTracksOf(message: LunaMessage) {
         ? (track as Record<string, unknown>)
         : {};
     const language = info.language;
+    const keys = Object.keys(info);
+    const fields = keys.filter((key) => KNOWN_FIELDS.has(key));
     return {
       index,
       language:
         typeof language === "string" && language !== "(null)" ? language : "",
       format: formatOf(info),
-      fields: Object.keys(info)
-        .filter((key) => /^[A-Za-z][A-Za-z0-9_]{0,23}$/.test(key))
-        .slice(0, 8),
+      fields,
+      otherFields: keys.length - fields.length,
     };
   });
 }

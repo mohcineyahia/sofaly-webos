@@ -39,9 +39,21 @@ test("source info yields indexed tracks and blanks unknown languages", () => {
       },
     }),
   ).toEqual([
-    { index: 0, language: "fre", format: "", fields: ["language"] },
-    { index: 1, language: "", format: "", fields: ["language"] },
-    { index: 2, language: "", format: "", fields: [] },
+    {
+      index: 0,
+      language: "fre",
+      format: "",
+      fields: ["language"],
+      otherFields: 0,
+    },
+    {
+      index: 1,
+      language: "",
+      format: "",
+      fields: ["language"],
+      otherFields: 0,
+    },
+    { index: 2, language: "", format: "", fields: [], otherFields: 0 },
   ]);
   expect(
     nativeTracksOf({
@@ -58,16 +70,22 @@ test("source info yields indexed tracks and blanks unknown languages", () => {
                 format: "PGS",
               },
               { language: "ita", codec: "nas01" },
+              { codecType: "text", format: "S_TEXT/ASS" },
+              { codecType: 3, type: "text" },
+              { codecType: 3 },
             ],
           },
         ],
       },
-    })?.map(({ format, fields }) => [format, fields]),
+    })?.map(({ format, fields, otherFields }) => [format, fields, otherFields]),
   ).toEqual([
-    ["s_text/ass", ["language", "codec", "private_title"]],
-    ["?", ["language", "type"]],
-    ["pgs", ["language", "codec", "type", "format"]],
-    ["?", ["language", "codec"]],
+    ["s_text/ass", ["language", "codec"], 1],
+    ["?", ["language", "type"], 0],
+    ["pgs", ["language", "codec", "type", "format"], 0],
+    ["?", ["language", "codec"], 0],
+    ["s_text/ass", ["codecType", "format"], 0],
+    ["text", ["codecType", "type"], 0],
+    ["3", ["codecType"], 0],
   ]);
   expect(nativeTracksOf({ returnValue: true })).toBeUndefined();
   expect(nativeTracksOf({ sourceInfo: { programInfo: [{}] } })).toBeUndefined();

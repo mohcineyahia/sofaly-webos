@@ -855,9 +855,17 @@ export function playback(
     diagnostic.className = "player-diagnostic";
     diagnostic.hidden = name !== "subtitles";
     // Counter-only updates touch this line alone, so focused buttons are never rebuilt.
+    const nativeFields = (tracks: readonly NativeTextTrack[]) => {
+      const names = [...new Set(tracks.flatMap((track) => track.fields ?? []))];
+      const others = Math.max(
+        0,
+        ...tracks.map((track) => track.otherFields ?? 0),
+      );
+      return `${names.join(",") || "aucun"}${others ? ` +${others} autres` : ""}`;
+    };
     const renderDiagnostic = () => {
       const nativeLanguages = native?.tracks.length
-        ? ` [${native.tracks.map((track) => `${safeTag(track.language)}${track.format ? `/${track.format}` : ""}`).join(", ")}] champs ${native.tracks[0].fields?.join(",") || "aucun"}`
+        ? ` [${native.tracks.map((track) => `${safeTag(track.language)}${track.format ? `/${track.format}` : ""}`).join(", ")}] champs ${nativeFields(native.tracks)}`
         : "";
       diagnostic.textContent = `${trackDiagnostic(video, item.textSources)} · conteneur ${/^[a-z0-9]{1,5}$/.test(item.extension) ? item.extension : "?"} · natif ${native?.status ?? "inactif"}${nativeLanguages}${native?.detail ? ` · ${native.detail}` : ""} · sauts non demandés ${unrequestedSeeks}`;
     };

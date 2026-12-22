@@ -137,7 +137,7 @@ function stubPalm(hold = false) {
                   {
                     subtitleTrackInfo: [
                       { language: "eng" },
-                      { language: "fre" },
+                      { language: "fre", codec: "srt", private_title: "x" },
                     ],
                   },
                 ],
@@ -205,7 +205,7 @@ test("embedded text hidden from the web falls back to the TV pipeline without of
   const panel = () => document.querySelector(".player-panel")?.textContent;
   expect(panel()).toContain("intégré (TV)");
   expect(panel()).toContain(
-    "natif pistes 2 [eng, fre] champs language · abonnement fermé · messages 1 · dernier setSubtitleEnable ok 0:10 · réapplications 1 · sauts non demandés 1",
+    "natif pistes 2 [eng, fre/srt] champs language,codec +1 autres · abonnement fermé · messages 1 · dernier setSubtitleEnable ok 0:10 · réapplications 1 · sauts non demandés 1",
   );
   expect(focused()).toBe("Français · intégré (TV)");
   const focusedButton = document.activeElement;
