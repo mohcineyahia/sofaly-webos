@@ -114,6 +114,7 @@ const DISCOVERY_MS = 30_000;
 const MAX_RETRIES = 3;
 const MAX_MESSAGES = 30;
 const DETAIL_MS = 1000;
+const SELECT_DELAY_MS = 500;
 
 export interface NativeText {
   readonly tracks: readonly NativeTextTrack[];
@@ -170,6 +171,7 @@ export function nativeText(
   let poll: ReturnType<typeof setInterval> | undefined;
   let deadline: ReturnType<typeof setTimeout> | undefined;
   let detailTimer: ReturnType<typeof setTimeout> | undefined;
+  let selectTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** Refreshes an open panel at most once per second while pipeline messages stream in. */
   function detailSoon() {
@@ -404,15 +406,21 @@ export function nativeText(
         { enable: true },
         current((enabled) => {
           if (!enabled) return fail();
-          request(
-            "selectTrack",
-            { type: "text", index: track.index },
-            current((selected) => {
-              if (!selected) return fail();
-              applied = track;
-              done(true);
-            }),
-          );
+          // The working reference waits before choosing the track; the TV may reset it otherwise.
+          clearTimeout(selectTimer);
+          selectTimer = setTimeout(() => {
+            selectTimer = undefined;
+            if (disposed || run !== generation) return;
+            request(
+              "selectTrack",
+              { type: "text", index: track.index },
+              current((selected) => {
+                if (!selected) return fail();
+                applied = track;
+                done(true);
+              }),
+            );
+          }, SELECT_DELAY_MS);
         }),
       );
     },
@@ -424,7 +432,8 @@ export function nativeText(
       if (!applied) return;
       reapplied++;
       onDetail();
-      restore();
+      // Like the working reference: only turn the text back on, never choose the track again.
+      request("setSubtitleEnable", { enable: true });
     },
     retry() {
       if (!this.canRetry) return;
@@ -444,6 +453,7 @@ export function nativeText(
       disposed = true;
       stopDiscovery();
       clearTimeout(detailTimer);
+      clearTimeout(selectTimer);
       subscription = undefined;
       for (const cancel of pending) cancel();
       pending.clear();

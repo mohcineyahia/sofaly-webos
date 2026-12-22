@@ -53,7 +53,6 @@ type Selection = {
 
 const NAMES = { audio: "Audio", subtitles: "Sous-titres", timing: "Décalage" };
 const MEDIA_TIMEOUT_MS = 10_000;
-const NATIVE_RETOUCH_MS = 1500;
 
 function trackLabel(
   track: { language: string; label?: string },
@@ -174,19 +173,12 @@ export function playback(
   let playbackNote = "";
   let viewerSelectedText = false;
   let captionSuspended = false;
-  let nativeRetouch: ReturnType<typeof setTimeout> | undefined;
+  let unrequestedSeeks = 0;
 
-  /** After a seek the TV may drop its text: send the confirmed track now and once more later. */
+  /** After a viewer's seek the TV may hide its text: turn it back on once. */
   function reapplyNative() {
-    clearTimeout(nativeRetouch);
-    const ready = () =>
-      subtitles?.kind === "native" && updates.subtitles?.state !== "pending";
-    if (!ready()) return;
-    native?.reapply();
-    nativeRetouch = setTimeout(() => {
-      nativeRetouch = undefined;
-      if (!disposed && ready()) native?.reapply();
-    }, NATIVE_RETOUCH_MS);
+    if (subtitles?.kind === "native" && updates.subtitles?.state !== "pending")
+      native?.reapply();
   }
   let native: NativeText | undefined;
   const inventory = new AbortController();
@@ -867,7 +859,7 @@ export function playback(
       const nativeLanguages = native?.tracks.length
         ? ` [${native.tracks.map((track) => `${safeTag(track.language)}${track.format ? `/${track.format}` : ""}`).join(", ")}] champs ${native.tracks[0].fields?.join(",") || "aucun"}`
         : "";
-      diagnostic.textContent = `${trackDiagnostic(video, item.textSources)} · conteneur ${/^[a-z0-9]{1,5}$/.test(item.extension) ? item.extension : "?"} · natif ${native?.status ?? "inactif"}${nativeLanguages}${native?.detail ? ` · ${native.detail}` : ""}`;
+      diagnostic.textContent = `${trackDiagnostic(video, item.textSources)} · conteneur ${/^[a-z0-9]{1,5}$/.test(item.extension) ? item.extension : "?"} · natif ${native?.status ?? "inactif"}${nativeLanguages}${native?.detail ? ` · ${native.detail}` : ""} · sauts non demandés ${unrequestedSeeks}`;
     };
     content.append(heading, info, diagnostic, buttons);
     layer.append(content);
@@ -1126,7 +1118,6 @@ export function playback(
       clearWatchdog();
       inventory.abort();
       native?.dispose();
-      clearTimeout(nativeRetouch);
       if (frame !== undefined) cancelAnimationFrame(frame);
       retire("audio");
       retire("subtitles");
@@ -1155,13 +1146,19 @@ export function playback(
   });
   video.addEventListener("seeked", () => {
     if (phase !== "ready") return;
+    // Only the viewer's own jumps re-enable TV text; the TV also reports seeks of its own.
+    const requested = seekTarget !== undefined;
+    if (!requested) {
+      unrequestedSeeks++;
+      if (panel?.name === "subtitles") panel.detail?.();
+    }
     clearWatchdog();
     seekTarget = undefined;
     lastProgress = video.currentTime;
     if (!video.paused) watchPlayback();
     updateClock();
     renderCaption();
-    reapplyNative();
+    if (requested) reapplyNative();
   });
   video.addEventListener("waiting", () => {
     if (phase !== "ready" || seekTarget !== undefined || video.paused) return;

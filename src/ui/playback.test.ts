@@ -161,6 +161,13 @@ test("embedded text hidden from the web falls back to the TV pipeline without of
   await vi.advanceTimersByTimeAsync(50);
   Object.assign(video, { mediaId: "_media" });
   await vi.advanceTimersByTimeAsync(300);
+  // The track is chosen only 500 ms after the text is switched on, like the working reference.
+  expect(sent.map(({ uri }) => uri)).toEqual([
+    "luna://com.webos.media/subscribe",
+    "luna://com.webos.media/unsubscribe",
+    "luna://com.webos.media/setSubtitleEnable",
+  ]);
+  await vi.advanceTimersByTimeAsync(500);
   expect(sent.map(({ uri, body }) => [uri, body])).toEqual([
     [
       "luna://com.webos.media/subscribe",
@@ -177,15 +184,18 @@ test("embedded text hidden from the web falls back to the TV pipeline without of
     ],
   ]);
   const reapplied = sent.length;
-  Object.assign(video, { currentTime: 40 });
   video.dispatchEvent(new Event("seeked"));
-  await vi.advanceTimersByTimeAsync(0);
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(sent).toHaveLength(reapplied);
+  press("ok");
+  press("right");
+  expect(focused()).toBe("+10 s");
+  press("ok");
+  video.dispatchEvent(new Event("seeked"));
+  await vi.advanceTimersByTimeAsync(2000);
   expect(sent.slice(reapplied).map(({ body }) => body)).toEqual([
     { mediaId: "_media", enable: true },
-    { mediaId: "_media", type: "text", index: 1 },
   ]);
-  await vi.advanceTimersByTimeAsync(1500);
-  expect(sent).toHaveLength(reapplied + 4);
   press("yellow");
   expect(document.querySelector(".player-panel")?.textContent).toContain(
     "Le décalage n’est pas disponible",
@@ -195,13 +205,12 @@ test("embedded text hidden from the web falls back to the TV pipeline without of
   const panel = () => document.querySelector(".player-panel")?.textContent;
   expect(panel()).toContain("intégré (TV)");
   expect(panel()).toContain(
-    "natif pistes 2 [eng, fre] champs language · abonnement fermé · messages 1 · dernier selectTrack ok 0:40 · réapplications 2",
+    "natif pistes 2 [eng, fre] champs language · abonnement fermé · messages 1 · dernier setSubtitleEnable ok 0:10 · réapplications 1 · sauts non demandés 1",
   );
   expect(focused()).toBe("Français · intégré (TV)");
   const focusedButton = document.activeElement;
   video.dispatchEvent(new Event("seeked"));
-  await vi.advanceTimersByTimeAsync(1500);
-  expect(panel()).toContain("réapplications 4");
+  expect(panel()).toContain("sauts non demandés 2");
   expect(document.activeElement).toBe(focusedButton);
   press("up");
   press("up");
@@ -284,6 +293,7 @@ test("switching to TV-drawn text shows one layer and a seek cannot undo a pendin
   press("ok");
   expect(caption().hidden).toBe(true);
   sent.at(-1)!.reply(true);
+  await vi.advanceTimersByTimeAsync(500);
   expect(sent.at(-1)?.body).toEqual({
     mediaId: "_media",
     type: "text",
@@ -330,7 +340,7 @@ test("an unusable external file leaves the TV-drawn track on screen", async () =
   );
   await vi.advanceTimersByTimeAsync(50);
   Object.assign(video, { mediaId: "_media" });
-  await vi.advanceTimersByTimeAsync(300);
+  await vi.advanceTimersByTimeAsync(800);
   expect(sent).toHaveLength(4);
   press("green");
   expect(focused()).toBe("Français · intégré (TV)");
@@ -364,7 +374,7 @@ test("the Subtitles panel shows a title-free track diagnostic", async () => {
   press("ok");
   const line = document.querySelector(".player-diagnostic");
   expect(line?.textContent).toBe(
-    "Diagnostic : texte 0 · audio 2 [main/fr, main/en] · fichiers externes listés 0 utilisables, 1 ignorés · mediaId non · conteneur mkv · natif luna indisponible",
+    "Diagnostic : texte 0 · audio 2 [main/fr, main/en] · fichiers externes listés 0 utilisables, 1 ignorés · mediaId non · conteneur mkv · natif luna indisponible · sauts non demandés 0",
   );
   expect(line?.textContent).not.toContain("Test MKV");
   tracks.push(track("de", "DE"));

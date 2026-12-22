@@ -120,13 +120,15 @@ test("only the latest call reports, the panel is told, and a list-less stream ca
 
   text.select(text.tracks[0], () => {});
   replies[0].answer(true);
+  await vi.advanceTimersByTimeAsync(500);
   replies[1].answer(true);
   onDetail.mockClear();
   text.reapply();
   expect(onDetail).toHaveBeenCalled();
+  text.reapply();
   replies[3].answer(false);
   replies[2].answer(true);
-  expect(text.detail).toContain("dernier selectTrack refus -3 0:00");
+  expect(text.detail).toContain("dernier setSubtitleEnable refus -3 0:00");
   text.dispose();
 });
 
@@ -176,6 +178,9 @@ test("native text waits for a media id, lists tracks and selects through the pip
   const done = vi.fn();
   text.select(text.tracks[1], done);
   await vi.advanceTimersByTimeAsync(0);
+  expect(luna.calls).toHaveLength(3);
+  expect(done).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(500);
   expect(luna.calls.slice(2)).toEqual([
     { method: "setSubtitleEnable", body: { mediaId: "_m1", enable: true } },
     { method: "selectTrack", body: { mediaId: "_m1", type: "text", index: 1 } },
@@ -192,7 +197,7 @@ test("native text waits for a media id, lists tracks and selects through the pip
   text.dispose();
 });
 
-test("a seek re-sends the confirmed track and discovery can be retried after an error", async () => {
+test("a seek turns TV text back on without choosing the track again, and discovery can be retried", async () => {
   vi.useFakeTimers();
   const video = { mediaId: "_m4", currentTime: 75 } as HTMLVideoElement & {
     mediaId?: string;
@@ -218,16 +223,15 @@ test("a seek re-sends the confirmed track and discovery can be retried after an 
   ).toHaveLength(4);
 
   text.select({ index: 1, language: "en" }, () => {});
-  await vi.advanceTimersByTimeAsync(0);
+  await vi.advanceTimersByTimeAsync(500);
   const before = luna.calls.length;
   text.reapply();
   await vi.advanceTimersByTimeAsync(0);
   expect(luna.calls.slice(before)).toEqual([
     { method: "setSubtitleEnable", body: { mediaId: "_m4", enable: true } },
-    { method: "selectTrack", body: { mediaId: "_m4", type: "text", index: 1 } },
   ]);
   expect(text.detail).toContain(
-    "dernier selectTrack ok 1:15 · réapplications 1",
+    "dernier setSubtitleEnable ok 1:15 · réapplications 1",
   );
   text.dispose();
 });
@@ -259,12 +263,14 @@ test("a refused track restores the confirmed one and a newer request makes older
   const first = vi.fn();
   text.select({ index: 0, language: "fr" }, first);
   replies[0].answer(true);
+  await vi.advanceTimersByTimeAsync(500);
   replies[1].answer(true);
   expect(first).toHaveBeenCalledWith(true);
 
   const refused = vi.fn();
   text.select({ index: 1, language: "en" }, refused);
   replies[2].answer(true);
+  await vi.advanceTimersByTimeAsync(500);
   replies[3].answer(false);
   expect(refused).toHaveBeenCalledWith(false);
   expect(sent().slice(4)).toEqual(["setSubtitleEnable:true", "selectTrack:0"]);
