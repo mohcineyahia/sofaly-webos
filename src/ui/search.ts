@@ -1,5 +1,6 @@
 import type { Movie, Series } from "../api/catalog";
 import { XtreamError } from "../api/errors";
+import { matchesTitlePrefix, normalizeTitle } from "../api/title-prefix";
 import type { Kind, Shelf } from "../store/library";
 import type { App } from "./app";
 import { keyboard } from "./sign-in";
@@ -8,10 +9,6 @@ import { action, FocusList, followFocus, type Screen } from "./stack";
 type Match = { title: Movie | Series; prefix: string };
 
 const PAGE_SIZE = 6;
-
-function normalize(value: string) {
-  return value.trim().normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-}
 
 export function search(
   app: App,
@@ -28,6 +25,8 @@ export function search(
   const summary = document.createElement("p");
   summary.className = "status-message";
   summary.setAttribute("role", "status");
+  const debug = document.createElement("small");
+  debug.hidden = true;
   const results = document.createElement("div");
   results.className = "search-results";
   let query = "";
@@ -38,6 +37,8 @@ export function search(
   let categoryOnly = false;
   let partial = false;
   let failed = false;
+  let categories: number | null = null;
+  let searchable = 0;
   const titleStart = "Début du titre";
   const searchPrompt = "Saisir le début du titre";
   const field = action(titleStart, () => {
@@ -64,23 +65,28 @@ export function search(
   const retry = action("Réessayer le chargement", () => void load());
   const focus = new FocusList([field]);
   followFocus(element, () => focus);
-  element.append(heading, field, summary, results);
+  element.append(heading, field, summary, debug, results);
 
   function updateMatches() {
-    const prefix = normalize(query);
+    const prefix = normalizeTitle(query);
     matches = prefix
-      ? catalog.filter((entry) => entry.prefix.startsWith(prefix))
+      ? catalog.filter((entry) => matchesTitlePrefix(entry.prefix, prefix))
       : [];
   }
 
   function renderStatus() {
     const start = page * PAGE_SIZE;
+    const hasPrefix = normalizeTitle(query).length > 0;
+    debug.hidden = !!outstanding || !hasPrefix || matches.length > 0;
+    debug.textContent = debug.hidden
+      ? ""
+      : `Diagnostic : catalogue ${catalog.length} · catégories ${categories ?? "indisponibles"} · champ name ${searchable} · correspondances 0`;
     summary.textContent = outstanding
       ? "Chargement du catalogue…"
       : failed && catalog.length === 0
         ? "Le catalogue est indisponible."
         : [
-            !normalize(query)
+            !hasPrefix
               ? `Saisissez le début d’un titre ${kind === "movies" ? "de film" : "de série"}.`
               : matches.length === 0
                 ? partial
@@ -165,8 +171,10 @@ export function search(
       failed || categoryOnly || !shelf.fresh || shelf.titles.omitted > 0;
     catalog = shelf.titles.items.map((title) => ({
       title,
-      prefix: normalize(title.name ?? ""),
+      prefix: normalizeTitle(title.name ?? ""),
     }));
+    categories = shelf.categories?.items.length ?? null;
+    searchable = catalog.filter((entry) => entry.prefix.length > 0).length;
     updateMatches();
     const retained = previous
       ? matches.findIndex((entry) => entry.title.id === previous.title.id)

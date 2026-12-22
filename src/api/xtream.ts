@@ -1,4 +1,4 @@
-import { XtreamError } from "./errors";
+import { XtreamError } from "./errors.ts";
 
 export const ACTIONS = [
   "get_vod_categories",

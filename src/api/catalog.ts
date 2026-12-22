@@ -1,5 +1,5 @@
-import { XtreamError } from "./errors";
-import { callAction, type Account, type RequestOptions } from "./xtream";
+import { XtreamError } from "./errors.ts";
+import { callAction, type Account, type RequestOptions } from "./xtream.ts";
 
 /** Opaque provider reference, kept as text so leading zeros survive. */
 export type Ref = string;

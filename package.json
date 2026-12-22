@@ -19,6 +19,7 @@
     "install:tv": "node scripts/tv.mjs install",
     "launch:tv": "node scripts/tv.mjs launch",
     "probe:tv": "node scripts/probe-tv.mjs",
+    "diag:catalog": "node scripts/diag-catalog.mjs",
     "fake:xtream": "node scripts/fake-xtream.mjs"
   },
   "devDependencies": {
