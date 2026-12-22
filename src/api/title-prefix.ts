@@ -7,14 +7,29 @@ export function normalizeTitle(value: string) {
     .trim();
 }
 
-const PROVIDER_TAG =
-  /^\s*(?:\|[^|]{1,12}\||\[[^\]]{1,12}\]|[A-Z0-9]{2,4}\s*[-–:]\s+)/u;
+const PIPE_TAG = /^\s*\|[^|]{1,12}\|/u;
+const WORD_TAG = /^\s*(?:\[([^\]]{1,12})\]|([A-Z0-9]{2,10})\s*(?:[-–]|:)\s)/u;
+const TAG_WORDS = new Set(
+  (
+    "FR EN ES DE IT PT NL AR TR RU PL US UK FRE ENG FRA VF VFF VFQ VFI VO VOST " +
+    "VOSTFR FRENCH TRUEFRENCH MULTI 4K UHD FHD HD SD HDR HDR10 DV 3D 720P 1080P 2160P"
+  ).split(" "),
+);
 
-/** The name without leading provider tags such as "|FR| ", "[4K] ", "FR - " or "EN: ". */
+/**
+ * The name without leading provider tags: any "|…|" tag, and "[…]", "XX - " or "XX: "
+ * only for known language or quality words, so "[REC] 2" and "2001: …" stay whole.
+ */
 export function stripProviderTags(name: string) {
   let rest = name;
   for (let i = 0; i < 4; i++) {
-    const tag = PROVIDER_TAG.exec(rest);
+    const pipe = PIPE_TAG.exec(rest);
+    const word = pipe ? null : WORD_TAG.exec(rest);
+    const tag =
+      pipe ??
+      (word && TAG_WORDS.has((word[1] ?? word[2]).trim().toUpperCase())
+        ? word
+        : null);
     if (!tag) break;
     rest = rest.slice(tag[0].length);
   }
@@ -32,24 +47,23 @@ export function titleKey(name: string): TitleKey {
 
 /**
  * Where a normalized query appears in a title: 0 at its start, 1 at a word start, 2 inside
- * a word, undefined when absent. Provider tags are ignored unless the query includes them.
+ * a word, undefined when absent. A match inside the stripped tags alone does not count.
  */
 export function titleMatchRank({ key, full }: TitleKey, query: string) {
   if (!query) return undefined;
   if (key.startsWith(query)) return 0;
-  const tagLength = full.length - key.length;
-  if (
-    tagLength > 0 &&
-    query.length > tagLength &&
-    full.endsWith(key) &&
-    full.startsWith(query)
-  )
-    return 0;
   if (matchesWordStart(key, query)) return 1;
   if (key.includes(query)) return 2;
+  // A query that runs from a stripped tag into the title, such as "|fr| le".
+  const tagLength = full.endsWith(key) ? full.length - key.length : 0;
+  for (
+    let at = full.indexOf(query);
+    at >= 0 && at < tagLength;
+    at = full.indexOf(query, at + 1)
+  )
+    if (at + query.length > tagLength) return at === 0 ? 0 : 2;
   return undefined;
 }
-
 /** Matching items for a raw query, title starts first, then word starts, then the rest. */
 export function rankTitles<T>(
   items: readonly T[],

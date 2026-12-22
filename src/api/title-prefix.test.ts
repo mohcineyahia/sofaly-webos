@@ -15,6 +15,11 @@ test("leading provider tags are ignored, real titles are kept", () => {
   expect(stripProviderTags("WALL-E")).toBe("WALL-E");
   expect(stripProviderTags("Alien: Covenant")).toBe("Alien: Covenant");
   expect(stripProviderTags("[REC]")).toBe("[REC]");
+  expect(stripProviderTags("[REC] 2")).toBe("[REC] 2");
+  expect(stripProviderTags("|FR| 2001: A Space Odyssey")).toBe(
+    "2001: A Space Odyssey",
+  );
+  expect(stripProviderTags("[Multi] VOSTFR - Titre")).toBe("Titre");
   expect(titleKey("|FR|  Le   Bâteau ").key).toBe("le bateau");
 });
 
@@ -39,6 +44,12 @@ test("search finds any part of a title, tag-insensitive, best matches first", ()
   expect(search("fr")).toEqual([]);
   expect(search("rec")).toEqual(["[REC]"]);
   expect(search("  ")).toEqual([]);
+  const classics = ["|FR| 2001: A Space Odyssey", "[REC] 2", "|EN| Recall"];
+  expect(rankTitles(classics, titleKey, "2001")).toEqual([classics[0]]);
+  expect(rankTitles(classics, titleKey, "rec")).toEqual([
+    "|EN| Recall",
+    "[REC] 2",
+  ]);
 });
 
 test("word starts are found after separators, never inside a word", () => {
