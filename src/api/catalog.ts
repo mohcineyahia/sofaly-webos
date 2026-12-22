@@ -8,6 +8,10 @@ export interface Listing<T> {
   items: T[];
   /** Entries dropped because they were unusable or conflicting; not a count of missing titles. */
   omitted: number;
+  /** Resolved through category requests; uncategorized titles may be missing. */
+  categoryOnly?: true;
+  /** References quarantined for conflicting names or formats within a source list. */
+  conflictingIds?: Ref[];
 }
 
 export interface Category {
@@ -224,16 +228,15 @@ export function parseCategories(data: unknown): Listing<Category> {
 function mergeTitles<
   T extends { id: Ref; name: string | null; categoryIds: Ref[] },
 >(
-  entries: unknown[],
-  parse: (entry: Data) => T | null,
+  entries: (T | null)[],
   compatible: (a: T, b: T) => boolean,
+  options?: { conflictingIds?: Ref[]; allowConflictOnly?: boolean },
 ): Listing<T> {
   const byId = new Map<Ref, T>();
   const counts = new Map<Ref, number>();
-  const conflicts = new Set<Ref>();
+  const conflicts = new Set(options?.conflictingIds);
   let omitted = 0;
-  for (const entry of entries) {
-    const item = isObject(entry) ? parse(entry) : null;
+  for (const item of entries) {
     if (!item) {
       omitted++;
       continue;
@@ -258,7 +261,14 @@ function mergeTitles<
     byId.delete(id);
     omitted += counts.get(id) ?? 0;
   }
-  return finish(entries, [...byId.values()], omitted);
+  const items = [...byId.values()];
+  const result =
+    options?.allowConflictOnly && conflicts.size > 0
+      ? { items, omitted }
+      : finish(entries, items, omitted);
+  return conflicts.size > 0
+    ? { ...result, conflictingIds: [...conflicts] }
+    : result;
 }
 
 function sameValue<T>(a: T | null, b: T | null): boolean {
@@ -269,10 +279,13 @@ function same(a: string | null, b: string | null): boolean {
   return a === null || b === null || a === b;
 }
 
-export function parseMovies(data: unknown): Listing<Movie> {
+export function parseMovies(
+  data: unknown,
+  allowConflictOnly = false,
+): Listing<Movie> {
   return mergeTitles(
-    listOf(data),
-    (entry): Movie | null => {
+    listOf(data).map((entry): Movie | null => {
+      if (!isObject(entry)) return null;
       const id = toRef(entry.stream_id);
       return id === null
         ? null
@@ -283,15 +296,19 @@ export function parseMovies(data: unknown): Listing<Movie> {
             extension: toExtension(entry.container_extension),
             poster: toSafeUrl(entry.stream_icon),
           };
-    },
+    }),
     (a, b) => same(a.name, b.name) && same(a.extension, b.extension),
+    { allowConflictOnly },
   );
 }
 
-export function parseSeriesList(data: unknown): Listing<Series> {
+export function parseSeriesList(
+  data: unknown,
+  allowConflictOnly = false,
+): Listing<Series> {
   return mergeTitles(
-    listOf(data),
-    (entry): Series | null => {
+    listOf(data).map((entry): Series | null => {
+      if (!isObject(entry)) return null;
       const id = toRef(entry.series_id);
       return id === null
         ? null
@@ -301,9 +318,49 @@ export function parseSeriesList(data: unknown): Listing<Series> {
             categoryIds: categoryIds(entry),
             poster: toSafeUrl(entry.cover),
           };
-    },
+    }),
     (a, b) => same(a.name, b.name),
+    { allowConflictOnly },
   );
+}
+
+export function mergeCategoryListings<T extends Movie | Series>(
+  full: Listing<T>,
+  categories: { id: Ref; titles: Listing<T> }[],
+): Listing<T> {
+  const entries = [
+    ...full.items.map((item) => ({ ...item })),
+    ...categories.flatMap(({ id, titles }) =>
+      titles.items.map((item) => ({
+        ...item,
+        categoryIds: [...new Set([id, ...item.categoryIds])],
+      })),
+    ),
+  ];
+  const combined = mergeTitles(
+    entries,
+    (a, b) =>
+      same(a.name, b.name) &&
+      (!("extension" in a) ||
+        !("extension" in b) ||
+        same(a.extension, b.extension)),
+    {
+      conflictingIds: [
+        ...(full.conflictingIds ?? []),
+        ...categories.flatMap(({ titles }) => titles.conflictingIds ?? []),
+      ],
+      allowConflictOnly: true,
+    },
+  );
+  const omitted =
+    combined.omitted +
+    full.omitted +
+    categories.reduce((total, category) => total + category.titles.omitted, 0);
+  return {
+    ...combined,
+    omitted,
+    categoryOnly: true,
+  };
 }
 
 /**
@@ -615,6 +672,7 @@ export async function getVodStreams(
     : {};
   return parseMovies(
     await callAction(account, "get_vod_streams", params, options),
+    categoryId != null,
   );
 }
 
@@ -628,6 +686,7 @@ export async function getSeries(
     : {};
   return parseSeriesList(
     await callAction(account, "get_series", params, options),
+    categoryId != null,
   );
 }
 

@@ -266,7 +266,8 @@ function serveSample(request, response, file, contentType) {
  * Starts on loopback unless LAN delivery of synthetic fixtures is explicitly enabled.
  * `override(action, behavior)` replaces the next replies
  * for an action with `{ status, body, raw, delayMs }` so tests can simulate partial, invalid,
- * delayed and refused responses; `override()` restores normal behavior.
+ * delayed and refused responses. A callback can select a reply by category ID.
+ * `override()` restores normal behavior.
  */
 export function startFakeXtream({ port = 0, lan = false } = {}) {
   const overrides = new Map();
@@ -289,7 +290,11 @@ export function startFakeXtream({ port = 0, lan = false } = {}) {
     }
     const action = url.searchParams.get("action") ?? "";
     received.set(action, (received.get(action) ?? 0) + 1);
-    const behavior = overrides.get(action) ?? {};
+    const configured = overrides.get(action);
+    const behavior =
+      (typeof configured === "function"
+        ? configured(url.searchParams.get("category_id"))
+        : configured) ?? {};
     const send = () => {
       if (response.destroyed) return;
       const body =

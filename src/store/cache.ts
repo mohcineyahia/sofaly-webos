@@ -1,4 +1,4 @@
-import type { Category, Listing, Movie, Series } from "../api/catalog";
+import type { Category, Listing, Movie, Ref, Series } from "../api/catalog";
 import { scopeKey, type StorageLike } from "./account";
 
 export const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -10,10 +10,16 @@ export const CACHE_BUDGET_BYTES = 2 * 1024 * 1024;
  */
 export type CachedList = Listing<Category> | Listing<Movie> | Listing<Series>;
 
+type CacheEntry = {
+  data: CachedList;
+  savedAt: number;
+  needsRefresh?: true;
+};
+
 export interface CacheHit<T extends CachedList> {
   data: T;
   savedAt: number;
-  /** False after 24 hours or when the saved date is in the future or unreadable. */
+  /** False after quarantine, after 24 hours, or for future or unreadable dates. */
   fresh: boolean;
   /** False when the list lives only in memory, so coverage after a relaunch is reduced. */
   stored: boolean;
@@ -39,7 +45,11 @@ function listOnly(data: CachedList): CachedList {
     }
     return kept;
   });
-  return { items, omitted: data.omitted } as unknown as CachedList;
+  return {
+    items,
+    omitted: data.omitted,
+    ...(data.categoryOnly === true ? { categoryOnly: true } : {}),
+  } as unknown as CachedList;
 }
 // Created on first use: the CI package check runs the entry with a document only.
 let encoder: TextEncoder | null = null;
@@ -55,10 +65,7 @@ function bytes(key: string, value: string): number {
  * falls back to memory.
  */
 export class CatalogCache {
-  private readonly memory = new Map<
-    string,
-    { data: CachedList; savedAt: number; stored: boolean }
-  >();
+  private readonly memory = new Map<string, CacheEntry & { stored: boolean }>();
   private readonly prefix: string;
 
   constructor(
@@ -88,16 +95,44 @@ export class CatalogCache {
     return {
       data: entry.data as T,
       savedAt: entry.savedAt,
-      fresh: Number.isFinite(age) && age >= 0 && age < CACHE_TTL_MS,
+      fresh:
+        !entry.needsRefresh &&
+        Number.isFinite(age) &&
+        age >= 0 &&
+        age < CACHE_TTL_MS,
       stored: entry.stored,
     };
   }
 
   /** Saves a complete, successful list. Returns whether it was persisted. */
   write(name: string, data: CachedList): boolean {
+    return this.save(name, { data, savedAt: this.now() });
+  }
+
+  /** Removes proven conflicts from the last good list without treating a partial read as fresh. */
+  quarantine<T extends CachedList>(
+    name: string,
+    ids: readonly Ref[],
+  ): CacheHit<T> | null {
+    const hit = this.read<T>(name);
+    if (!hit || ids.length === 0) return hit;
+    const conflicts = new Set(ids);
+    const items = hit.data.items.filter((item) => !conflicts.has(item.id));
+    const removed = hit.data.items.length - items.length;
+    if (removed === 0) return hit;
+
+    const data = { ...hit.data, items, omitted: hit.data.omitted + removed };
+    const stored = this.save(name, {
+      data,
+      savedAt: hit.savedAt,
+      needsRefresh: true,
+    });
+    return { data, savedAt: hit.savedAt, fresh: false, stored };
+  }
+
+  private save(name: string, entry: CacheEntry): boolean {
     const key = this.key(name);
-    const savedAt = this.now();
-    const value = JSON.stringify({ savedAt, data: listOnly(data) });
+    const value = JSON.stringify({ ...entry, data: listOnly(entry.data) });
     const size = bytes(key, value);
     let stored = false;
     try {
@@ -113,7 +148,7 @@ export class CatalogCache {
       stored = false; // Enumeration failed: fall back to memory.
     }
     if (!stored) this.remove(key);
-    this.memory.set(name, { data, savedAt, stored });
+    this.memory.set(name, { ...entry, stored });
     return stored;
   }
 
@@ -136,12 +171,14 @@ export class CatalogCache {
     return this.prefix + name;
   }
 
-  private decode(
-    raw: string | null,
-  ): { data: CachedList; savedAt: number } | null {
+  private decode(raw: string | null): CacheEntry | null {
     if (!raw) return null;
     try {
-      const saved = JSON.parse(raw) as { savedAt?: unknown; data?: CachedList };
+      const saved = JSON.parse(raw) as {
+        savedAt?: unknown;
+        data?: CachedList;
+        needsRefresh?: unknown;
+      };
       const data = saved.data;
       if (
         !data ||
@@ -153,6 +190,7 @@ export class CatalogCache {
       return {
         data,
         savedAt: typeof saved.savedAt === "number" ? saved.savedAt : NaN,
+        ...(saved.needsRefresh === true ? { needsRefresh: true } : {}),
       };
     } catch {
       return null;

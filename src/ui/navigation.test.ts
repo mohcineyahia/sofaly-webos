@@ -71,7 +71,7 @@ test("a series poster opens its seasons", async () => {
 test("language defaults are saved explicitly and Back discards later edits", async () => {
   const { app, storage, press } = await signedIn();
   const scope = app.account!.scope;
-  press("down", "right", "right", "ok");
+  press("down", "right", "ok");
   expect(focused()).toBe("Audio : Français");
   press("right", "down", "right", "down", "ok");
   expect(focused()).toBe("Langues");
@@ -80,7 +80,7 @@ test("language defaults are saved explicitly and Back discards later edits", asy
     subtitles: "fr",
   });
   app.restart();
-  press("down", "right", "right", "ok");
+  press("down", "right", "ok");
   expect(focused()).toBe("Audio : Anglais");
   press("right", "down", "right", "back", "ok", "down");
   expect(focused()).toBe("Sous-titres : Français");

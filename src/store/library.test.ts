@@ -25,9 +25,10 @@ function setup(account = a) {
   let now = 1_000_000;
   const clock = {
     advance: (ms: number) => (now += ms),
+    now: () => now,
   };
   const storage = new MemoryStorage();
-  const cache = new CatalogCache(storage, "0123456789abcdef", () => now);
+  const cache = new CatalogCache(storage, "0123456789abcdef", clock.now);
   const calls = vi.fn(fetch);
   const library = new Library(account, cache, { fetch: calls });
   return { library, cache, calls, clock, storage };
@@ -86,6 +87,131 @@ test("without categories, All stays reachable", async () => {
   const shelf = await library.load("movies");
   expect(shelf.categories).toBeNull();
   expect(library.titlesIn(shelf, null)).toHaveLength(2);
+});
+
+test("category fallback replaces a cached empty full list and persists its coverage", async () => {
+  const { library, cache, storage, calls, clock } = setup();
+  cache.write("movies.titles", { items: [], omitted: 0 });
+  cache.write("movies.categories", {
+    items: [
+      { id: "01", name: "Films A" },
+      { id: "2", name: "Documentaires A" },
+    ],
+    omitted: 0,
+  });
+  fake.override("get_vod_streams", (id) => {
+    if (id === null) return { body: [] };
+    return {
+      body: [
+        {
+          stream_id: "015",
+          name: "Éclipse boréale",
+          container_extension: "mkv",
+        },
+      ],
+    };
+  });
+  const loaded = await library.load("movies");
+  expect(loaded.titles.categoryOnly).toBe(true);
+  expect(loaded.titles.items).toMatchObject([
+    { id: "015", categoryIds: ["01", "2"] },
+  ]);
+  expect(calls).toHaveBeenCalledTimes(4);
+  const restarted = new Library(
+    a,
+    new CatalogCache(storage, "0123456789abcdef", clock.now),
+    { fetch: calls },
+  );
+  expect((await restarted.load("movies")).titles).toEqual(loaded.titles);
+  expect(calls).toHaveBeenCalledTimes(4);
+});
+
+test("a refusal from a category fallback is not hidden by another category", async () => {
+  const { library, storage } = setup();
+  fake.override("get_vod_streams", (id) =>
+    id === null ? { body: [] } : id === "2" ? { status: 403 } : undefined,
+  );
+  await expect(library.load("movies")).rejects.toMatchObject({
+    kind: "refused",
+  });
+  expect(storage.length).toBe(0);
+});
+
+test("category responses cannot restore a reference quarantined in another category", async () => {
+  const { library } = setup();
+  fake.override("get_vod_streams", (id) => ({
+    body:
+      id === null
+        ? []
+        : id === "01"
+          ? [
+              { stream_id: "015", name: "One" },
+              { stream_id: "015", name: "Two" },
+            ]
+          : [
+              { stream_id: "015", name: "One" },
+              { stream_id: "016", name: "Separate title" },
+            ],
+  }));
+  const shelf = await library.load("movies");
+  expect(shelf.titles.items.map((title) => title.id)).toEqual(["016"]);
+  expect(shelf.titles.omitted).toBe(3);
+  expect(shelf.titles.categoryOnly).toBe(true);
+
+  fake.override("get_vod_streams", (id) => ({
+    body:
+      id === null
+        ? []
+        : id === "01"
+          ? [{ stream_id: "016", name: "One" }]
+          : [{ stream_id: "016", name: "Two" }],
+  }));
+  const kept = await library.load("movies", { refresh: true });
+  expect(kept.refreshError?.kind).toBe("invalid");
+  expect(kept.titles.items).toEqual([]);
+  expect(kept.fresh).toBe(false);
+  const uncached = await setup().library.load("movies");
+  expect(uncached).toMatchObject({
+    refreshError: { kind: "invalid" },
+    titles: { items: [] },
+    stored: false,
+  });
+});
+
+test("reopening after a partial refresh never restores a quarantined cached title", async () => {
+  const { library, storage, clock, calls } = setup();
+  const first = await library.load("movies");
+  clock.advance(1000);
+  fake.override("get_vod_streams", (id) =>
+    id === null
+      ? { body: [] }
+      : id === "01"
+        ? {
+            body: [
+              { stream_id: "15", name: "One" },
+              { stream_id: "15", name: "Two" },
+              { stream_id: "16", name: "Separate title" },
+            ],
+          }
+        : { status: 503 },
+  );
+  const partial = await library.load("movies", { refresh: true });
+  expect(partial.categoryError?.kind).toBe("unavailable");
+  expect(partial.titles.items.map((title) => title.id)).toEqual(["007"]);
+  expect(partial.fresh).toBe(false);
+  expect(partial.savedAt).toBe(first.savedAt);
+  expect(partial.titles.omitted).toBe(first.titles.omitted + 1);
+
+  fake.override("get_vod_streams", { status: 503 });
+  const restarted = new Library(
+    a,
+    new CatalogCache(storage, "0123456789abcdef", clock.now),
+    { fetch: calls },
+  );
+  const reopened = await restarted.load("movies");
+  expect(reopened.titles.items.map((title) => title.id)).toEqual(["007"]);
+  expect(reopened.refreshError?.kind).toBe("unavailable");
+  expect(reopened.fresh).toBe(false);
 });
 
 test("only the latest load of a section settles and writes the cache", async () => {

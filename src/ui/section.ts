@@ -4,7 +4,8 @@ import type { Kind, Shelf } from "../store/library";
 import type { App } from "./app";
 import { firstVisibleRow, gridStart, moveInGrid, type GridFocus } from "./grid";
 import type { Key } from "./keys";
-import { FocusList, type Screen } from "./stack";
+import { search } from "./search";
+import { action, FocusList, type Screen } from "./stack";
 import { failureMessage, isRecoverable, StatusView } from "./status";
 
 export const COLUMNS = 6;
@@ -50,6 +51,9 @@ export function age(savedAt: number, now: number): string {
 /** Coverage and age of a shelf (C2, C4): what is known, what was left out, how old. */
 export function coverage(shelf: Shelf<Kind>, now: number): string {
   const parts = [plural(shelf.titles.items.length, "titre")];
+  if (shelf.titles.categoryOnly)
+    parts.push("listes par catégorie, liste complète non confirmée");
+  if (shelf.categoryError) parts.push("certaines catégories indisponibles");
   if (shelf.titles.omitted > 0)
     parts.push(
       `${plural(shelf.titles.omitted, "entrée")} illisible${shelf.titles.omitted > 1 ? "s" : ""} ignorée${shelf.titles.omitted > 1 ? "s" : ""}`,
@@ -151,6 +155,24 @@ export function section(
   let revalidating: AbortController | null = null;
   let started = false;
   const missing = new Set<string>();
+  const openDetail = options.open;
+  const searchButton =
+    openDetail &&
+    action("Rechercher", () => {
+      if (shelf) {
+        revalidating?.abort();
+        revalidating = null;
+        app.stack.push(search(app, shelf, openDetail, replaceShelf));
+      }
+    });
+  if (searchButton) {
+    searchButton.classList.add("chip");
+    searchButton.setAttribute(
+      "aria-label",
+      `Rechercher dans ${SECTION_NAMES[kind]}`,
+    );
+  }
+  const firstCategory = searchButton ? 1 : 0;
 
   // Focus moved by other means (pointer, Tab) updates the remembered position, so the
   // next arrow or Back starts from the control that actually has focus.
@@ -199,7 +221,7 @@ export function section(
 
   function restoreFocus() {
     if (zone === "grid" && titles.length > 0) focusTile();
-    else if (zone === "strip") focusApplied();
+    else if (zone === "strip") focusChip();
     else status.focus();
   }
 
@@ -286,7 +308,10 @@ export function section(
     const previousTitle = titles[focus.index];
     const previousFirstRow = firstRow;
     // A chip being explored without being applied keeps focus if it survives.
-    const explored = zone === "strip" ? categories[chips.index] : undefined;
+    const explored =
+      zone === "strip" ? categories[chips.index - firstCategory] : undefined;
+    const searching =
+      !!searchButton && zone === "strip" && chips.current === searchButton;
     const messages: string[] = [];
 
     shelf = next;
@@ -327,13 +352,16 @@ export function section(
       }
       updateFooter();
     }
-    if (explored !== undefined) {
+    if (searching) {
+      chips.index = 0;
+      if (app.stack.isTop(screen)) focusChip();
+    } else if (explored !== undefined) {
       const chip = categories.findIndex(
         (item) => (item?.id ?? null) === (explored?.id ?? null),
       );
       if (chip >= 0) {
-        chips.index = chip;
-        if (app.stack.isTop(screen)) chips.focus();
+        chips.index = chip + firstCategory;
+        if (app.stack.isTop(screen)) focusChip();
       }
     }
     notice.textContent = messages.join(" ");
@@ -349,18 +377,22 @@ export function section(
       chip.addEventListener("click", () => apply(index, true));
       return chip;
     });
+    if (searchButton) buttons.unshift(searchButton);
     strip.replaceChildren(...buttons);
-    chips = new FocusList(buttons, 0);
+    chips = new FocusList(buttons, firstCategory);
   }
 
   /** Applies a category; with `enter`, focus moves to its first poster when it has one. */
   function apply(index: number, enter: boolean) {
     if (!shelf) return;
     applied = index;
+    chips.index = index + firstCategory;
     notice.hidden = true;
-    chips.items.forEach((chip, i) =>
-      chip.setAttribute("aria-pressed", String(i === index)),
-    );
+    chips.items
+      .slice(firstCategory)
+      .forEach((chip, i) =>
+        chip.setAttribute("aria-pressed", String(i === index)),
+      );
     const category = categories[index];
     titles = app
       .library()
@@ -371,11 +403,15 @@ export function section(
       status.set({
         kind: "notice",
         message:
-          shelf.titles.omitted > 0
-            ? "Aucun titre utilisable ici : des entrées illisibles ont été ignorées, la liste est incomplète."
-            : category
-              ? "Aucun titre dans cette catégorie."
-              : "Aucun titre dans cette section.",
+          shelf.refreshError && shelf.titles.items.length === 0
+            ? failureMessage(shelf.refreshError)
+            : shelf.titles.categoryOnly
+              ? "Aucun titre trouvé dans les listes disponibles."
+              : shelf.titles.omitted > 0
+                ? "Aucun titre utilisable ici : des entrées illisibles ont été ignorées, la liste est incomplète."
+                : category
+                  ? "Aucun titre dans cette catégorie."
+                  : "Aucun titre dans cette section.",
       });
       grid.replaceChildren(status.element);
       zone = "strip";
@@ -431,7 +467,11 @@ export function section(
   }
 
   function focusApplied() {
-    chips.index = applied;
+    chips.index = applied + firstCategory;
+    focusChip();
+  }
+
+  function focusChip() {
     chips.focus();
     chips.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
     updateFooter();
