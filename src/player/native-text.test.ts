@@ -291,7 +291,14 @@ test("a refused track restores the confirmed one and a newer request makes older
   await vi.advanceTimersByTimeAsync(500);
   replies[3].answer(false);
   expect(refused).toHaveBeenCalledWith(false);
+  // The rollback waits after turning text on, like a normal choice.
+  expect(sent().slice(4)).toEqual(["setSubtitleEnable:true"]);
+  replies[4].answer(true);
+  await vi.advanceTimersByTimeAsync(499);
+  expect(sent().slice(4)).toEqual(["setSubtitleEnable:true"]);
+  await vi.advanceTimersByTimeAsync(1);
   expect(sent().slice(4)).toEqual(["setSubtitleEnable:true", "selectTrack:0"]);
+  replies[5].answer(true);
 
   const stale = vi.fn();
   text.select({ index: 1, language: "en" }, stale);
@@ -307,6 +314,70 @@ test("a refused track restores the confirmed one and a newer request makes older
   expect(off).toHaveBeenCalledWith(true);
   expect(text.shown).toBe(false);
   text.dispose();
+});
+
+test("a track waiting for its delay yields to Off, a newer choice and disposal", async () => {
+  vi.useFakeTimers();
+  const video = { mediaId: "_m4" } as HTMLVideoElement & { mediaId?: string };
+  const replies: {
+    method: string;
+    body: Record<string, unknown>;
+    answer: (ok: boolean) => void;
+  }[] = [];
+  const call: LunaCall = (method, body, onMessage) => {
+    if (method !== "subscribe")
+      replies.push({
+        method,
+        body,
+        answer: (ok) => onMessage({ returnValue: ok }),
+      });
+    return () => {};
+  };
+  const text = nativeText(video, () => {}, call);
+  await vi.advanceTimersByTimeAsync(300);
+  const sent = () =>
+    replies.map(
+      ({ method, body }) => `${method}:${String(body.enable ?? body.index)}`,
+    );
+
+  const dropped = vi.fn();
+  text.select({ index: 0, language: "fr" }, dropped);
+  replies[0].answer(true);
+  await vi.advanceTimersByTimeAsync(200);
+  const off = vi.fn();
+  text.select(null, off);
+  replies[1].answer(true);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(sent()).toEqual(["setSubtitleEnable:true", "setSubtitleEnable:false"]);
+  expect(dropped).not.toHaveBeenCalled();
+  expect(off).toHaveBeenCalledWith(true);
+
+  text.select({ index: 0, language: "fr" }, () => {});
+  replies[2].answer(true);
+  await vi.advanceTimersByTimeAsync(500);
+  replies[3].answer(true);
+  text.select({ index: 1, language: "en" }, () => {});
+  replies[4].answer(false);
+  // The rollback to track 0 is waiting when a newer choice arrives.
+  replies[5].answer(true);
+  await vi.advanceTimersByTimeAsync(200);
+  const latest = vi.fn();
+  text.select({ index: 1, language: "en" }, latest);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(sent().slice(2)).toEqual([
+    "setSubtitleEnable:true",
+    "selectTrack:0",
+    "setSubtitleEnable:true",
+    "setSubtitleEnable:true",
+    "setSubtitleEnable:true",
+  ]);
+
+  replies[6].answer(true);
+  await vi.advanceTimersByTimeAsync(200);
+  text.dispose();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(sent()).toHaveLength(7);
+  expect(latest).not.toHaveBeenCalled();
 });
 
 test("native text reports a refused call, a missing media id and a missing bridge", async () => {

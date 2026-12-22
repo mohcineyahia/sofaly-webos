@@ -306,9 +306,18 @@ test("switching to TV-drawn text shows one layer and a seek cannot undo a pendin
   press("ok");
   const pending = sent.length;
   expect(sent.at(-1)?.body).toEqual({ mediaId: "_media", enable: false });
-  seeked(11);
+  const off = sent.at(-1)!;
+  // A viewer's own +10 s while Off is unanswered must not turn the text back on.
+  press("back");
+  press("left");
+  press("left");
+  expect(focused()).toBe("+10 s");
+  press("ok");
+  seeked(21);
+  await vi.advanceTimersByTimeAsync(1000);
   expect(sent).toHaveLength(pending);
-  sent.at(-1)!.reply(true);
+  off.reply(true);
+  press("green");
   expect(document.querySelector(".player-panel")?.textContent).toContain(
     "Sous-titres désactivés",
   );

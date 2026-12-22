@@ -361,14 +361,38 @@ export function nativeText(
 
   discover();
 
+  /**
+   * Turns text on, then chooses the track after the delay the working reference uses,
+   * since the TV may reset a track chosen at once. A newer request or disposal cancels it.
+   */
+  function enableThenSelect(
+    run: number,
+    track: NativeTextTrack,
+    done?: (ok: boolean) => void,
+  ) {
+    const live = () => run === generation;
+    clearTimeout(selectTimer);
+    request("setSubtitleEnable", { enable: true }, (enabled) => {
+      if (!live()) return;
+      if (!enabled) return done?.(false);
+      clearTimeout(selectTimer);
+      selectTimer = setTimeout(() => {
+        selectTimer = undefined;
+        if (disposed || !live()) return;
+        request("selectTrack", { type: "text", index: track.index }, (ok) => {
+          if (live()) done?.(ok);
+        });
+      }, SELECT_DELAY_MS);
+    });
+  }
+
   /** Brings the pipeline back to the confirmed state; later requests stay authoritative. */
   function restore() {
     if (applied) {
-      const track = applied;
       shown = true;
-      request("setSubtitleEnable", { enable: true });
-      request("selectTrack", { type: "text", index: track.index });
+      enableThenSelect(generation, applied);
     } else if (shown) {
+      clearTimeout(selectTimer);
       const run = generation;
       request("setSubtitleEnable", { enable: false }, (ok) => {
         if (ok && run === generation) shown = false;
@@ -426,28 +450,11 @@ export function nativeText(
         return;
       }
       shown = true;
-      request(
-        "setSubtitleEnable",
-        { enable: true },
-        current((enabled) => {
-          if (!enabled) return fail();
-          // The working reference waits before choosing the track; the TV may reset it otherwise.
-          clearTimeout(selectTimer);
-          selectTimer = setTimeout(() => {
-            selectTimer = undefined;
-            if (disposed || run !== generation) return;
-            request(
-              "selectTrack",
-              { type: "text", index: track.index },
-              current((selected) => {
-                if (!selected) return fail();
-                applied = track;
-                done(true);
-              }),
-            );
-          }, SELECT_DELAY_MS);
-        }),
-      );
+      enableThenSelect(run, track, (ok) => {
+        if (!ok) return fail();
+        applied = track;
+        done(true);
+      });
     },
     abandon() {
       generation++;
