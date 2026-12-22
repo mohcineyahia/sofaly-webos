@@ -111,6 +111,113 @@ function mounted(
 
 const focused = () => document.activeElement?.textContent;
 
+function stubPalm() {
+  const sent: { uri: string; body: Record<string, unknown> }[] = [];
+  vi.stubGlobal(
+    "PalmServiceBridge",
+    class {
+      onservicecallback: ((text: string) => void) | null = null;
+      call(uri: string, payload: string) {
+        const body = JSON.parse(payload) as Record<string, unknown>;
+        sent.push({ uri, body });
+        const reply = uri.endsWith("/subscribe")
+          ? {
+              sourceInfo: {
+                programInfo: [
+                  {
+                    subtitleTrackInfo: [
+                      { language: "eng" },
+                      { language: "fre" },
+                    ],
+                  },
+                ],
+              },
+            }
+          : { returnValue: true };
+        queueMicrotask(() => this.onservicecallback?.(JSON.stringify(reply)));
+      }
+      cancel() {}
+    },
+  );
+  return sent;
+}
+
+test("embedded text hidden from the web falls back to the TV pipeline without offset", async () => {
+  const sent = stubPalm();
+  const { press, video } = mounted([track("fr", "FR", true)], {
+    audio: "fr",
+    subtitles: "fr",
+  });
+  await vi.advanceTimersByTimeAsync(50);
+  Object.assign(video, { mediaId: "_media" });
+  await vi.advanceTimersByTimeAsync(300);
+  expect(sent.map(({ uri, body }) => [uri, body])).toEqual([
+    [
+      "luna://com.webos.media/subscribe",
+      { mediaId: "_media", subscribe: true },
+    ],
+    [
+      "luna://com.webos.media/setSubtitleEnable",
+      { mediaId: "_media", enable: true },
+    ],
+    [
+      "luna://com.webos.media/selectTrack",
+      { mediaId: "_media", type: "text", index: 1 },
+    ],
+  ]);
+  press("yellow");
+  expect(document.querySelector(".player-panel")?.textContent).toContain(
+    "Le décalage n’est pas disponible",
+  );
+  press("back");
+  press("green");
+  const panel = () => document.querySelector(".player-panel")?.textContent;
+  expect(panel()).toContain("intégré (TV)");
+  expect(panel()).toContain("natif pistes 2 [eng, fre]");
+  expect(focused()).toBe("Français · intégré (TV)");
+  press("up");
+  press("up");
+  expect(focused()).toBe("Désactiver");
+  press("ok");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sent.at(-1)?.body).toEqual({ mediaId: "_media", enable: false });
+  expect(panel()).toContain("Sous-titres désactivés");
+});
+
+test("an eligible external file stays ahead of TV-drawn embedded text", async () => {
+  const sent = stubPalm();
+  const request = vi.fn(
+    async () => new Response("WEBVTT\n\n00:10.000 --> 00:12.000\nSidecar FR"),
+  );
+  vi.stubGlobal("fetch", request);
+  const { press, video } = mounted(
+    [track("fr", "FR", true)],
+    { audio: "fr", subtitles: "fr" },
+    {
+      textSources: {
+        status: "listed",
+        eligible: [
+          {
+            language: "fr",
+            format: "vtt",
+            url: `${fixture.fake.origin}/fixture/fr.vtt`,
+          },
+        ],
+        ineligible: 0,
+      },
+    },
+  );
+  await vi.advanceTimersByTimeAsync(50);
+  expect(request).toHaveBeenCalledOnce();
+  Object.assign(video, { mediaId: "_media" });
+  await vi.advanceTimersByTimeAsync(300);
+  expect(sent.map(({ uri }) => uri)).toEqual([
+    "luna://com.webos.media/subscribe",
+  ]);
+  press("green");
+  expect(focused()).toBe("Français · fichier externe");
+});
+
 test("the Subtitles panel shows a title-free track diagnostic", async () => {
   const tracks = notifying<AudioTrack>([
     track("fr", "FR", true),
@@ -130,7 +237,7 @@ test("the Subtitles panel shows a title-free track diagnostic", async () => {
   press("ok");
   const line = document.querySelector(".player-diagnostic");
   expect(line?.textContent).toBe(
-    "Diagnostic : texte 0 · audio 2 [main/fr, main/en] · fichiers externes listés 0 utilisables, 1 ignorés · mediaId non · conteneur mkv",
+    "Diagnostic : texte 0 · audio 2 [main/fr, main/en] · fichiers externes listés 0 utilisables, 1 ignorés · mediaId non · conteneur mkv · natif luna indisponible",
   );
   expect(line?.textContent).not.toContain("Test MKV");
   tracks.push(track("de", "DE"));

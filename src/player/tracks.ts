@@ -1,4 +1,5 @@
 import type { TextSource, TextSources } from "../api/catalog";
+import type { NativeTextTrack } from "./native-text";
 
 export const TRACK_TIMEOUT_MS = 5000;
 
@@ -90,6 +91,7 @@ export function requestAudio(video: HTMLVideoElement, target: AudioTrack) {
 
 export type SubtitleChoice =
   | { kind: "embedded"; track: TextTrack }
+  | { kind: "native"; track: NativeTextTrack }
   | { kind: "external"; source: TextSource };
 
 export interface Cue {
@@ -144,7 +146,7 @@ export function embeddedTracks(video: HTMLVideoElement) {
 }
 
 /** A provider-controlled tag, kept only as a language code with an optional region, else "?". */
-function safeTag(value: unknown) {
+export function safeTag(value: unknown) {
   return typeof value === "string" &&
     /^[A-Za-z]{2,3}(?:[-_](?:[A-Za-z]{2}|\d{3}))?$/.test(value)
     ? value.toLowerCase()

@@ -16,12 +16,18 @@ import {
   preferredAudio,
   readSidecar,
   requestAudio,
+  safeTag,
   TRACK_TIMEOUT_MS,
   trackDiagnostic,
   type AudioTrack,
   type Cue,
   type SubtitleChoice,
 } from "../player/tracks";
+import {
+  nativeText,
+  type NativeText,
+  type NativeTextTrack,
+} from "../player/native-text";
 import { LANGUAGES, readLanguages } from "../store/languages";
 import type { App } from "./app";
 import { action, FocusList, followFocus, type Screen } from "./stack";
@@ -77,19 +83,23 @@ function distinctLabels(labels: string[]) {
 
 function subtitleLanguage(choice: SubtitleChoice) {
   return languageOf(
-    choice.kind === "embedded" ? choice.track.language : choice.source.language,
+    choice.kind === "external" ? choice.source.language : choice.track.language,
   );
 }
 
 function subtitleLabel(choice: SubtitleChoice, index: number) {
   return choice.kind === "embedded"
     ? `${trackLabel(choice.track, index)} · intégré`
-    : `${trackLabel(choice.source, index)} · fichier externe`;
+    : choice.kind === "native"
+      ? `${trackLabel(choice.track, choice.track.index)} · intégré (TV)`
+      : `${trackLabel(choice.source, index)} · fichier externe`;
 }
 
 function sameSubtitle(a: SubtitleChoice | null, b: SubtitleChoice | null) {
   if (a?.kind === "embedded" && b?.kind === "embedded")
     return a.track === b.track;
+  if (a?.kind === "native" && b?.kind === "native")
+    return a.track.index === b.track.index;
   if (a?.kind === "external" && b?.kind === "external")
     return a.source === b.source;
   return a === null && b === null;
@@ -162,6 +172,7 @@ export function playback(
   let textNote = "";
   let playbackNote = "";
   let viewerSelectedText = false;
+  let native: NativeText | undefined;
   const inventory = new AbortController();
   let observedAudio: ReturnType<typeof audioInventory>;
   let observedTextList: TextTrackList | undefined;
@@ -242,7 +253,9 @@ export function playback(
       video.src = streamUrl(account, item.type, item.id, item.extension);
     } catch {
       fail("L’adresse de lecture ne peut pas être établie.");
+      return;
     }
+    native = nativeText(video, onNativeTracks);
   }
 
   function showTransport() {
@@ -618,14 +631,18 @@ export function playback(
   function subtitleChoices(): SubtitleChoice[] {
     const external =
       item.textSources.status === "listed" ? item.textSources.eligible : [];
+    const web = embeddedTracks(video);
     return [
-      ...embeddedTracks(video)
+      ...web
         .filter((track) => embeddedCues(track).length > 0)
         .map((track): SubtitleChoice => ({ kind: "embedded", track })),
       ...external.map((source): SubtitleChoice => ({
         kind: "external",
         source,
       })),
+      ...(web.length === 0 ? (native?.tracks ?? []) : []).map(
+        (track): SubtitleChoice => ({ kind: "native", track }),
+      ),
     ];
   }
 
@@ -634,8 +651,11 @@ export function playback(
     const matching = subtitleChoices().filter(
       (choice) => subtitleLanguage(choice) === defaults.subtitles,
     );
-    const embedded = matching.filter((choice) => choice.kind === "embedded");
-    const preferred = embedded.length ? embedded : matching;
+    // Adjustable text first: web-exposed embedded, then external, then TV-drawn native.
+    const tiers = (["embedded", "external", "native"] as const).map((kind) =>
+      matching.filter((choice) => choice.kind === kind),
+    );
+    const preferred = tiers.find((tier) => tier.length > 0) ?? [];
     if (preferred.length === 1) {
       selectText(preferred[0]);
     } else {
@@ -643,12 +663,18 @@ export function playback(
       const listed =
         item.textSources.status === "listed" ? item.textSources : null;
       const embedded = embeddedTracks(video);
+      const announced = native?.status.startsWith("pistes")
+        ? native.tracks
+        : [];
       const complete =
-        embedded.length > 0 &&
-        embedded.every(
-          (track) =>
-            languageOf(track.language) && embeddedCues(track).length > 0,
-        ) &&
+        ((embedded.length > 0 &&
+          embedded.every(
+            (track) =>
+              languageOf(track.language) && embeddedCues(track).length > 0,
+          )) ||
+          (embedded.length === 0 &&
+            announced.length > 0 &&
+            announced.every((track) => languageOf(track.language)))) &&
         !!listed?.eligible.every((source) => languageOf(source.language));
       textNote =
         preferred.length > 1
@@ -701,6 +727,18 @@ export function playback(
     if (panel?.name === "subtitles") panel.refresh();
   }
 
+  function onNativeTracks() {
+    if (disposed) return;
+    if (
+      (phase === "ready" || phase === "starting") &&
+      !viewerSelectedText &&
+      !subtitles &&
+      !updates.subtitles
+    )
+      chooseDefaultText();
+    if (panel?.name === "subtitles") panel.refresh();
+  }
+
   function chooseText(choice: SubtitleChoice | null) {
     viewerSelectedText = true;
     selectText(choice);
@@ -716,7 +754,7 @@ export function playback(
       (signal, confirm, reject) => {
         const use = (ready: Cue[]) => {
           if (signal.aborted) return;
-          if (choice && ready.length === 0) {
+          if (choice && choice.kind !== "native" && ready.length === 0) {
             reject();
             return;
           }
@@ -730,10 +768,30 @@ export function playback(
           confirm();
           if (panel?.name === "timing") panel.refresh();
         };
-        if (choice?.kind === "external") {
-          void readSidecar(choice.source, signal).then(use, reject);
+        const answered = (next: () => void) => (ok: boolean) => {
+          if (signal.aborted) return;
+          if (ok) next();
+          else reject();
+        };
+        // The TV draws native text itself: hide it before any other layer appears.
+        const afterNative = (next: () => void) => {
+          if (subtitles?.kind === "native" && choice?.kind !== "native")
+            native?.select(null, answered(next));
+          else next();
+        };
+        if (choice?.kind === "native") {
+          if (!native) reject();
+          else
+            native.select(
+              choice.track,
+              answered(() => use([])),
+            );
+        } else if (choice?.kind === "external") {
+          afterNative(
+            () => void readSidecar(choice.source, signal).then(use, reject),
+          );
         } else {
-          use(choice ? embeddedCues(choice.track) : []);
+          afterNative(() => use(choice ? embeddedCues(choice.track) : []));
         }
       },
     );
@@ -757,7 +815,13 @@ export function playback(
     layer.append(content);
     const list = new FocusList([]);
     type TrackOption =
-      AudioTrack | TextTrack | TextSource | "off" | "preferred" | "back";
+      | AudioTrack
+      | TextTrack
+      | NativeTextTrack
+      | TextSource
+      | "off"
+      | "preferred"
+      | "back";
     const trackOptions = new WeakMap<HTMLElement, TrackOption>();
     const trackOption = (button: HTMLButtonElement, key: TrackOption) => {
       trackOptions.set(button, key);
@@ -796,8 +860,12 @@ export function playback(
       const previousOption = list.current && trackOptions.get(list.current);
       let activeIndex = -1;
       adjustment = false;
-      if (name === "subtitles")
-        diagnostic.textContent = `${trackDiagnostic(video, item.textSources)} · conteneur ${/^[a-z0-9]{1,5}$/.test(item.extension) ? item.extension : "?"}`;
+      if (name === "subtitles") {
+        const nativeLanguages = native?.tracks.length
+          ? ` [${native.tracks.map((track) => safeTag(track.language)).join(", ")}]`
+          : "";
+        diagnostic.textContent = `${trackDiagnostic(video, item.textSources)} · conteneur ${/^[a-z0-9]{1,5}$/.test(item.extension) ? item.extension : "?"} · natif ${native?.status ?? "inactif"}${nativeLanguages}`;
+      }
       if (troublesome) {
         info.textContent = selectionMessage(name as Channel);
         next.push(
@@ -841,7 +909,7 @@ export function playback(
           ...choices.map((choice, i) => {
             const button = trackOption(
               action(labels[i], () => chooseText(choice)),
-              choice.kind === "embedded" ? choice.track : choice.source,
+              choice.kind === "external" ? choice.source : choice.track,
             );
             const selected = sameSubtitle(subtitles, choice);
             button.setAttribute("aria-pressed", String(selected));
@@ -859,6 +927,9 @@ export function playback(
               "preferred",
             ),
           );
+      } else if (subtitles?.kind === "native") {
+        info.textContent =
+          "Le décalage n’est pas disponible pour les sous-titres intégrés affichés par la TV.";
       } else if (subtitles) {
         adjustment = true;
         activeIndex = 1;
@@ -983,6 +1054,7 @@ export function playback(
       disposed = true;
       clearWatchdog();
       inventory.abort();
+      native?.dispose();
       if (frame !== undefined) cancelAnimationFrame(frame);
       retire("audio");
       retire("subtitles");
@@ -1017,6 +1089,7 @@ export function playback(
     if (!video.paused) watchPlayback();
     updateClock();
     renderCaption();
+    if (subtitles?.kind === "native") native?.reapply();
   });
   video.addEventListener("waiting", () => {
     if (phase !== "ready" || seekTarget !== undefined || video.paused) return;
