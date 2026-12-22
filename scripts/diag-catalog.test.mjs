@@ -18,6 +18,7 @@ test("the owner diagnostic reports only safe structure and app prefix counts", a
                     : "FR - Étoile synthétique",
                 title: "Not used by the app",
                 tmdb_id: "opaque-tmdb-ref",
+                private_dynamic_key: "hidden",
                 "https://example.invalid/path": "hidden",
               },
             ],
@@ -49,9 +50,8 @@ test("the owner diagnostic reports only safe structure and app prefix counts", a
     ]);
     expect(report.byCategory[0]).toMatchObject({
       firstItemFields: {
-        keys: { name: "string", title: "string" },
-        schemaKeys: { tmdb_id: "string" },
-        otherKeyCount: 1,
+        keys: { name: "string", title: "string", tmdb_id: "string" },
+        otherKeyCount: 2,
       },
       name: { exists: true, nonEmpty: true },
       title: { exists: true, nonEmpty: true },
@@ -65,6 +65,7 @@ test("the owner diagnostic reports only safe structure and app prefix counts", a
       "opaque-tmdb-ref",
       "synthétique",
       "private dynamic key",
+      "private_dynamic_key",
       "example.invalid",
     ])
       expect(output).not.toContain(secret);

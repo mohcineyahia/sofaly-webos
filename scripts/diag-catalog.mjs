@@ -29,6 +29,27 @@ const FIELDS = [
   "added",
   "rating",
   "rating_5based",
+  "tmdb",
+  "tmdb_id",
+  "year",
+  "genre",
+  "plot",
+  "cast",
+  "director",
+  "release_date",
+  "releasedate",
+  "is_adult",
+  "custom_sid",
+  "direct_source",
+  "trailer",
+  "youtube_trailer",
+  "episode_run_time",
+  "last_modified",
+  "cover",
+  "backdrop_path",
+  "title_sort",
+  "o_name",
+  "original_name",
   "data",
   "results",
   "items",
@@ -51,16 +72,9 @@ function type(value) {
 function structure(record) {
   if (type(record) !== "object") return null;
   const fields = FIELDS.filter((key) => Object.hasOwn(record, key));
-  // Unlisted snake_case keys look like schema fields; anything else stays a count.
-  const schema = Object.keys(record).filter(
-    (key) => !FIELDS.includes(key) && /^[a-z][a-z0-9]*(_[a-z0-9]+)+$/.test(key),
-  );
   return {
     keys: Object.fromEntries(fields.map((key) => [key, type(record[key])])),
-    schemaKeys: Object.fromEntries(
-      schema.map((key) => [key, type(record[key])]),
-    ),
-    otherKeyCount: Object.keys(record).length - fields.length - schema.length,
+    otherKeyCount: Object.keys(record).length - fields.length,
   };
 }
 
