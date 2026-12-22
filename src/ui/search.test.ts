@@ -164,6 +164,19 @@ test.each([false, true])(
         press("back");
       }
       expect(focused()).toBe("Série : Série A");
+      press("back");
+      expect(focused()).toBe("Rechercher");
+      press("down");
+      expect(focused()).toContain("Série A");
+      press("left");
+      expect(focused()).toContain("S6");
+      press("back");
+      press("left");
+      press("ok");
+      expect(status()).not.toContain("n’ont pas pu être actualisées");
+      press("ok");
+      typePrefix("s", "Terminé");
+      expect(status()).toContain("1–6 / 8");
     } finally {
       await fake.close();
     }

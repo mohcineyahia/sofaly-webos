@@ -137,6 +137,43 @@ test("a refusal from a category fallback is not hidden by another category", asy
   expect(storage.length).toBe(0);
 });
 
+test("category responses cannot restore a reference quarantined in another category", async () => {
+  const { library } = setup();
+  fake.override("get_vod_streams", (id) => ({
+    body:
+      id === null
+        ? []
+        : id === "01"
+          ? [
+              { stream_id: "015", name: "One" },
+              { stream_id: "015", name: "Two" },
+            ]
+          : [
+              { stream_id: "015", name: "One" },
+              { stream_id: "016", name: "Separate title" },
+            ],
+  }));
+  const shelf = await library.load("movies");
+  expect(shelf.titles.items.map((title) => title.id)).toEqual(["016"]);
+  expect(shelf.titles.omitted).toBe(3);
+  expect(shelf.titles.categoryOnly).toBe(true);
+
+  fake.override("get_vod_streams", (id) => ({
+    body:
+      id === null
+        ? []
+        : id === "01"
+          ? [{ stream_id: "015", name: "One" }]
+          : [{ stream_id: "015", name: "Two" }],
+  }));
+  await expect(library.load("movies", { refresh: true })).rejects.toMatchObject(
+    { kind: "invalid" },
+  );
+  expect(
+    (await library.load("movies")).titles.items.map((title) => title.id),
+  ).toEqual(["016"]);
+});
+
 test("only the latest load of a section settles and writes the cache", async () => {
   const { library, cache } = setup();
   fake.override("get_vod_streams", {

@@ -17,6 +17,7 @@ export function search(
   app: App,
   initial: Shelf<Kind>,
   open: (title: Movie | Series) => Screen,
+  onReload: (shelf: Shelf<Kind>) => void,
 ): Screen {
   const { kind } = initial;
   const element = document.createElement("section");
@@ -135,6 +136,7 @@ export function search(
       });
       if (request.signal.aborted) return;
       replaceCatalog(shelf);
+      onReload(shelf);
     } catch (error) {
       if (request.signal.aborted) return;
       if (error instanceof XtreamError && error.kind === "refused") {

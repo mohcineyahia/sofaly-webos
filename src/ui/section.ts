@@ -162,7 +162,7 @@ export function section(
       if (shelf) {
         revalidating?.abort();
         revalidating = null;
-        app.stack.push(search(app, shelf, openDetail));
+        app.stack.push(search(app, shelf, openDetail, replaceShelf));
       }
     });
   if (searchButton) {

@@ -10,6 +10,8 @@ export interface Listing<T> {
   omitted: number;
   /** Resolved through category requests; uncategorized titles may be missing. */
   categoryOnly?: true;
+  /** References quarantined for conflicting names or formats within a source list. */
+  conflictingIds?: Ref[];
 }
 
 export interface Category {
@@ -225,10 +227,14 @@ export function parseCategories(data: unknown): Listing<Category> {
  */
 function mergeTitles<
   T extends { id: Ref; name: string | null; categoryIds: Ref[] },
->(entries: (T | null)[], compatible: (a: T, b: T) => boolean): Listing<T> {
+>(
+  entries: (T | null)[],
+  compatible: (a: T, b: T) => boolean,
+  options?: { conflictingIds?: Ref[]; allowConflictOnly?: boolean },
+): Listing<T> {
   const byId = new Map<Ref, T>();
   const counts = new Map<Ref, number>();
-  const conflicts = new Set<Ref>();
+  const conflicts = new Set(options?.conflictingIds);
   let omitted = 0;
   for (const item of entries) {
     if (!item) {
@@ -255,7 +261,14 @@ function mergeTitles<
     byId.delete(id);
     omitted += counts.get(id) ?? 0;
   }
-  return finish(entries, [...byId.values()], omitted);
+  const items = [...byId.values()];
+  const result =
+    options?.allowConflictOnly && conflicts.size > 0
+      ? { items, omitted }
+      : finish(entries, items, omitted);
+  return conflicts.size > 0
+    ? { ...result, conflictingIds: [...conflicts] }
+    : result;
 }
 
 function sameValue<T>(a: T | null, b: T | null): boolean {
@@ -266,7 +279,10 @@ function same(a: string | null, b: string | null): boolean {
   return a === null || b === null || a === b;
 }
 
-export function parseMovies(data: unknown): Listing<Movie> {
+export function parseMovies(
+  data: unknown,
+  allowConflictOnly = false,
+): Listing<Movie> {
   return mergeTitles(
     listOf(data).map((entry): Movie | null => {
       if (!isObject(entry)) return null;
@@ -282,10 +298,14 @@ export function parseMovies(data: unknown): Listing<Movie> {
           };
     }),
     (a, b) => same(a.name, b.name) && same(a.extension, b.extension),
+    { allowConflictOnly },
   );
 }
 
-export function parseSeriesList(data: unknown): Listing<Series> {
+export function parseSeriesList(
+  data: unknown,
+  allowConflictOnly = false,
+): Listing<Series> {
   return mergeTitles(
     listOf(data).map((entry): Series | null => {
       if (!isObject(entry)) return null;
@@ -300,6 +320,7 @@ export function parseSeriesList(data: unknown): Listing<Series> {
           };
     }),
     (a, b) => same(a.name, b.name),
+    { allowConflictOnly },
   );
 }
 
@@ -323,16 +344,23 @@ export function mergeCategoryListings<T extends Movie | Series>(
       (!("extension" in a) ||
         !("extension" in b) ||
         same(a.extension, b.extension)),
+    {
+      conflictingIds: [
+        ...(full.conflictingIds ?? []),
+        ...categories.flatMap(({ titles }) => titles.conflictingIds ?? []),
+      ],
+      allowConflictOnly: true,
+    },
   );
+  const omitted =
+    combined.omitted +
+    full.omitted +
+    categories.reduce((total, category) => total + category.titles.omitted, 0);
+  if (combined.items.length === 0 && omitted > 0)
+    throw new XtreamError("invalid");
   return {
-    items: combined.items,
-    omitted:
-      combined.omitted +
-      full.omitted +
-      categories.reduce(
-        (total, category) => total + category.titles.omitted,
-        0,
-      ),
+    ...combined,
+    omitted,
     categoryOnly: true,
   };
 }
@@ -646,6 +674,7 @@ export async function getVodStreams(
     : {};
   return parseMovies(
     await callAction(account, "get_vod_streams", params, options),
+    categoryId != null,
   );
 }
 
@@ -659,6 +688,7 @@ export async function getSeries(
     : {};
   return parseSeriesList(
     await callAction(account, "get_series", params, options),
+    categoryId != null,
   );
 }
 

@@ -166,7 +166,11 @@ export class Library {
         const fallback = categoryError
           ? this.read<Listing<Title<K>>>(kind, "titles")
           : null;
-        if (categoryError && fallback?.data.items.some((title) => title.name))
+        if (
+          categoryError &&
+          !data.conflictingIds &&
+          fallback?.data.items.some((title) => title.name)
+        )
           return {
             ...this.shelf(kind, categoryList, fallback, categoryError),
             categoryError,
