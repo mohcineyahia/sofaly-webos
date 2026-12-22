@@ -22,10 +22,10 @@ const status = () =>
 
 const film = {
   stream_id: 15,
-  name: "Éclipse boréale",
+  name: "|FR| Éclipse boréale",
   container_extension: "mkv",
 };
-const serial = { series_id: 2, name: "Éclipse australe" };
+const serial = { series_id: 2, name: "|EN| Éclipse australe" };
 
 test.each([false, true])(
   "section search stays local, scoped, and reachable by remote (category-only %s)",
@@ -64,8 +64,8 @@ test.each([false, true])(
         }),
       );
       for (const [result, detail, oppositeAction] of [
-        ["Film : Éclipse boréale", "Lire", "get_series"],
-        ["Série : Éclipse australe", "Bonus", "get_vod_streams"],
+        ["Film : |FR| Éclipse boréale", "Lire", "get_series"],
+        ["Série : |EN| Éclipse australe", "Bonus", "get_vod_streams"],
       ]) {
         const oppositeReads = fake.received(oppositeAction);
         press("ok");
@@ -79,23 +79,17 @@ test.each([false, true])(
         press("ok");
         expect(status()).toContain("Saisissez");
         press("ok");
-        typePrefix("c", "l", "Terminé");
+        typePrefix("z", "q", "Terminé");
         expect(status()).toContain("Aucun titre trouvé");
-        const debug = document.querySelector(".search small");
-        expect(debug?.textContent).toBe(
-          "Diagnostic : catalogue 1 · catégories " +
-            (oppositeAction === "get_series" ? "2" : "1") +
-            " · champ name 1 · correspondances 0 · début de mot 0 · forme « Aaaaaa » ×1",
-        );
+        expect(document.querySelector(".search small")).toBeNull();
         press("ok");
-        typePrefix("Effacer", "Effacer", "e", "c", "Terminé");
+        typePrefix("Effacer", "Effacer", "l", "i", "p", "Terminé");
         expect(document.activeElement?.getAttribute("aria-label")).toBe(
-          "Début du titre : ec",
+          "Titre : lip",
         );
         press("down");
         expect(focused()).toBe(result);
         expect(status()).toContain("1–1 / 1");
-        expect(debug?.textContent).toBe("");
         if (categoryOnly)
           expect(status()).toContain("liste complète non confirmée");
         press("ok");

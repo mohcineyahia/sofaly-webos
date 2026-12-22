@@ -1,5 +1,45 @@
 import { expect, test } from "vitest";
-import { maskedStart, matchesWordStart } from "./title-prefix";
+import {
+  maskedStart,
+  matchesWordStart,
+  rankTitles,
+  stripProviderTags,
+  titleKey,
+} from "./title-prefix";
+
+test("leading provider tags are ignored, real titles are kept", () => {
+  expect(stripProviderTags("|FR| Le Bateau")).toBe("Le Bateau");
+  expect(stripProviderTags("|EN| [4K] The Boat")).toBe("The Boat");
+  expect(stripProviderTags("FR - Étoile")).toBe("Étoile");
+  expect(stripProviderTags("EN: Star")).toBe("Star");
+  expect(stripProviderTags("WALL-E")).toBe("WALL-E");
+  expect(stripProviderTags("Alien: Covenant")).toBe("Alien: Covenant");
+  expect(stripProviderTags("[REC]")).toBe("[REC]");
+  expect(titleKey("|FR|  Le   Bâteau ").key).toBe("le bateau");
+});
+
+test("search finds any part of a title, tag-insensitive, best matches first", () => {
+  const names = [
+    "|FR| Abateau",
+    "|EN| The Boat",
+    "Bateau ivre",
+    "|FR| Le Bateau",
+    "FR - Le Bâteau rouge",
+    "[REC]",
+  ];
+  const search = (query: string) => rankTitles(names, titleKey, query);
+  expect(search("bateau")).toEqual([
+    "Bateau ivre",
+    "|FR| Le Bateau",
+    "FR - Le Bâteau rouge",
+    "|FR| Abateau",
+  ]);
+  expect(search("LE BAT")).toEqual(["|FR| Le Bateau", "FR - Le Bâteau rouge"]);
+  expect(search("|fr| le")).toEqual(["|FR| Le Bateau"]);
+  expect(search("fr")).toEqual([]);
+  expect(search("rec")).toEqual(["[REC]"]);
+  expect(search("  ")).toEqual([]);
+});
 
 test("word starts are found after separators, never inside a word", () => {
   expect(matchesWordStart("fr - etoile", "etoi")).toBe(true);
