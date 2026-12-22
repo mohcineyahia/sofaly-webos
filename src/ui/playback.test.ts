@@ -218,6 +218,46 @@ test("an eligible external file stays ahead of TV-drawn embedded text", async ()
   expect(focused()).toBe("Français · fichier externe");
 });
 
+test("an unusable external file leaves the TV-drawn track on screen", async () => {
+  const sent = stubPalm();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response("WEBVTT\n\n")),
+  );
+  const { press, video } = mounted(
+    [track("fr", "FR", true)],
+    { audio: "fr", subtitles: "fr" },
+    {
+      textSources: {
+        status: "listed",
+        eligible: [
+          {
+            language: "en",
+            format: "vtt",
+            url: `${fixture.fake.origin}/fixture/en.vtt`,
+          },
+        ],
+        ineligible: 0,
+      },
+    },
+  );
+  await vi.advanceTimersByTimeAsync(50);
+  Object.assign(video, { mediaId: "_media" });
+  await vi.advanceTimersByTimeAsync(300);
+  expect(sent).toHaveLength(3);
+  press("green");
+  expect(focused()).toBe("Français · intégré (TV)");
+  press("up");
+  press("up");
+  expect(focused()).toBe("Anglais · fichier externe");
+  press("ok");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sent).toHaveLength(3);
+  expect(document.querySelector(".player-panel")?.textContent).toContain(
+    "changement impossible",
+  );
+});
+
 test("the Subtitles panel shows a title-free track diagnostic", async () => {
   const tracks = notifying<AudioTrack>([
     track("fr", "FR", true),

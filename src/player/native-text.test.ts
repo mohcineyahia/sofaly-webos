@@ -91,6 +91,59 @@ test("native text waits for a media id, lists tracks and selects through the pip
   expect(luna.cancelled).toContain("subscribe");
 });
 
+test("a refused track restores the confirmed one and a newer request makes older answers stale", async () => {
+  vi.useFakeTimers();
+  const video = { mediaId: "_m3" } as HTMLVideoElement & { mediaId?: string };
+  const replies: {
+    method: string;
+    body: Record<string, unknown>;
+    answer: (ok: boolean) => void;
+  }[] = [];
+  const call: LunaCall = (method, body, onMessage) => {
+    if (method !== "subscribe")
+      replies.push({
+        method,
+        body,
+        answer: (ok) => onMessage({ returnValue: ok }),
+      });
+    return () => {};
+  };
+  const text = nativeText(video, () => {}, call);
+  await vi.advanceTimersByTimeAsync(300);
+  const sent = () =>
+    replies.map(
+      ({ method, body }) => `${method}:${String(body.enable ?? body.index)}`,
+    );
+
+  const first = vi.fn();
+  text.select({ index: 0, language: "fr" }, first);
+  replies[0].answer(true);
+  replies[1].answer(true);
+  expect(first).toHaveBeenCalledWith(true);
+
+  const refused = vi.fn();
+  text.select({ index: 1, language: "en" }, refused);
+  replies[2].answer(true);
+  replies[3].answer(false);
+  expect(refused).toHaveBeenCalledWith(false);
+  expect(sent().slice(4)).toEqual(["setSubtitleEnable:true", "selectTrack:0"]);
+
+  const stale = vi.fn();
+  text.select({ index: 1, language: "en" }, stale);
+  const off = vi.fn();
+  text.select(null, off);
+  replies[6].answer(true);
+  expect(sent().slice(6)).toEqual([
+    "setSubtitleEnable:true",
+    "setSubtitleEnable:false",
+  ]);
+  replies[7].answer(true);
+  expect(stale).not.toHaveBeenCalled();
+  expect(off).toHaveBeenCalledWith(true);
+  expect(text.shown).toBe(false);
+  text.dispose();
+});
+
 test("native text reports a refused call, a missing media id and a missing bridge", async () => {
   vi.useFakeTimers();
   const video = { mediaId: "_m2" } as HTMLVideoElement & { mediaId?: string };

@@ -72,9 +72,16 @@ export interface NativeText {
   readonly tracks: readonly NativeTextTrack[];
   /** Short, title-free state for the diagnostic line. */
   readonly status: string;
-  /** Shows a track, or hides native text with null; reports the pipeline's answer. */
+  /** Whether native text may be on screen, including while a request is unanswered. */
+  readonly shown: boolean;
+  /**
+   * Shows a track, or hides native text with null, and reports the pipeline's answer. A
+   * newer call makes older answers stale. A refused step restores the last confirmed state.
+   */
   select(track: NativeTextTrack | null, done: (ok: boolean) => void): void;
-  /** Re-applies visibility, for example after a seek. */
+  /** Drops any unconfirmed request and restores the last confirmed state. */
+  abandon(): void;
+  /** Re-applies the confirmed state, for example after a seek. */
   reapply(): void;
   dispose(): void;
 }
@@ -87,8 +94,10 @@ export function nativeText(
   let tracks: NativeTextTrack[] = [];
   let status = call ? "attente mediaId" : "luna indisponible";
   let mediaId = "";
-  let visible = false;
-  let current: NativeTextTrack | null = null;
+  // The last track the pipeline confirmed, and whether any text may still be visible.
+  let applied: NativeTextTrack | null = null;
+  let shown = false;
+  let generation = 0;
   let disposed = false;
   const pending = new Set<() => void>();
   let poll: ReturnType<typeof setInterval> | undefined;
@@ -180,6 +189,20 @@ export function nativeText(
     }, DISCOVERY_MS);
   }
 
+  /** Brings the pipeline back to the confirmed state; later requests stay authoritative. */
+  function restore() {
+    if (applied) {
+      const track = applied;
+      shown = true;
+      request("setSubtitleEnable", { enable: true });
+      request("selectTrack", { type: "text", index: track.index });
+    } else if (shown) {
+      const run = generation;
+      request("setSubtitleEnable", { enable: false }, (ok) => {
+        if (ok && run === generation) shown = false;
+      });
+    }
+  }
   return {
     get tracks() {
       return tracks;
@@ -187,39 +210,60 @@ export function nativeText(
     get status() {
       return status;
     },
+    get shown() {
+      return shown;
+    },
     select(track, done) {
+      const run = ++generation;
+      const current = (next: (ok: boolean) => void) => (ok: boolean) => {
+        if (run === generation) next(ok);
+      };
+      const fail = () => {
+        restore();
+        done(false);
+      };
       if (!track) {
-        if (!visible && !current) {
+        if (!shown) {
+          applied = null;
           done(true);
           return;
         }
-        request("setSubtitleEnable", { enable: false }, (ok) => {
-          if (ok) {
-            visible = false;
-            current = null;
-          }
-          done(ok);
-        });
+        request(
+          "setSubtitleEnable",
+          { enable: false },
+          current((ok) => {
+            if (!ok) return done(false);
+            shown = false;
+            applied = null;
+            done(true);
+          }),
+        );
         return;
       }
-      request("setSubtitleEnable", { enable: true }, (enabled) => {
-        if (!enabled) {
-          done(false);
-          return;
-        }
-        visible = true;
-        request(
-          "selectTrack",
-          { type: "text", index: track.index },
-          (selected) => {
-            if (selected) current = track;
-            done(selected);
-          },
-        );
-      });
+      shown = true;
+      request(
+        "setSubtitleEnable",
+        { enable: true },
+        current((enabled) => {
+          if (!enabled) return fail();
+          request(
+            "selectTrack",
+            { type: "text", index: track.index },
+            current((selected) => {
+              if (!selected) return fail();
+              applied = track;
+              done(true);
+            }),
+          );
+        }),
+      );
+    },
+    abandon() {
+      generation++;
+      restore();
     },
     reapply() {
-      if (current) request("setSubtitleEnable", { enable: visible });
+      if (applied) request("setSubtitleEnable", { enable: true });
     },
     dispose() {
       disposed = true;

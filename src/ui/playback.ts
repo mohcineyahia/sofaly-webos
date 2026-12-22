@@ -752,6 +752,7 @@ export function playback(
       label,
       () => selectText(choice),
       (signal, confirm, reject) => {
+        let committed = false;
         const use = (ready: Cue[]) => {
           if (signal.aborted) return;
           if (choice && choice.kind !== "native" && ready.length === 0) {
@@ -765,33 +766,50 @@ export function playback(
           cueCount =
             choice?.kind === "embedded" ? (choice.track.cues?.length ?? 0) : 0;
           renderCaption();
+          committed = true;
           confirm();
           if (panel?.name === "timing") panel.refresh();
         };
+        let touchedNative = false;
+        // An unconfirmed native step must not outlive its request: match the TV to the UI.
+        signal.addEventListener("abort", () => {
+          if (touchedNative && !committed)
+            native?.select(
+              subtitles?.kind === "native" ? subtitles.track : null,
+              () => {},
+            );
+        });
         const answered = (next: () => void) => (ok: boolean) => {
           if (signal.aborted) return;
           if (ok) next();
           else reject();
         };
-        // The TV draws native text itself: hide it before any other layer appears.
+        // The TV draws native text itself: hide it right before another layer appears.
         const afterNative = (next: () => void) => {
-          if (subtitles?.kind === "native" && choice?.kind !== "native")
-            native?.select(null, answered(next));
-          else next();
+          if (native?.shown) {
+            touchedNative = true;
+            native.select(null, answered(next));
+          } else next();
         };
         if (choice?.kind === "native") {
           if (!native) reject();
-          else
+          else {
+            touchedNative = true;
             native.select(
               choice.track,
               answered(() => use([])),
             );
+          }
         } else if (choice?.kind === "external") {
-          afterNative(
-            () => void readSidecar(choice.source, signal).then(use, reject),
-          );
+          void readSidecar(choice.source, signal).then((ready) => {
+            if (signal.aborted) return;
+            if (ready.length === 0) reject();
+            else afterNative(() => use(ready));
+          }, reject);
         } else {
-          afterNative(() => use(choice ? embeddedCues(choice.track) : []));
+          const ready = choice ? embeddedCues(choice.track) : [];
+          if (choice && ready.length === 0) reject();
+          else afterNative(() => use(ready));
         }
       },
     );
