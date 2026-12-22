@@ -166,6 +166,7 @@ test("embedded text hidden from the web falls back to the TV pipeline without of
       "luna://com.webos.media/subscribe",
       { mediaId: "_media", subscribe: true },
     ],
+    ["luna://com.webos.media/unsubscribe", { mediaId: "_media" }],
     [
       "luna://com.webos.media/setSubtitleEnable",
       { mediaId: "_media", enable: true },
@@ -175,6 +176,16 @@ test("embedded text hidden from the web falls back to the TV pipeline without of
       { mediaId: "_media", type: "text", index: 1 },
     ],
   ]);
+  const reapplied = sent.length;
+  Object.assign(video, { currentTime: 40 });
+  video.dispatchEvent(new Event("seeked"));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sent.slice(reapplied).map(({ body }) => body)).toEqual([
+    { mediaId: "_media", enable: true },
+    { mediaId: "_media", type: "text", index: 1 },
+  ]);
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(sent).toHaveLength(reapplied + 4);
   press("yellow");
   expect(document.querySelector(".player-panel")?.textContent).toContain(
     "Le décalage n’est pas disponible",
@@ -183,7 +194,13 @@ test("embedded text hidden from the web falls back to the TV pipeline without of
   press("green");
   const panel = () => document.querySelector(".player-panel")?.textContent;
   expect(panel()).toContain("intégré (TV)");
-  expect(panel()).toContain("natif pistes 2 [eng, fre]");
+  expect(panel()).toContain(
+    "natif pistes 2 [eng, fre] · abonnement fermé · messages 1 · dernier selectTrack ok 0:40 · réapplications 2",
+  );
+  expect(focused()).toBe("Français · intégré (TV)");
+  video.dispatchEvent(new Event("seeked"));
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(panel()).toContain("réapplications 4");
   expect(focused()).toBe("Français · intégré (TV)");
   press("up");
   press("up");
@@ -223,6 +240,7 @@ test("an eligible external file stays ahead of TV-drawn embedded text", async ()
   await vi.advanceTimersByTimeAsync(300);
   expect(sent.map(({ uri }) => uri)).toEqual([
     "luna://com.webos.media/subscribe",
+    "luna://com.webos.media/unsubscribe",
   ]);
   press("green");
   expect(focused()).toBe("Français · fichier externe");
@@ -312,7 +330,7 @@ test("an unusable external file leaves the TV-drawn track on screen", async () =
   await vi.advanceTimersByTimeAsync(50);
   Object.assign(video, { mediaId: "_media" });
   await vi.advanceTimersByTimeAsync(300);
-  expect(sent).toHaveLength(3);
+  expect(sent).toHaveLength(4);
   press("green");
   expect(focused()).toBe("Français · intégré (TV)");
   press("up");
@@ -320,7 +338,7 @@ test("an unusable external file leaves the TV-drawn track on screen", async () =
   expect(focused()).toBe("Anglais · fichier externe");
   press("ok");
   await vi.advanceTimersByTimeAsync(0);
-  expect(sent).toHaveLength(3);
+  expect(sent).toHaveLength(4);
   expect(document.querySelector(".player-panel")?.textContent).toContain(
     "changement impossible",
   );

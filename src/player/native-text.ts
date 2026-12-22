@@ -52,9 +52,9 @@ export function nativeTracksOf(message: LunaMessage) {
     ? source.programInfo[0]
     : undefined;
   if (!program || typeof program !== "object") return undefined;
-  const list = Array.isArray(program.subtitleTrackInfo)
-    ? (program.subtitleTrackInfo as unknown[])
-    : [];
+  // A message without a subtitle inventory says nothing; an explicit empty list means none.
+  if (!Array.isArray(program.subtitleTrackInfo)) return undefined;
+  const list = program.subtitleTrackInfo as unknown[];
   return list.map((track, index): NativeTextTrack => {
     const language = (track as { language?: unknown } | null)?.language;
     return {
@@ -67,13 +67,19 @@ export function nativeTracksOf(message: LunaMessage) {
 
 const POLL_MS = 300;
 const DISCOVERY_MS = 30_000;
+const MAX_RETRIES = 3;
+const MAX_MESSAGES = 30;
 
 export interface NativeText {
   readonly tracks: readonly NativeTextTrack[];
-  /** Short, title-free state for the diagnostic line. */
+  /** Short, title-free discovery state for the diagnostic line. */
   readonly status: string;
+  /** Title-free subscription and last-call details for the diagnostic line. */
+  readonly detail: string;
   /** Whether native text may be on screen, including while a request is unanswered. */
   readonly shown: boolean;
+  /** Whether discovery failed and may be tried again. */
+  readonly canRetry: boolean;
   /**
    * Shows a track, or hides native text with null, and reports the pipeline's answer. A
    * newer call makes older answers stale. A refused step restores the last confirmed state.
@@ -81,15 +87,23 @@ export interface NativeText {
   select(track: NativeTextTrack | null, done: (ok: boolean) => void): void;
   /** Drops any unconfirmed request and restores the last confirmed state. */
   abandon(): void;
-  /** Re-applies the confirmed state, for example after a seek. */
+  /** Sends the confirmed track again, for example after a seek. */
   reapply(): void;
+  /** Starts discovery again after an error or a missing media id. */
+  retry(): void;
   dispose(): void;
+}
+
+function clock(seconds: number) {
+  const whole = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 }
 
 export function nativeText(
   video: HTMLVideoElement,
   onTracks: () => void,
   call: LunaCall | undefined = palmLuna(),
+  onDetail: () => void = () => {},
 ): NativeText {
   let tracks: NativeTextTrack[] = [];
   let status = call ? "attente mediaId" : "luna indisponible";
@@ -99,6 +113,14 @@ export function nativeText(
   let shown = false;
   let generation = 0;
   let disposed = false;
+  let retries = 0;
+  let subscription: (() => void) | undefined;
+  let listening: object | undefined;
+  let subscriptionState = "aucun";
+  let messages = 0;
+  let lastCall = "aucun";
+  let callSequence = 0;
+  let reapplied = 0;
   const pending = new Set<() => void>();
   let poll: ReturnType<typeof setInterval> | undefined;
   let deadline: ReturnType<typeof setTimeout> | undefined;
@@ -120,6 +142,16 @@ export function nativeText(
     }
     let cancel: (() => void) | undefined;
     let answered = false;
+    const sentAt = clock(video.currentTime);
+    const tracked = method !== "unsubscribe";
+    // Only the latest subtitle call reports, so an older reply cannot hide a refusal.
+    const sequence = tracked ? ++callSequence : 0;
+    const report = (text: string) => {
+      if (!tracked || sequence !== callSequence) return;
+      lastCall = `${method} ${text} ${sentAt}`;
+      onDetail();
+    };
+    report("attente");
     const finish = (message: LunaMessage) => {
       if (answered) return;
       answered = true;
@@ -127,28 +159,62 @@ export function nativeText(
         pending.delete(cancel);
         cancel();
       }
-      if (message.returnValue !== true && typeof message.errorCode === "number")
-        status = `erreur ${method} ${message.errorCode}`;
-      done?.(message.returnValue === true);
+      const ok = message.returnValue === true;
+      const code =
+        typeof message.errorCode === "number" ? ` ${message.errorCode}` : "";
+      report(ok ? "ok" : `refus${code}`);
+      done?.(ok);
     };
     try {
       cancel = call(method, { mediaId, ...parameters }, finish);
       if (answered) cancel();
       else pending.add(cancel);
     } catch {
-      if (!answered) done?.(false);
+      if (!answered) {
+        report("exception");
+        done?.(false);
+      }
     }
+  }
+
+  /** Ends the pipeline subscription; the working reference keeps it open only for the list. */
+  function closeSubscription() {
+    listening = undefined;
+    if (!subscription) return;
+    const cancel = subscription;
+    subscription = undefined;
+    pending.delete(cancel);
+    try {
+      cancel();
+    } catch {
+      // Already closed.
+    }
+    subscriptionState = "fermé";
+    request("unsubscribe", {});
   }
 
   function subscribe() {
     if (!call) return;
+    subscriptionState = "ouvert";
+    const token = {};
+    listening = token;
+    let heard = 0;
     try {
       const cancel = call(
         "subscribe",
         { mediaId, subscribe: true },
         (message) => {
-          if (disposed) return;
+          if (disposed || listening !== token) return;
+          messages++;
+          heard++;
           const found = nativeTracksOf(message);
+          if (!found && heard >= MAX_MESSAGES) {
+            // The working reference also gives up after a bounded number of messages.
+            status = "sans liste";
+            closeSubscription();
+            onTracks();
+            return;
+          }
           if (found) {
             // Keep identities stable so an open panel keeps its focus.
             tracks = found.map(
@@ -160,25 +226,39 @@ export function nativeText(
                 ) ?? track,
             );
             status = `pistes ${found.length}`;
+            closeSubscription();
             onTracks();
           } else if (
             message.returnValue === false &&
             typeof message.errorCode === "number"
           ) {
             status = `erreur subscribe ${message.errorCode}`;
+            closeSubscription();
             onTracks();
           }
         },
       );
-      pending.add(cancel);
+      if (listening === token) {
+        subscription = cancel;
+        pending.add(cancel);
+      } else {
+        // Closed by a reply that arrived before the call returned.
+        cancel();
+        subscriptionState = "fermé";
+        request("unsubscribe", {});
+      }
     } catch {
+      subscription = undefined;
+      subscriptionState = "erreur";
       status = "erreur subscribe";
       onTracks();
     }
   }
 
-  if (call) {
-    const discover = () => {
+  function discover() {
+    if (!call) return;
+    stopDiscovery();
+    const found = () => {
       const id = (video as { mediaId?: unknown }).mediaId;
       if (disposed || typeof id !== "string" || !id) return;
       mediaId = id;
@@ -187,7 +267,7 @@ export function nativeText(
       subscribe();
       onTracks();
     };
-    poll = setInterval(discover, POLL_MS);
+    poll = setInterval(found, POLL_MS);
     deadline = setTimeout(() => {
       stopDiscovery();
       if (!mediaId) {
@@ -196,6 +276,8 @@ export function nativeText(
       }
     }, DISCOVERY_MS);
   }
+
+  discover();
 
   /** Brings the pipeline back to the confirmed state; later requests stay authoritative. */
   function restore() {
@@ -211,6 +293,12 @@ export function nativeText(
       });
     }
   }
+
+  const failed = () =>
+    status.startsWith("erreur") ||
+    status === "mediaId absent" ||
+    status === "sans liste";
+
   return {
     get tracks() {
       return tracks;
@@ -218,8 +306,15 @@ export function nativeText(
     get status() {
       return status;
     },
+    get detail() {
+      if (!call) return "";
+      return `abonnement ${subscriptionState} · messages ${messages} · dernier ${lastCall} · réapplications ${reapplied}`;
+    },
     get shown() {
       return shown;
+    },
+    get canRetry() {
+      return !!call && !disposed && failed() && retries < MAX_RETRIES;
     },
     select(track, done) {
       const run = ++generation;
@@ -271,11 +366,29 @@ export function nativeText(
       restore();
     },
     reapply() {
-      if (applied) request("setSubtitleEnable", { enable: true });
+      if (!applied) return;
+      reapplied++;
+      onDetail();
+      restore();
+    },
+    retry() {
+      if (!this.canRetry) return;
+      retries++;
+      closeSubscription();
+      if (mediaId) {
+        status = "attente pistes";
+        subscribe();
+        onTracks();
+      } else {
+        status = "attente mediaId";
+        discover();
+        onTracks();
+      }
     },
     dispose() {
       disposed = true;
       stopDiscovery();
+      subscription = undefined;
       for (const cancel of pending) cancel();
       pending.clear();
     },

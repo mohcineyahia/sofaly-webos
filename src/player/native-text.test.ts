@@ -44,6 +44,59 @@ test("source info yields indexed tracks and blanks unknown languages", () => {
     { index: 2, language: "" },
   ]);
   expect(nativeTracksOf({ returnValue: true })).toBeUndefined();
+  expect(nativeTracksOf({ sourceInfo: { programInfo: [{}] } })).toBeUndefined();
+  expect(
+    nativeTracksOf({
+      sourceInfo: { programInfo: [{ subtitleTrackInfo: [] }] },
+    }),
+  ).toEqual([]);
+});
+
+test("only the latest call reports, the panel is told, and a list-less stream can be retried", async () => {
+  vi.useFakeTimers();
+  const video = { mediaId: "_m5", currentTime: 0 } as HTMLVideoElement & {
+    mediaId?: string;
+  };
+  const replies: { method: string; answer: (ok: boolean) => void }[] = [];
+  let listen: (message: Record<string, unknown>) => void = () => {};
+  const call: LunaCall = (method, _body, onMessage) => {
+    if (method === "subscribe") listen = onMessage;
+    else if (method !== "unsubscribe")
+      replies.push({
+        method,
+        answer: (ok) =>
+          onMessage(
+            ok ? { returnValue: true } : { returnValue: false, errorCode: -3 },
+          ),
+      });
+    return () => {};
+  };
+  const onDetail = vi.fn();
+  const text = nativeText(video, () => {}, call, onDetail);
+  await vi.advanceTimersByTimeAsync(300);
+  for (let i = 0; i < 29; i++) listen({ sourceInfo: { programInfo: [{}] } });
+  expect(text.status).toBe("attente pistes");
+  listen({ bufferRange: {} });
+  expect(text.status).toBe("sans liste");
+  expect(text.canRetry).toBe(true);
+  text.retry();
+  listen({ returnValue: true });
+  expect(text.status).toBe("attente pistes");
+  listen({
+    sourceInfo: { programInfo: [{ subtitleTrackInfo: [{ language: "fr" }] }] },
+  });
+  expect(text.status).toBe("pistes 1");
+
+  text.select(text.tracks[0], () => {});
+  replies[0].answer(true);
+  replies[1].answer(true);
+  onDetail.mockClear();
+  text.reapply();
+  expect(onDetail).toHaveBeenCalled();
+  replies[3].answer(false);
+  replies[2].answer(true);
+  expect(text.detail).toContain("dernier selectTrack refus -3 0:00");
+  text.dispose();
 });
 
 test("native text waits for a media id, lists tracks and selects through the pipeline", async () => {
@@ -80,11 +133,19 @@ test("native text waits for a media id, lists tracks and selects through the pip
     },
   });
   expect(text.tracks[1]).toBe(announced[1]);
+  expect(luna.cancelled).toEqual(["subscribe"]);
+  expect(luna.calls[1]).toEqual({
+    method: "unsubscribe",
+    body: { mediaId: "_m1" },
+  });
+  expect(text.detail).toBe(
+    "abonnement fermé · messages 1 · dernier aucun · réapplications 0",
+  );
 
   const done = vi.fn();
   text.select(text.tracks[1], done);
   await vi.advanceTimersByTimeAsync(0);
-  expect(luna.calls.slice(1)).toEqual([
+  expect(luna.calls.slice(2)).toEqual([
     { method: "setSubtitleEnable", body: { mediaId: "_m1", enable: true } },
     { method: "selectTrack", body: { mediaId: "_m1", type: "text", index: 1 } },
   ]);
@@ -96,8 +157,48 @@ test("native text waits for a media id, lists tracks and selects through the pip
     method: "setSubtitleEnable",
     body: { mediaId: "_m1", enable: false },
   });
+  expect(text.detail).toContain("dernier setSubtitleEnable ok 0:00");
   text.dispose();
-  expect(luna.cancelled).toContain("subscribe");
+});
+
+test("a seek re-sends the confirmed track and discovery can be retried after an error", async () => {
+  vi.useFakeTimers();
+  const video = { mediaId: "_m4", currentTime: 75 } as HTMLVideoElement & {
+    mediaId?: string;
+  };
+  const luna = fakeLuna((method) =>
+    method === "subscribe" ? undefined : { returnValue: true },
+  );
+  const onTracks = vi.fn();
+  const text = nativeText(video, onTracks, luna.call);
+  await vi.advanceTimersByTimeAsync(300);
+  luna.listeners.get("subscribe")!({ returnValue: false, errorCode: -7 });
+  expect(text.status).toBe("erreur subscribe -7");
+  for (let attempt = 0; attempt < 3; attempt++) {
+    expect(text.canRetry).toBe(true);
+    text.retry();
+    expect(luna.calls.at(-1)?.method).toBe("subscribe");
+    luna.listeners.get("subscribe")!({ returnValue: false, errorCode: -7 });
+  }
+  expect(text.canRetry).toBe(false);
+  text.retry();
+  expect(
+    luna.calls.filter(({ method }) => method === "subscribe"),
+  ).toHaveLength(4);
+
+  text.select({ index: 1, language: "en" }, () => {});
+  await vi.advanceTimersByTimeAsync(0);
+  const before = luna.calls.length;
+  text.reapply();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(luna.calls.slice(before)).toEqual([
+    { method: "setSubtitleEnable", body: { mediaId: "_m4", enable: true } },
+    { method: "selectTrack", body: { mediaId: "_m4", type: "text", index: 1 } },
+  ]);
+  expect(text.detail).toContain(
+    "dernier selectTrack ok 1:15 · réapplications 1",
+  );
+  text.dispose();
 });
 
 test("a refused track restores the confirmed one and a newer request makes older answers stale", async () => {
@@ -167,7 +268,7 @@ test("native text reports a refused call, a missing media id and a missing bridg
   text.select({ index: 0, language: "fr" }, done);
   await vi.advanceTimersByTimeAsync(0);
   expect(done).toHaveBeenCalledWith(false);
-  expect(text.status).toBe("erreur setSubtitleEnable -1");
+  expect(text.detail).toContain("dernier setSubtitleEnable refus -1");
   text.dispose();
 
   const absent = nativeText({} as HTMLVideoElement, () => {}, luna.call);
