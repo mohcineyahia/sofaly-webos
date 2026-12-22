@@ -85,7 +85,7 @@ test.each([false, true])(
         expect(debug?.textContent).toBe(
           "Diagnostic : catalogue 1 · catégories " +
             (oppositeAction === "get_series" ? "2" : "1") +
-            " · champ name 1 · correspondances 0",
+            " · champ name 1 · correspondances 0 · début de mot 0 · forme « Aaaaaa » ×1",
         );
         press("ok");
         typePrefix("Effacer", "Effacer", "e", "c", "Terminé");

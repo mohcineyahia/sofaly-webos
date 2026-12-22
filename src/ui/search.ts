@@ -1,6 +1,11 @@
 import type { Movie, Series } from "../api/catalog";
 import { XtreamError } from "../api/errors";
-import { matchesTitlePrefix, normalizeTitle } from "../api/title-prefix";
+import {
+  commonStarts,
+  matchesTitlePrefix,
+  matchesWordStart,
+  normalizeTitle,
+} from "../api/title-prefix";
 import type { Kind, Shelf } from "../store/library";
 import type { App } from "./app";
 import { keyboard } from "./sign-in";
@@ -78,9 +83,21 @@ export function search(
     const start = page * PAGE_SIZE;
     const hasPrefix = normalizeTitle(query).length > 0;
     debug.hidden = !!outstanding || !hasPrefix || matches.length > 0;
-    debug.textContent = debug.hidden
-      ? ""
-      : `Diagnostic : catalogue ${catalog.length} · catégories ${categories ?? "indisponibles"} · champ name ${searchable} · correspondances 0`;
+    if (debug.hidden) {
+      debug.textContent = "";
+    } else {
+      const prefix = normalizeTitle(query);
+      const wordStarts = catalog.filter((entry) =>
+        matchesWordStart(entry.prefix, prefix),
+      ).length;
+      const [start] = commonStarts(
+        catalog.map((entry) => entry.title.name ?? ""),
+        1,
+      );
+      debug.textContent =
+        `Diagnostic : catalogue ${catalog.length} · catégories ${categories ?? "indisponibles"} · champ name ${searchable} · correspondances 0` +
+        ` · début de mot ${wordStarts} · forme « ${start?.shape ?? "aucune"} » ×${start?.count ?? 0}`;
+    }
     summary.textContent = outstanding
       ? "Chargement du catalogue…"
       : failed && catalog.length === 0

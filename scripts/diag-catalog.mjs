@@ -1,7 +1,12 @@
 import process from "node:process";
 import { parseCategories, parseMovies } from "../src/api/catalog.ts";
 import { XtreamError } from "../src/api/errors.ts";
-import { matchesTitlePrefix, normalizeTitle } from "../src/api/title-prefix.ts";
+import {
+  commonStarts,
+  matchesTitlePrefix,
+  matchesWordStart,
+  normalizeTitle,
+} from "../src/api/title-prefix.ts";
 import { callAction, parseServer } from "../src/api/xtream.ts";
 
 // Provider-controlled keys can themselves contain titles, references or secrets.
@@ -46,9 +51,16 @@ function type(value) {
 function structure(record) {
   if (type(record) !== "object") return null;
   const fields = FIELDS.filter((key) => Object.hasOwn(record, key));
+  // Unlisted snake_case keys look like schema fields; anything else stays a count.
+  const schema = Object.keys(record).filter(
+    (key) => !FIELDS.includes(key) && /^[a-z][a-z0-9]*(_[a-z0-9]+)+$/.test(key),
+  );
   return {
     keys: Object.fromEntries(fields.map((key) => [key, type(record[key])])),
-    otherKeyCount: Object.keys(record).length - fields.length,
+    schemaKeys: Object.fromEntries(
+      schema.map((key) => [key, type(record[key])]),
+    ),
+    otherKeyCount: Object.keys(record).length - fields.length - schema.length,
   };
 }
 
@@ -104,9 +116,14 @@ async function inspect(account, action, category, query, fetchImpl) {
     try {
       const { items: movies } = parseMovies(raw, category !== undefined);
       report.parsedCount = movies.length;
-      report.prefixMatchCount = movies.filter(({ name }) =>
-        matchesTitlePrefix(normalizeTitle(name ?? ""), query),
+      const names = movies.map(({ name }) => name ?? "");
+      report.prefixMatchCount = names.filter((name) =>
+        matchesTitlePrefix(normalizeTitle(name), query),
       ).length;
+      report.wordStartMatchCount = names.filter((name) =>
+        matchesWordStart(normalizeTitle(name), query),
+      ).length;
+      report.nameStarts = commonStarts(names);
     } catch (error) {
       if (!(error instanceof XtreamError)) throw error;
       report.parseError = error.kind;
