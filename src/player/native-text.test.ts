@@ -39,9 +39,53 @@ test("source info yields indexed tracks and blanks unknown languages", () => {
       },
     }),
   ).toEqual([
-    { index: 0, language: "fre" },
-    { index: 1, language: "" },
-    { index: 2, language: "" },
+    {
+      index: 0,
+      language: "fre",
+      format: "",
+      fields: ["language"],
+      otherFields: 0,
+    },
+    {
+      index: 1,
+      language: "",
+      format: "",
+      fields: ["language"],
+      otherFields: 0,
+    },
+    { index: 2, language: "", format: "", fields: [], otherFields: 0 },
+  ]);
+  expect(
+    nativeTracksOf({
+      sourceInfo: {
+        programInfo: [
+          {
+            subtitleTrackInfo: [
+              { language: "fre", codec: "S_TEXT/ASS", private_title: "x" },
+              { language: "eng", type: "Private Title" },
+              {
+                language: "spa",
+                codec: "not available",
+                type: "text",
+                format: "PGS",
+              },
+              { language: "ita", codec: "nas01" },
+              { codecType: "text", format: "S_TEXT/ASS" },
+              { codecType: 3, type: "text" },
+              { codecType: 3 },
+            ],
+          },
+        ],
+      },
+    })?.map(({ format, fields, otherFields }) => [format, fields, otherFields]),
+  ).toEqual([
+    ["s_text/ass", ["language", "codec"], 1],
+    ["?", ["language", "type"], 0],
+    ["pgs", ["language", "codec", "type", "format"], 0],
+    ["?", ["language", "codec"], 0],
+    ["s_text/ass", ["codecType", "format"], 0],
+    ["text", ["codecType", "type"], 0],
+    ["3", ["codecType"], 0],
   ]);
   expect(nativeTracksOf({ returnValue: true })).toBeUndefined();
   expect(nativeTracksOf({ sourceInfo: { programInfo: [{}] } })).toBeUndefined();
@@ -94,13 +138,15 @@ test("only the latest call reports, the panel is told, and a list-less stream ca
 
   text.select(text.tracks[0], () => {});
   replies[0].answer(true);
+  await vi.advanceTimersByTimeAsync(500);
   replies[1].answer(true);
   onDetail.mockClear();
   text.reapply();
   expect(onDetail).toHaveBeenCalled();
+  text.reapply();
   replies[3].answer(false);
   replies[2].answer(true);
-  expect(text.detail).toContain("dernier selectTrack refus -3 0:00");
+  expect(text.detail).toContain("dernier setSubtitleEnable refus -3 0:00");
   text.dispose();
 });
 
@@ -150,6 +196,9 @@ test("native text waits for a media id, lists tracks and selects through the pip
   const done = vi.fn();
   text.select(text.tracks[1], done);
   await vi.advanceTimersByTimeAsync(0);
+  expect(luna.calls).toHaveLength(3);
+  expect(done).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(500);
   expect(luna.calls.slice(2)).toEqual([
     { method: "setSubtitleEnable", body: { mediaId: "_m1", enable: true } },
     { method: "selectTrack", body: { mediaId: "_m1", type: "text", index: 1 } },
@@ -166,7 +215,7 @@ test("native text waits for a media id, lists tracks and selects through the pip
   text.dispose();
 });
 
-test("a seek re-sends the confirmed track and discovery can be retried after an error", async () => {
+test("a seek turns TV text back on without choosing the track again, and discovery can be retried", async () => {
   vi.useFakeTimers();
   const video = { mediaId: "_m4", currentTime: 75 } as HTMLVideoElement & {
     mediaId?: string;
@@ -192,16 +241,15 @@ test("a seek re-sends the confirmed track and discovery can be retried after an 
   ).toHaveLength(4);
 
   text.select({ index: 1, language: "en" }, () => {});
-  await vi.advanceTimersByTimeAsync(0);
+  await vi.advanceTimersByTimeAsync(500);
   const before = luna.calls.length;
   text.reapply();
   await vi.advanceTimersByTimeAsync(0);
   expect(luna.calls.slice(before)).toEqual([
     { method: "setSubtitleEnable", body: { mediaId: "_m4", enable: true } },
-    { method: "selectTrack", body: { mediaId: "_m4", type: "text", index: 1 } },
   ]);
   expect(text.detail).toContain(
-    "dernier selectTrack ok 1:15 · réapplications 1",
+    "dernier setSubtitleEnable ok 1:15 · réapplications 1",
   );
   text.dispose();
 });
@@ -233,15 +281,24 @@ test("a refused track restores the confirmed one and a newer request makes older
   const first = vi.fn();
   text.select({ index: 0, language: "fr" }, first);
   replies[0].answer(true);
+  await vi.advanceTimersByTimeAsync(500);
   replies[1].answer(true);
   expect(first).toHaveBeenCalledWith(true);
 
   const refused = vi.fn();
   text.select({ index: 1, language: "en" }, refused);
   replies[2].answer(true);
+  await vi.advanceTimersByTimeAsync(500);
   replies[3].answer(false);
   expect(refused).toHaveBeenCalledWith(false);
+  // The rollback waits after turning text on, like a normal choice.
+  expect(sent().slice(4)).toEqual(["setSubtitleEnable:true"]);
+  replies[4].answer(true);
+  await vi.advanceTimersByTimeAsync(499);
+  expect(sent().slice(4)).toEqual(["setSubtitleEnable:true"]);
+  await vi.advanceTimersByTimeAsync(1);
   expect(sent().slice(4)).toEqual(["setSubtitleEnable:true", "selectTrack:0"]);
+  replies[5].answer(true);
 
   const stale = vi.fn();
   text.select({ index: 1, language: "en" }, stale);
@@ -257,6 +314,85 @@ test("a refused track restores the confirmed one and a newer request makes older
   expect(off).toHaveBeenCalledWith(true);
   expect(text.shown).toBe(false);
   text.dispose();
+});
+
+test("a track waiting for its delay yields to Off, a newer choice and disposal", async () => {
+  vi.useFakeTimers();
+  const video = { mediaId: "_m4" } as HTMLVideoElement & { mediaId?: string };
+  const replies: {
+    method: string;
+    body: Record<string, unknown>;
+    answer: (ok: boolean) => void;
+  }[] = [];
+  const call: LunaCall = (method, body, onMessage) => {
+    if (method !== "subscribe")
+      replies.push({
+        method,
+        body,
+        answer: (ok) => onMessage({ returnValue: ok }),
+      });
+    return () => {};
+  };
+  const text = nativeText(video, () => {}, call);
+  await vi.advanceTimersByTimeAsync(300);
+  const sent = () =>
+    replies.map(
+      ({ method, body }) => `${method}:${String(body.enable ?? body.index)}`,
+    );
+
+  const dropped = vi.fn();
+  text.select({ index: 0, language: "fr" }, dropped);
+  replies[0].answer(true);
+  await vi.advanceTimersByTimeAsync(200);
+  const off = vi.fn();
+  text.select(null, off);
+  replies[1].answer(true);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(sent()).toEqual(["setSubtitleEnable:true", "setSubtitleEnable:false"]);
+  expect(dropped).not.toHaveBeenCalled();
+  expect(off).toHaveBeenCalledWith(true);
+
+  text.select({ index: 0, language: "fr" }, () => {});
+  replies[2].answer(true);
+  await vi.advanceTimersByTimeAsync(500);
+  replies[3].answer(true);
+  text.select({ index: 1, language: "en" }, () => {});
+  replies[4].answer(false);
+  // The rollback to track 0 is waiting when a newer choice arrives.
+  replies[5].answer(true);
+  await vi.advanceTimersByTimeAsync(200);
+  const latest = vi.fn();
+  text.select({ index: 1, language: "en" }, latest);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(sent().slice(2)).toEqual([
+    "setSubtitleEnable:true",
+    "selectTrack:0",
+    "setSubtitleEnable:true",
+    "setSubtitleEnable:true",
+    "setSubtitleEnable:true",
+  ]);
+
+  replies[6].answer(true);
+  await vi.advanceTimersByTimeAsync(200);
+  text.dispose();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(sent()).toHaveLength(7);
+  expect(latest).not.toHaveBeenCalled();
+
+  // An enable reply already queued at disposal cannot continue or report.
+  for (const ok of [true, false]) {
+    const other = nativeText(video, () => {}, call);
+    await vi.advanceTimersByTimeAsync(300);
+    const late = vi.fn();
+    other.select({ index: 0, language: "fr" }, late);
+    const queued = replies.at(-1)!;
+    other.dispose();
+    const before = replies.length;
+    queued.answer(ok);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(replies).toHaveLength(before);
+    expect(late).not.toHaveBeenCalled();
+  }
 });
 
 test("native text reports a refused call, a missing media id and a missing bridge", async () => {

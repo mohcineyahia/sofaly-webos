@@ -42,7 +42,67 @@ export function palmLuna(): LunaCall | undefined {
   };
 }
 
-export type NativeTextTrack = { index: number; language: string };
+export type NativeTextTrack = {
+  index: number;
+  language: string;
+  /** A short codec or type reported by the TV, "?" when unreadable, "" when absent. */
+  format?: string;
+  /** Known schema field names reported for this track, for the diagnostic line only. */
+  fields?: string[];
+  /** How many other field names the track reported; their names are never shown. */
+  otherFields?: number;
+};
+
+// Codec identifiers only: any other value, even code-shaped, is shown as "?".
+const CODECS = new Set(
+  (
+    "srt subrip ass ssa s_text/ass s_text/ssa s_text/utf8 s_text/webvtt webvtt vtt " +
+    "pgs s_hdmv/pgs hdmv_pgs_subtitle dvdsub dvd_subtitle s_vobsub vobsub dvbsub " +
+    "dvb_subtitle mov_text tx3g ttml smi sami"
+  ).split(" "),
+);
+const GENERIC = new Set(["text", "bitmap", "image"]);
+const FORMAT_KEYS = ["codec", "codecType", "format", "subtitleType", "type"];
+// Only these field names are shown; an unexpected key could carry a private name.
+const KNOWN_FIELDS = new Set([
+  "language",
+  "index",
+  "id",
+  "pid",
+  "trackId",
+  ...FORMAT_KEYS,
+  "title",
+  "name",
+  "default",
+  "forced",
+  "external",
+]);
+
+function formatOf(track: Record<string, unknown>) {
+  let present = false;
+  let generic = "";
+  let code = "";
+  // A named codec anywhere wins over a generic label or a numeric code.
+  for (const key of FORMAT_KEYS) {
+    const value = track[key];
+    if (value === undefined || value === null || value === "") continue;
+    present = true;
+    if (
+      typeof value === "number" &&
+      Number.isInteger(value) &&
+      value >= 0 &&
+      value < 256
+    ) {
+      code ||= String(value);
+      continue;
+    }
+    if (typeof value !== "string") continue;
+    const lower = value.toLowerCase();
+    if (CODECS.has(lower)) return lower;
+    if (GENERIC.has(lower)) generic ||= lower;
+  }
+  return generic || code || (present ? "?" : "");
+}
 
 /** The embedded text tracks announced in a pipeline message, if it describes the source. */
 export function nativeTracksOf(message: LunaMessage) {
@@ -56,11 +116,20 @@ export function nativeTracksOf(message: LunaMessage) {
   if (!Array.isArray(program.subtitleTrackInfo)) return undefined;
   const list = program.subtitleTrackInfo as unknown[];
   return list.map((track, index): NativeTextTrack => {
-    const language = (track as { language?: unknown } | null)?.language;
+    const info =
+      track && typeof track === "object"
+        ? (track as Record<string, unknown>)
+        : {};
+    const language = info.language;
+    const keys = Object.keys(info);
+    const fields = keys.filter((key) => KNOWN_FIELDS.has(key));
     return {
       index,
       language:
         typeof language === "string" && language !== "(null)" ? language : "",
+      format: formatOf(info),
+      fields,
+      otherFields: keys.length - fields.length,
     };
   });
 }
@@ -70,6 +139,7 @@ const DISCOVERY_MS = 30_000;
 const MAX_RETRIES = 3;
 const MAX_MESSAGES = 30;
 const DETAIL_MS = 1000;
+const SELECT_DELAY_MS = 500;
 
 export interface NativeText {
   readonly tracks: readonly NativeTextTrack[];
@@ -126,6 +196,7 @@ export function nativeText(
   let poll: ReturnType<typeof setInterval> | undefined;
   let deadline: ReturnType<typeof setTimeout> | undefined;
   let detailTimer: ReturnType<typeof setTimeout> | undefined;
+  let selectTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** Refreshes an open panel at most once per second while pipeline messages stream in. */
   function detailSoon() {
@@ -290,14 +361,38 @@ export function nativeText(
 
   discover();
 
+  /**
+   * Turns text on, then chooses the track after the delay the working reference uses,
+   * since the TV may reset a track chosen at once. A newer request or disposal cancels it.
+   */
+  function enableThenSelect(
+    run: number,
+    track: NativeTextTrack,
+    done?: (ok: boolean) => void,
+  ) {
+    const live = () => run === generation;
+    clearTimeout(selectTimer);
+    request("setSubtitleEnable", { enable: true }, (enabled) => {
+      if (!live()) return;
+      if (!enabled) return done?.(false);
+      clearTimeout(selectTimer);
+      selectTimer = setTimeout(() => {
+        selectTimer = undefined;
+        if (disposed || !live()) return;
+        request("selectTrack", { type: "text", index: track.index }, (ok) => {
+          if (live()) done?.(ok);
+        });
+      }, SELECT_DELAY_MS);
+    });
+  }
+
   /** Brings the pipeline back to the confirmed state; later requests stay authoritative. */
   function restore() {
     if (applied) {
-      const track = applied;
       shown = true;
-      request("setSubtitleEnable", { enable: true });
-      request("selectTrack", { type: "text", index: track.index });
+      enableThenSelect(generation, applied);
     } else if (shown) {
+      clearTimeout(selectTimer);
       const run = generation;
       request("setSubtitleEnable", { enable: false }, (ok) => {
         if (ok && run === generation) shown = false;
@@ -355,22 +450,11 @@ export function nativeText(
         return;
       }
       shown = true;
-      request(
-        "setSubtitleEnable",
-        { enable: true },
-        current((enabled) => {
-          if (!enabled) return fail();
-          request(
-            "selectTrack",
-            { type: "text", index: track.index },
-            current((selected) => {
-              if (!selected) return fail();
-              applied = track;
-              done(true);
-            }),
-          );
-        }),
-      );
+      enableThenSelect(run, track, (ok) => {
+        if (!ok) return fail();
+        applied = track;
+        done(true);
+      });
     },
     abandon() {
       generation++;
@@ -380,7 +464,8 @@ export function nativeText(
       if (!applied) return;
       reapplied++;
       onDetail();
-      restore();
+      // Like the working reference: only turn the text back on, never choose the track again.
+      request("setSubtitleEnable", { enable: true });
     },
     retry() {
       if (!this.canRetry) return;
@@ -398,8 +483,11 @@ export function nativeText(
     },
     dispose() {
       disposed = true;
+      // Replies already queued must not continue a sequence or notify the caller.
+      generation++;
       stopDiscovery();
       clearTimeout(detailTimer);
+      clearTimeout(selectTimer);
       subscription = undefined;
       for (const cancel of pending) cancel();
       pending.clear();
