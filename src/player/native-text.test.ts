@@ -74,8 +74,13 @@ test("only the latest call reports, the panel is told, and a list-less stream ca
   const onDetail = vi.fn();
   const text = nativeText(video, () => {}, call, onDetail);
   await vi.advanceTimersByTimeAsync(300);
+  onDetail.mockClear();
   for (let i = 0; i < 29; i++) listen({ sourceInfo: { programInfo: [{}] } });
   expect(text.status).toBe("attente pistes");
+  expect(onDetail).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(onDetail).toHaveBeenCalledOnce();
+  expect(text.detail).toContain("messages 29");
   listen({ bufferRange: {} });
   expect(text.status).toBe("sans liste");
   expect(text.canRetry).toBe(true);
