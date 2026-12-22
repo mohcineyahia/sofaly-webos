@@ -53,6 +53,7 @@ type Selection = {
 
 const NAMES = { audio: "Audio", subtitles: "Sous-titres", timing: "Décalage" };
 const MEDIA_TIMEOUT_MS = 10_000;
+const NATIVE_RETOUCH_MS = 1500;
 
 function trackLabel(
   track: { language: string; label?: string },
@@ -173,6 +174,20 @@ export function playback(
   let playbackNote = "";
   let viewerSelectedText = false;
   let captionSuspended = false;
+  let nativeRetouch: ReturnType<typeof setTimeout> | undefined;
+
+  /** After a seek the TV may drop its text: send the confirmed track now and once more later. */
+  function reapplyNative() {
+    clearTimeout(nativeRetouch);
+    const ready = () =>
+      subtitles?.kind === "native" && updates.subtitles?.state !== "pending";
+    if (!ready()) return;
+    native?.reapply();
+    nativeRetouch = setTimeout(() => {
+      nativeRetouch = undefined;
+      if (!disposed && ready()) native?.reapply();
+    }, NATIVE_RETOUCH_MS);
+  }
   let native: NativeText | undefined;
   const inventory = new AbortController();
   let observedAudio: ReturnType<typeof audioInventory>;
@@ -850,6 +865,7 @@ export function playback(
       | TextSource
       | "off"
       | "preferred"
+      | "native-retry"
       | "back";
     const trackOptions = new WeakMap<HTMLElement, TrackOption>();
     const trackOption = (button: HTMLButtonElement, key: TrackOption) => {
@@ -893,7 +909,7 @@ export function playback(
         const nativeLanguages = native?.tracks.length
           ? ` [${native.tracks.map((track) => safeTag(track.language)).join(", ")}]`
           : "";
-        diagnostic.textContent = `${trackDiagnostic(video, item.textSources)} · conteneur ${/^[a-z0-9]{1,5}$/.test(item.extension) ? item.extension : "?"} · natif ${native?.status ?? "inactif"}${nativeLanguages}`;
+        diagnostic.textContent = `${trackDiagnostic(video, item.textSources)} · conteneur ${/^[a-z0-9]{1,5}$/.test(item.extension) ? item.extension : "?"} · natif ${native?.status ?? "inactif"}${nativeLanguages}${native?.detail ? ` · ${native.detail}` : ""}`;
       }
       if (troublesome) {
         info.textContent = selectionMessage(name as Channel);
@@ -954,6 +970,16 @@ export function playback(
                 chooseDefaultText();
               }),
               "preferred",
+            ),
+          );
+        if (native?.canRetry)
+          next.push(
+            trackOption(
+              action("Réessayer les pistes TV", () => {
+                native?.retry();
+                refresh(true);
+              }),
+              "native-retry",
             ),
           );
       } else if (subtitles?.kind === "native") {
@@ -1084,6 +1110,7 @@ export function playback(
       clearWatchdog();
       inventory.abort();
       native?.dispose();
+      clearTimeout(nativeRetouch);
       if (frame !== undefined) cancelAnimationFrame(frame);
       retire("audio");
       retire("subtitles");
@@ -1118,7 +1145,7 @@ export function playback(
     if (!video.paused) watchPlayback();
     updateClock();
     renderCaption();
-    if (subtitles?.kind === "native" && !updates.subtitles) native?.reapply();
+    reapplyNative();
   });
   video.addEventListener("waiting", () => {
     if (phase !== "ready" || seekTarget !== undefined || video.paused) return;
