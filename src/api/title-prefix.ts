@@ -8,10 +8,10 @@ export function normalizeTitle(value: string) {
 }
 
 const PIPE_TAG = /^\s*\|[^|]{1,12}\|/u;
-const WORD_TAG = /^\s*(?:\[([^\]]{1,12})\]|([A-Z0-9]{2,10})\s*(?:[-–]|:)\s)/u;
+const WORD_TAG = /^\s*(?:\[([^\]]{1,12})\]|([a-z0-9]{2,10})\s*(?:[-–]|:)\s)/iu;
 const TAG_WORDS = new Set(
   (
-    "FR EN ES DE IT PT NL AR TR RU PL US UK FRE ENG FRA VF VFF VFQ VFI VO VOST " +
+    "FR EN ES DE PT NL AR TR RU PL UK FRE ENG FRA VF VFF VFQ VFI VO VOST " +
     "VOSTFR FRENCH TRUEFRENCH MULTI 4K UHD FHD HD SD HDR HDR10 DV 3D 720P 1080P 2160P"
   ).split(" "),
 );
