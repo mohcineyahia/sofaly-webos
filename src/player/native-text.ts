@@ -51,17 +51,33 @@ export type NativeTextTrack = {
   fields?: string[];
 };
 
-const FORMAT_KEYS = ["codec", "codecType", "type", "format", "subtitleType"];
+// Codec identifiers only: any other value, even code-shaped, is shown as "?".
+const FORMATS = new Set(
+  (
+    "srt subrip ass ssa s_text/ass s_text/ssa s_text/utf8 s_text/webvtt webvtt vtt " +
+    "pgs s_hdmv/pgs hdmv_pgs_subtitle dvdsub dvd_subtitle s_vobsub vobsub dvbsub " +
+    "dvb_subtitle mov_text tx3g ttml smi sami text bitmap image"
+  ).split(" "),
+);
+const FORMAT_KEYS = ["codec", "codecType", "format", "subtitleType", "type"];
 
 function formatOf(track: Record<string, unknown>) {
+  let present = false;
   for (const key of FORMAT_KEYS) {
     const value = track[key];
-    if (typeof value === "number" && Number.isInteger(value))
+    if (value === undefined || value === null || value === "") continue;
+    present = true;
+    if (
+      typeof value === "number" &&
+      Number.isInteger(value) &&
+      value >= 0 &&
+      value < 256
+    )
       return String(value);
-    if (typeof value === "string" && value)
-      return /^[A-Za-z0-9_./-]{1,16}$/.test(value) ? value.toLowerCase() : "?";
+    if (typeof value === "string" && FORMATS.has(value.toLowerCase()))
+      return value.toLowerCase();
   }
-  return "";
+  return present ? "?" : "";
 }
 
 /** The embedded text tracks announced in a pipeline message, if it describes the source. */

@@ -51,6 +51,13 @@ test("source info yields indexed tracks and blanks unknown languages", () => {
             subtitleTrackInfo: [
               { language: "fre", codec: "S_TEXT/ASS", private_title: "x" },
               { language: "eng", type: "Private Title" },
+              {
+                language: "spa",
+                codec: "not available",
+                type: "text",
+                format: "PGS",
+              },
+              { language: "ita", codec: "nas01" },
             ],
           },
         ],
@@ -59,6 +66,8 @@ test("source info yields indexed tracks and blanks unknown languages", () => {
   ).toEqual([
     ["s_text/ass", ["language", "codec", "private_title"]],
     ["?", ["language", "type"]],
+    ["pgs", ["language", "codec", "type", "format"]],
+    ["?", ["language", "codec"]],
   ]);
   expect(nativeTracksOf({ returnValue: true })).toBeUndefined();
   expect(nativeTracksOf({ sourceInfo: { programInfo: [{}] } })).toBeUndefined();

@@ -195,7 +195,12 @@ export function playback(
   const observedText = new WeakSet<TextTrack>();
   const updates: Partial<Record<Channel, Selection>> = {};
   let panel:
-    | { name: PanelName; screen: Screen; refresh: (focus?: boolean) => void }
+    | {
+        name: PanelName;
+        screen: Screen;
+        refresh: (focus?: boolean) => void;
+        detail?: () => void;
+      }
     | undefined;
 
   const playPause = action("Pause", togglePause);
@@ -272,7 +277,7 @@ export function playback(
       return;
     }
     native = nativeText(video, onNativeTracks, undefined, () => {
-      if (panel?.name === "subtitles") panel.refresh();
+      if (panel?.name === "subtitles") panel.detail?.();
     });
   }
 
@@ -857,6 +862,13 @@ export function playback(
     const diagnostic = document.createElement("small");
     diagnostic.className = "player-diagnostic";
     diagnostic.hidden = name !== "subtitles";
+    // Counter-only updates touch this line alone, so focused buttons are never rebuilt.
+    const renderDiagnostic = () => {
+      const nativeLanguages = native?.tracks.length
+        ? ` [${native.tracks.map((track) => `${safeTag(track.language)}${track.format ? `/${track.format}` : ""}`).join(", ")}] champs ${native.tracks[0].fields?.join(",") || "aucun"}`
+        : "";
+      diagnostic.textContent = `${trackDiagnostic(video, item.textSources)} · conteneur ${/^[a-z0-9]{1,5}$/.test(item.extension) ? item.extension : "?"} · natif ${native?.status ?? "inactif"}${nativeLanguages}${native?.detail ? ` · ${native.detail}` : ""}`;
+    };
     content.append(heading, info, diagnostic, buttons);
     layer.append(content);
     const list = new FocusList([]);
@@ -907,12 +919,7 @@ export function playback(
       const previousOption = list.current && trackOptions.get(list.current);
       let activeIndex = -1;
       adjustment = false;
-      if (name === "subtitles") {
-        const nativeLanguages = native?.tracks.length
-          ? ` [${native.tracks.map((track) => `${safeTag(track.language)}${track.format ? `/${track.format}` : ""}`).join(", ")}] champs ${native.tracks[0].fields?.join(",") || "aucun"}`
-          : "";
-        diagnostic.textContent = `${trackDiagnostic(video, item.textSources)} · conteneur ${/^[a-z0-9]{1,5}$/.test(item.extension) ? item.extension : "?"} · natif ${native?.status ?? "inactif"}${nativeLanguages}${native?.detail ? ` · ${native.detail}` : ""}`;
-      }
+      if (name === "subtitles") renderDiagnostic();
       if (troublesome) {
         info.textContent = selectionMessage(name as Channel);
         next.push(
@@ -1063,7 +1070,14 @@ export function playback(
         updateNotice();
       },
     };
-    panel = { name, screen: layerScreen, refresh };
+    panel = {
+      name,
+      screen: layerScreen,
+      refresh,
+      detail: () => {
+        if (app.stack.isTop(layerScreen)) renderDiagnostic();
+      },
+    };
     element.classList.add("player-panel-open");
     app.stack.push(layerScreen);
     updateNotice();
