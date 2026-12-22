@@ -14,7 +14,11 @@ export function movieDetail(app: App, movie: Movie): Screen {
   const synopsis = document.createElement("p");
   metadata.hidden = synopsis.hidden = true;
   view.summary.append(metadata, synopsis);
-  let playable: Pick<MovieDetails, "extension" | "textSources"> | undefined;
+  let playable:
+    | (Pick<MovieDetails, "extension" | "textSources"> & {
+        subtitleProbe?: string;
+      })
+    | undefined;
   const play = action("Lire", () => {
     if (playable?.extension) {
       app.stack.push(
@@ -24,6 +28,7 @@ export function movieDetail(app: App, movie: Movie): Screen {
           id: movie.id,
           extension: playable.extension,
           textSources: playable.textSources,
+          subtitleProbe: playable.subtitleProbe,
         }),
       );
     }
@@ -64,6 +69,7 @@ export function movieDetail(app: App, movie: Movie): Screen {
         textSources: details.identityConfirmed
           ? details.textSources
           : { status: "unknown" },
+        subtitleProbe: details.subtitleProbe,
       };
       play.hidden = false;
     } else {

@@ -18,6 +18,7 @@ import {
   parseSeriesList,
   parseTextSources,
   streamUrl,
+  subtitleProbe,
 } from "./catalog";
 import { XtreamError } from "./errors";
 import type { Account } from "./xtream";
@@ -643,4 +644,58 @@ test("a zero duration is unknown, not a useful detail", () => {
   ]) {
     expect(kindOf(() => parseMovieDetails({ info }, "15"))).toBe("invalid");
   }
+});
+
+test("the subtitle probe names only allowlisted keys and never values", () => {
+  const row = {
+    id: "secret-ref-77",
+    title: "Private Episode Title",
+    private_account_name: "user@example.invalid",
+    sub: "https://s.example.invalid/x.srt",
+    info: {},
+  };
+  const info = {
+    subtitles: [{ url: "https://s.example.invalid/y.vtt" }, {}],
+    captions: { a: 1 },
+    srt: "",
+    tracks: null,
+    cc: 3,
+    "203.0.113.9": "value",
+  };
+  const probe = subtitleProbe(row, info);
+  expect(probe).toBe(
+    "ligne [sub:texte] autres 4 · info [subtitles:liste 2, srt:texte vide, captions:objet 1, cc:autre, tracks:vide] autres 1",
+  );
+  for (const leak of [
+    "secret",
+    "Private",
+    "private_account_name",
+    "example",
+    "203.0.113.9",
+    "https",
+  ])
+    expect(probe).not.toContain(leak);
+  expect(subtitleProbe(undefined, [])).toBe("ligne absent · info absent");
+  expect(subtitleProbe({}, {})).toBe(
+    "ligne [aucun] autres 0 · info [aucun] autres 0",
+  );
+});
+
+test("movie and episode details carry the subtitle probe", () => {
+  expect(
+    parseMovieDetails(
+      { info: { name: "M", sub_url: "x" }, movie_data: { stream_id: "15" } },
+      "15",
+    ).subtitleProbe,
+  ).toBe("ligne [aucun] autres 1 · info [sub_url:texte] autres 1");
+  const details = parseSeriesDetails(
+    {
+      info: { series_id: "9" },
+      episodes: { "1": [{ id: "40", season: 1, info: { vtt: [] } }] },
+    },
+    "9",
+  );
+  expect(details.seasons[0].episodes?.[0].subtitleProbe).toBe(
+    "ligne [aucun] autres 3 · info [vtt:liste 0] autres 0",
+  );
 });

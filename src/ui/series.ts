@@ -116,6 +116,7 @@ export function seriesDetail(app: App, series: Series): Screen {
             id: episode.id,
             extension: episode.extension,
             textSources: episode.textSources,
+            subtitleProbe: episode.subtitleProbe,
           }),
         );
       }),

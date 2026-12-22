@@ -63,6 +63,8 @@ export interface MovieDetails {
   poster: string | null;
   backdrop: string | null;
   textSources: TextSources;
+  /** Diagnostic only: candidate subtitle field names present in the response. */
+  subtitleProbe: string;
 }
 
 export interface Episode {
@@ -73,6 +75,8 @@ export interface Episode {
   title: string | null;
   extension: string | null;
   textSources: TextSources;
+  /** Diagnostic only: candidate subtitle field names present in the episode row. */
+  subtitleProbe: string;
 }
 
 export interface Season {
@@ -398,6 +402,50 @@ export function parseTextSources(holder: unknown, itemId: Ref): TextSources {
   return { status: "listed", eligible, ineligible };
 }
 
+// Candidate names a provider might use for external subtitles. Only these names are ever shown.
+const SUBTITLE_KEYS = [
+  "subtitles",
+  "subtitle",
+  "subs",
+  "sub",
+  "subtitles_url",
+  "subtitle_url",
+  "sub_url",
+  "srt",
+  "vtt",
+  "webvtt",
+  "captions",
+  "cc",
+  "tracks",
+  "text_tracks",
+  "external_subtitles",
+  "external_subs",
+];
+
+function probeKind(value: unknown) {
+  if (Array.isArray(value)) return `liste ${value.length}`;
+  if (isObject(value)) return `objet ${Object.keys(value).length}`;
+  if (typeof value === "string") return value.trim() ? "texte" : "texte vide";
+  if (value === null || value === undefined) return "vide";
+  return "autre";
+}
+
+function probeHolder(name: string, holder: unknown) {
+  if (!isObject(holder)) return `${name} absent`;
+  const found = SUBTITLE_KEYS.filter((key) => key in holder);
+  const others = Object.keys(holder).length - found.length;
+  const shown = found.map((key) => `${key}:${probeKind(holder[key])}`);
+  return `${name} [${shown.join(", ") || "aucun"}] autres ${others}`;
+}
+
+/**
+ * Title-free diagnostic of the metadata already received: which candidate subtitle names
+ * are present, with their shape only. No value and no other key name is ever shown.
+ */
+export function subtitleProbe(row: unknown, info: unknown) {
+  return `${probeHolder("ligne", row)} · ${probeHolder("info", info)}`;
+}
+
 function mergeTextSources(a: TextSources, b: TextSources): TextSources {
   if (a.status === "unknown") return b;
   if (b.status === "unknown") return a;
@@ -439,6 +487,7 @@ export function parseMovieDetails(data: unknown, movieId: Ref): MovieDetails {
     poster: toSafeUrl(info.movie_image) ?? toSafeUrl(info.cover_big),
     backdrop: toBackdrop(info.backdrop_path),
     textSources: parseTextSources(info, movieId),
+    subtitleProbe: subtitleProbe(data.movie_data, data.info),
   };
   if (
     details.name === null &&
@@ -562,6 +611,7 @@ export function parseSeriesDetails(
         title: toText(entry.title),
         extension: toExtension(entry.container_extension),
         textSources: parseTextSources(entry.info, id),
+        subtitleProbe: subtitleProbe(entry, entry.info),
       };
       const home = homes.get(id);
       if (!home) {

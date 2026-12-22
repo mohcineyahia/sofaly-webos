@@ -38,6 +38,8 @@ interface Playable {
   id: Ref;
   extension: string;
   textSources: TextSources;
+  /** Diagnostic only, from the catalog's subtitle field probe. */
+  subtitleProbe?: string;
 }
 
 type Channel = "audio" | "subtitles";
@@ -867,7 +869,7 @@ export function playback(
       const nativeLanguages = native?.tracks.length
         ? ` [${native.tracks.map((track) => `${safeTag(track.language)}${track.format ? `/${track.format}` : ""}`).join(", ")}] champs ${nativeFields(native.tracks)}`
         : "";
-      diagnostic.textContent = `${trackDiagnostic(video, item.textSources)} · conteneur ${/^[a-z0-9]{1,5}$/.test(item.extension) ? item.extension : "?"} · natif ${native?.status ?? "inactif"}${nativeLanguages}${native?.detail ? ` · ${native.detail}` : ""} · sauts non demandés ${unrequestedSeeks}`;
+      diagnostic.textContent = `${trackDiagnostic(video, item.textSources)} · conteneur ${/^[a-z0-9]{1,5}$/.test(item.extension) ? item.extension : "?"} · natif ${native?.status ?? "inactif"}${nativeLanguages}${native?.detail ? ` · ${native.detail}` : ""} · sauts non demandés ${unrequestedSeeks} · sondage ${item.subtitleProbe ?? "indisponible"}`;
     };
     content.append(heading, info, diagnostic, buttons);
     layer.append(content);

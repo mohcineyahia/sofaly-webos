@@ -79,9 +79,11 @@ function mounted(
   {
     embedded = [],
     textSources = { status: "unknown" },
+    subtitleProbe,
   }: {
     embedded?: TextTrack[];
     textSources?: TextSources;
+    subtitleProbe?: string;
   } = {},
 ) {
   const { app } = fixture;
@@ -93,6 +95,7 @@ function mounted(
     id: "15",
     extension: "mkv",
     textSources,
+    subtitleProbe,
   });
   const video = screen.element.querySelector("video")!;
   const media = stubMedia(video, tracks, embedded);
@@ -211,7 +214,7 @@ test("embedded text hidden from the web falls back to the TV pipeline without of
   const panel = () => document.querySelector(".player-panel")?.textContent;
   expect(panel()).toContain("intégré (TV)");
   expect(panel()).toContain(
-    "natif pistes 2 [eng, fre/srt] champs language,codec +1 autres · abonnement fermé · messages 1 · dernier setSubtitleEnable ok 0:10 · réapplications 1 · sauts non demandés 2",
+    "natif pistes 2 [eng, fre/srt] champs language,codec +1 autres · abonnement fermé · messages 1 · dernier setSubtitleEnable ok 0:10 · réapplications 1 · sauts non demandés 2 · sondage indisponible",
   );
   expect(focused()).toBe("Français · intégré (TV)");
   const focusedButton = document.activeElement;
@@ -378,7 +381,11 @@ test("the Subtitles panel shows a title-free track diagnostic", async () => {
   const { press } = mounted(
     tracks,
     { audio: "fr", subtitles: "off" },
-    { textSources: { status: "listed", eligible: [], ineligible: 1 } },
+    {
+      textSources: { status: "listed", eligible: [], ineligible: 1 },
+      subtitleProbe:
+        "ligne [aucun] autres 3 · info [subtitles:liste 1] autres 2",
+    },
   );
   await vi.advanceTimersByTimeAsync(50);
   press("ok");
@@ -389,7 +396,7 @@ test("the Subtitles panel shows a title-free track diagnostic", async () => {
   press("ok");
   const line = document.querySelector(".player-diagnostic");
   expect(line?.textContent).toBe(
-    "Diagnostic : texte 0 · audio 2 [main/fr, main/en] · fichiers externes listés 0 utilisables, 1 ignorés · mediaId non · conteneur mkv · natif luna indisponible · sauts non demandés 0",
+    "Diagnostic : texte 0 · audio 2 [main/fr, main/en] · fichiers externes listés 0 utilisables, 1 ignorés · mediaId non · conteneur mkv · natif luna indisponible · sauts non demandés 0 · sondage ligne [aucun] autres 3 · info [subtitles:liste 1] autres 2",
   );
   expect(line?.textContent).not.toContain("Test MKV");
   tracks.push(track("de", "DE"));
