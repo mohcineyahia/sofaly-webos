@@ -69,6 +69,7 @@ const POLL_MS = 300;
 const DISCOVERY_MS = 30_000;
 const MAX_RETRIES = 3;
 const MAX_MESSAGES = 30;
+const DETAIL_MS = 1000;
 
 export interface NativeText {
   readonly tracks: readonly NativeTextTrack[];
@@ -124,6 +125,16 @@ export function nativeText(
   const pending = new Set<() => void>();
   let poll: ReturnType<typeof setInterval> | undefined;
   let deadline: ReturnType<typeof setTimeout> | undefined;
+  let detailTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** Refreshes an open panel at most once per second while pipeline messages stream in. */
+  function detailSoon() {
+    if (detailTimer !== undefined) return;
+    detailTimer = setTimeout(() => {
+      detailTimer = undefined;
+      if (!disposed) onDetail();
+    }, DETAIL_MS);
+  }
 
   const stopDiscovery = () => {
     clearInterval(poll);
@@ -235,7 +246,7 @@ export function nativeText(
             status = `erreur subscribe ${message.errorCode}`;
             closeSubscription();
             onTracks();
-          }
+          } else detailSoon();
         },
       );
       if (listening === token) {
@@ -388,6 +399,7 @@ export function nativeText(
     dispose() {
       disposed = true;
       stopDiscovery();
+      clearTimeout(detailTimer);
       subscription = undefined;
       for (const cancel of pending) cancel();
       pending.clear();
