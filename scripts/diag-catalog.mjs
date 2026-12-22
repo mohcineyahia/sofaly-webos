@@ -1,7 +1,12 @@
 import process from "node:process";
 import { parseCategories, parseMovies } from "../src/api/catalog.ts";
 import { XtreamError } from "../src/api/errors.ts";
-import { matchesTitlePrefix, normalizeTitle } from "../src/api/title-prefix.ts";
+import {
+  commonStarts,
+  matchesTitlePrefix,
+  matchesWordStart,
+  normalizeTitle,
+} from "../src/api/title-prefix.ts";
 import { callAction, parseServer } from "../src/api/xtream.ts";
 
 // Provider-controlled keys can themselves contain titles, references or secrets.
@@ -24,6 +29,27 @@ const FIELDS = [
   "added",
   "rating",
   "rating_5based",
+  "tmdb",
+  "tmdb_id",
+  "year",
+  "genre",
+  "plot",
+  "cast",
+  "director",
+  "release_date",
+  "releasedate",
+  "is_adult",
+  "custom_sid",
+  "direct_source",
+  "trailer",
+  "youtube_trailer",
+  "episode_run_time",
+  "last_modified",
+  "cover",
+  "backdrop_path",
+  "title_sort",
+  "o_name",
+  "original_name",
   "data",
   "results",
   "items",
@@ -104,9 +130,14 @@ async function inspect(account, action, category, query, fetchImpl) {
     try {
       const { items: movies } = parseMovies(raw, category !== undefined);
       report.parsedCount = movies.length;
-      report.prefixMatchCount = movies.filter(({ name }) =>
-        matchesTitlePrefix(normalizeTitle(name ?? ""), query),
+      const names = movies.map(({ name }) => name ?? "");
+      report.prefixMatchCount = names.filter((name) =>
+        matchesTitlePrefix(normalizeTitle(name), query),
       ).length;
+      report.wordStartMatchCount = names.filter((name) =>
+        matchesWordStart(normalizeTitle(name), query),
+      ).length;
+      report.nameStarts = commonStarts(names);
     } catch (error) {
       if (!(error instanceof XtreamError)) throw error;
       report.parseError = error.kind;
