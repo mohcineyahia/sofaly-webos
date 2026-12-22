@@ -356,8 +356,6 @@ export function mergeCategoryListings<T extends Movie | Series>(
     combined.omitted +
     full.omitted +
     categories.reduce((total, category) => total + category.titles.omitted, 0);
-  if (combined.items.length === 0 && omitted > 0)
-    throw new XtreamError("invalid");
   return {
     ...combined,
     omitted,

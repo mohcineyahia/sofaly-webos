@@ -162,21 +162,22 @@ export class Library {
 
       if (categories.status === "fulfilled")
         this.cache.write(this.name(kind, "categories"), categories.value);
-      if (data) {
-        const fallback = categoryError
-          ? this.read<Listing<Title<K>>>(kind, "titles")
-          : null;
-        if (
-          categoryError &&
-          !data.conflictingIds &&
-          fallback?.data.items.some((title) => title.name)
-        )
+      const titleKey = this.name(kind, "titles");
+      const readFallback = () =>
+        this.cache.quarantine<Listing<Title<K>>>(
+          titleKey,
+          data?.conflictingIds ?? [],
+        );
+      const invalid =
+        data?.categoryOnly && data.items.length === 0 && data.omitted > 0;
+      if (data && !invalid) {
+        const fallback = categoryError ? readFallback() : null;
+        if (categoryError && fallback?.data.items.some((title) => title.name))
           return {
             ...this.shelf(kind, categoryList, fallback, categoryError),
             categoryError,
           };
-        const stored =
-          !categoryError && this.cache.write(this.name(kind, "titles"), data);
+        const stored = !categoryError && this.cache.write(titleKey, data);
         const hit = this.read<Listing<Title<K>>>(kind, "titles");
         return {
           kind,
@@ -194,8 +195,9 @@ export class Library {
           ? toXtreamError(titles.reason)
           : new XtreamError("invalid");
       // Re-read: writing the categories may have evicted the stored titles.
-      const fallback = this.read<Listing<Title<K>>>(kind, "titles");
-      if (fallback) return this.shelf(kind, categoryList, fallback, error);
+      const fallback = readFallback();
+      if (fallback && (!invalid || fallback.data.items.length > 0))
+        return this.shelf(kind, categoryList, fallback, error);
       throw error;
     } finally {
       request.done();

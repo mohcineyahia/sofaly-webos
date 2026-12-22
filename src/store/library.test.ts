@@ -166,12 +166,48 @@ test("category responses cannot restore a reference quarantined in another categ
           ? [{ stream_id: "015", name: "One" }]
           : [{ stream_id: "015", name: "Two" }],
   }));
-  await expect(library.load("movies", { refresh: true })).rejects.toMatchObject(
-    { kind: "invalid" },
+  const kept = await library.load("movies", { refresh: true });
+  expect(kept.refreshError?.kind).toBe("invalid");
+  expect(kept.titles.items.map((title) => title.id)).toEqual(["016"]);
+  await expect(setup().library.load("movies")).rejects.toMatchObject({
+    kind: "invalid",
+  });
+});
+
+test("reopening after a partial refresh never restores a quarantined cached title", async () => {
+  const { library, storage, clock, calls } = setup();
+  const first = await library.load("movies");
+  clock.advance(1000);
+  fake.override("get_vod_streams", (id) =>
+    id === null
+      ? { body: [] }
+      : id === "01"
+        ? {
+            body: [
+              { stream_id: "15", name: "One" },
+              { stream_id: "15", name: "Two" },
+              { stream_id: "16", name: "Separate title" },
+            ],
+          }
+        : { status: 503 },
   );
-  expect(
-    (await library.load("movies")).titles.items.map((title) => title.id),
-  ).toEqual(["016"]);
+  const partial = await library.load("movies", { refresh: true });
+  expect(partial.categoryError?.kind).toBe("unavailable");
+  expect(partial.titles.items.map((title) => title.id)).toEqual(["007"]);
+  expect(partial.fresh).toBe(false);
+  expect(partial.savedAt).toBe(first.savedAt);
+  expect(partial.titles.omitted).toBe(first.titles.omitted + 1);
+
+  fake.override("get_vod_streams", { status: 503 });
+  const restarted = new Library(
+    a,
+    new CatalogCache(storage, "0123456789abcdef", clock.now),
+    { fetch: calls },
+  );
+  const reopened = await restarted.load("movies");
+  expect(reopened.titles.items.map((title) => title.id)).toEqual(["007"]);
+  expect(reopened.refreshError?.kind).toBe("unavailable");
+  expect(reopened.fresh).toBe(false);
 });
 
 test("only the latest load of a section settles and writes the cache", async () => {
