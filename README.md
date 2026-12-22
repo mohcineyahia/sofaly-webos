@@ -49,6 +49,22 @@ For catalog and player work, `npm run fake:xtream` starts the synthetic Xtream s
 
 For the owner's C5 fixture check only, the synthetic server can listen on the trusted local network: `npm run fake:xtream -- 8787 --lan`. Enter the PC's local address and a synthetic account in the app, then stop the server with Ctrl+C after the check. Do not expose the port to the internet. Development and CI never use a real provider.
 
+For an owner-run catalog diagnostic, use the same account as on the TV. In PowerShell 7, enter the values locally and never paste them into chat or put them in a file:
+
+```powershell
+try {
+  $env:SOFALY_DIAG_SERVER = Read-Host -MaskInput 'Server'
+  $env:SOFALY_DIAG_USERNAME = Read-Host -MaskInput 'Username'
+  $env:SOFALY_DIAG_PASSWORD = Read-Host -MaskInput 'Password'
+  $env:SOFALY_DIAG_PREFIX = Read-Host -MaskInput 'Same title prefix as on TV'
+  npm run diag:catalog
+} finally {
+  Remove-Item Env:SOFALY_DIAG_SERVER, Env:SOFALY_DIAG_USERNAME, Env:SOFALY_DIAG_PASSWORD, Env:SOFALY_DIAG_PREFIX -ErrorAction SilentlyContinue
+}
+```
+
+`npm run diag:catalog -- "<PREFIX>"` also accepts a prefix argument; use the masked input to keep a real prefix out of shell history. Compare the structure and match counts with the TV's diagnostic line after an empty search. The CLI reports types for recognized keys and counts other keys without showing them, since a provider can use titles or references as keys. No response values or connection details are printed.
+
 Open the local app at 1920 x 1080 without using a mouse. Check that the title and version fit, and that the single focus outline is visible immediately. Use Tab and Shift+Tab to leave and return to the greeting. Arrow keys, Enter and Escape should not open anything or move focus to another app element. Stop the server with Ctrl+C.
 
 ## Check a clean build

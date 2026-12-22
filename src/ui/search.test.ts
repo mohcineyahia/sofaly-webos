@@ -81,6 +81,12 @@ test.each([false, true])(
         press("ok");
         typePrefix("c", "l", "Terminé");
         expect(status()).toContain("Aucun titre trouvé");
+        const debug = document.querySelector(".search small");
+        expect(debug?.textContent).toBe(
+          "Diagnostic : catalogue 1 · catégories " +
+            (oppositeAction === "get_series" ? "2" : "1") +
+            " · champ name 1 · correspondances 0",
+        );
         press("ok");
         typePrefix("Effacer", "Effacer", "e", "c", "Terminé");
         expect(document.activeElement?.getAttribute("aria-label")).toBe(
@@ -89,6 +95,7 @@ test.each([false, true])(
         press("down");
         expect(focused()).toBe(result);
         expect(status()).toContain("1–1 / 1");
+        expect(debug?.textContent).toBe("");
         if (categoryOnly)
           expect(status()).toContain("liste complète non confirmée");
         press("ok");
