@@ -52,9 +52,9 @@ export function nativeTracksOf(message: LunaMessage) {
     ? source.programInfo[0]
     : undefined;
   if (!program || typeof program !== "object") return undefined;
-  const list = Array.isArray(program.subtitleTrackInfo)
-    ? (program.subtitleTrackInfo as unknown[])
-    : [];
+  // A message without a subtitle inventory says nothing; an explicit empty list means none.
+  if (!Array.isArray(program.subtitleTrackInfo)) return undefined;
+  const list = program.subtitleTrackInfo as unknown[];
   return list.map((track, index): NativeTextTrack => {
     const language = (track as { language?: unknown } | null)?.language;
     return {
@@ -68,6 +68,7 @@ export function nativeTracksOf(message: LunaMessage) {
 const POLL_MS = 300;
 const DISCOVERY_MS = 30_000;
 const MAX_RETRIES = 3;
+const MAX_MESSAGES = 30;
 
 export interface NativeText {
   readonly tracks: readonly NativeTextTrack[];
@@ -102,6 +103,7 @@ export function nativeText(
   video: HTMLVideoElement,
   onTracks: () => void,
   call: LunaCall | undefined = palmLuna(),
+  onDetail: () => void = () => {},
 ): NativeText {
   let tracks: NativeTextTrack[] = [];
   let status = call ? "attente mediaId" : "luna indisponible";
@@ -117,6 +119,7 @@ export function nativeText(
   let subscriptionState = "aucun";
   let messages = 0;
   let lastCall = "aucun";
+  let callSequence = 0;
   let reapplied = 0;
   const pending = new Set<() => void>();
   let poll: ReturnType<typeof setInterval> | undefined;
@@ -141,7 +144,14 @@ export function nativeText(
     let answered = false;
     const sentAt = clock(video.currentTime);
     const tracked = method !== "unsubscribe";
-    if (tracked) lastCall = `${method} attente ${sentAt}`;
+    // Only the latest subtitle call reports, so an older reply cannot hide a refusal.
+    const sequence = tracked ? ++callSequence : 0;
+    const report = (text: string) => {
+      if (!tracked || sequence !== callSequence) return;
+      lastCall = `${method} ${text} ${sentAt}`;
+      onDetail();
+    };
+    report("attente");
     const finish = (message: LunaMessage) => {
       if (answered) return;
       answered = true;
@@ -152,8 +162,7 @@ export function nativeText(
       const ok = message.returnValue === true;
       const code =
         typeof message.errorCode === "number" ? ` ${message.errorCode}` : "";
-      if (tracked)
-        lastCall = `${method} ${ok ? "ok" : `refus${code}`} ${sentAt}`;
+      report(ok ? "ok" : `refus${code}`);
       done?.(ok);
     };
     try {
@@ -161,8 +170,10 @@ export function nativeText(
       if (answered) cancel();
       else pending.add(cancel);
     } catch {
-      if (tracked) lastCall = `${method} exception ${sentAt}`;
-      if (!answered) done?.(false);
+      if (!answered) {
+        report("exception");
+        done?.(false);
+      }
     }
   }
 
@@ -195,6 +206,13 @@ export function nativeText(
           if (disposed || listening !== token) return;
           messages++;
           const found = nativeTracksOf(message);
+          if (!found && messages >= MAX_MESSAGES) {
+            // The working reference also gives up after a bounded number of messages.
+            status = "sans liste";
+            closeSubscription();
+            onTracks();
+            return;
+          }
           if (found) {
             // Keep identities stable so an open panel keeps its focus.
             tracks = found.map(
@@ -275,7 +293,9 @@ export function nativeText(
   }
 
   const failed = () =>
-    status.startsWith("erreur") || status === "mediaId absent";
+    status.startsWith("erreur") ||
+    status === "mediaId absent" ||
+    status === "sans liste";
 
   return {
     get tracks() {
@@ -346,6 +366,7 @@ export function nativeText(
     reapply() {
       if (!applied) return;
       reapplied++;
+      onDetail();
       restore();
     },
     retry() {

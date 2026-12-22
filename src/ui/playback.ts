@@ -271,7 +271,9 @@ export function playback(
       fail("L’adresse de lecture ne peut pas être établie.");
       return;
     }
-    native = nativeText(video, onNativeTracks);
+    native = nativeText(video, onNativeTracks, undefined, () => {
+      if (panel?.name === "subtitles") panel.refresh();
+    });
   }
 
   function showTransport() {

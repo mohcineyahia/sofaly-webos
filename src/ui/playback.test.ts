@@ -198,6 +198,10 @@ test("embedded text hidden from the web falls back to the TV pipeline without of
     "natif pistes 2 [eng, fre] · abonnement fermé · messages 1 · dernier selectTrack ok 0:40 · réapplications 2",
   );
   expect(focused()).toBe("Français · intégré (TV)");
+  video.dispatchEvent(new Event("seeked"));
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(panel()).toContain("réapplications 4");
+  expect(focused()).toBe("Français · intégré (TV)");
   press("up");
   press("up");
   expect(focused()).toBe("Désactiver");

@@ -44,6 +44,57 @@ test("source info yields indexed tracks and blanks unknown languages", () => {
     { index: 2, language: "" },
   ]);
   expect(nativeTracksOf({ returnValue: true })).toBeUndefined();
+  expect(nativeTracksOf({ sourceInfo: { programInfo: [{}] } })).toBeUndefined();
+  expect(
+    nativeTracksOf({
+      sourceInfo: { programInfo: [{ subtitleTrackInfo: [] }] },
+    }),
+  ).toEqual([]);
+});
+
+test("only the latest call reports, the panel is told, and a list-less stream can be retried", async () => {
+  vi.useFakeTimers();
+  const video = { mediaId: "_m5", currentTime: 0 } as HTMLVideoElement & {
+    mediaId?: string;
+  };
+  const replies: { method: string; answer: (ok: boolean) => void }[] = [];
+  let listen: (message: Record<string, unknown>) => void = () => {};
+  const call: LunaCall = (method, _body, onMessage) => {
+    if (method === "subscribe") listen = onMessage;
+    else if (method !== "unsubscribe")
+      replies.push({
+        method,
+        answer: (ok) =>
+          onMessage(
+            ok ? { returnValue: true } : { returnValue: false, errorCode: -3 },
+          ),
+      });
+    return () => {};
+  };
+  const onDetail = vi.fn();
+  const text = nativeText(video, () => {}, call, onDetail);
+  await vi.advanceTimersByTimeAsync(300);
+  for (let i = 0; i < 29; i++) listen({ sourceInfo: { programInfo: [{}] } });
+  expect(text.status).toBe("attente pistes");
+  listen({ bufferRange: {} });
+  expect(text.status).toBe("sans liste");
+  expect(text.canRetry).toBe(true);
+  text.retry();
+  listen({
+    sourceInfo: { programInfo: [{ subtitleTrackInfo: [{ language: "fr" }] }] },
+  });
+  expect(text.status).toBe("pistes 1");
+
+  text.select(text.tracks[0], () => {});
+  replies[0].answer(true);
+  replies[1].answer(true);
+  onDetail.mockClear();
+  text.reapply();
+  expect(onDetail).toHaveBeenCalled();
+  replies[3].answer(false);
+  replies[2].answer(true);
+  expect(text.detail).toContain("dernier selectTrack refus -3 0:00");
+  text.dispose();
 });
 
 test("native text waits for a media id, lists tracks and selects through the pipeline", async () => {
