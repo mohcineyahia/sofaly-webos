@@ -5,6 +5,7 @@ import {
   getVodCategories,
   getVodInfo,
   getVodStreams,
+  mergeCategoryListings,
   type Category,
   type Listing,
   type Movie,
@@ -33,6 +34,8 @@ export interface Shelf<K extends Kind> {
   stored: boolean;
   /** Set when a refresh failed and the shelf is the last good result. */
   refreshError: XtreamError | null;
+  /** Some category fallback requests failed; retry can improve coverage. */
+  categoryError?: XtreamError;
 }
 
 export interface LoadOptions {
@@ -89,57 +92,111 @@ export class Library {
 
     const cachedCategories = this.read<Listing<Category>>(kind, "categories");
     const cachedTitles = this.read<Listing<Title<K>>>(kind, "titles");
-    if (!refresh && cachedTitles?.fresh && cachedCategories?.fresh) {
+    if (
+      !refresh &&
+      cachedTitles?.fresh &&
+      cachedCategories?.fresh &&
+      !needsCategoryFallback(cachedTitles.data, cachedCategories.data)
+    ) {
       return this.shelf(kind, cachedCategories.data, cachedTitles, null);
     }
 
     const superseded = new AbortController();
     this.pending.set(kind, superseded);
     const request = this.request(signal, superseded.signal);
-    const [categories, titles] = await Promise.allSettled([
-      READERS[kind].categories(this.account, request),
-      READERS[kind].titles(this.account, undefined, request) as Promise<
-        Listing<Title<K>>
-      >,
-    ]);
-    request.done();
-    if (this.pending.get(kind) === superseded) this.pending.delete(kind);
-    settle();
+    try {
+      const readTitles = (categoryId?: Ref) =>
+        READERS[kind].titles(this.account, categoryId, request) as Promise<
+          Listing<Title<K>>
+        >;
+      const [categories, titles] = await Promise.allSettled([
+        READERS[kind].categories(this.account, request),
+        readTitles(),
+      ]);
+      settle();
 
-    // A refusal from either action means the account is refused, whatever the other says.
-    for (const result of [categories, titles]) {
+      // A refusal from either action means the account is refused, whatever the other says.
+      for (const result of [categories, titles]) {
+        if (
+          result.status === "rejected" &&
+          toXtreamError(result.reason).kind === "refused"
+        )
+          throw new XtreamError("refused");
+      }
+
+      const categoryList =
+        categories.status === "fulfilled"
+          ? categories.value
+          : (cachedCategories?.data ?? null);
+      let data = titles.status === "fulfilled" ? titles.value : null;
+      let categoryError: XtreamError | undefined;
       if (
-        result.status === "rejected" &&
-        toXtreamError(result.reason).kind === "refused"
+        data &&
+        !data.items.some((title) => title.name) &&
+        categories.status === "rejected"
       )
-        throw new XtreamError("refused");
-    }
+        categoryError = toXtreamError(categories.reason);
+      if (data && categoryList && needsCategoryFallback(data, categoryList)) {
+        const found: { id: Ref; titles: Listing<Title<K>> }[] = [];
+        const items = categoryList.items;
+        // Bound provider traffic even when categories are numerous.
+        for (let i = 0; i < items.length; i += 4) {
+          const batch = await Promise.allSettled(
+            items.slice(i, i + 4).map(async ({ id }) => ({
+              id,
+              titles: await readTitles(id),
+            })),
+          );
+          settle();
+          for (const result of batch) {
+            if (result.status === "fulfilled") found.push(result.value);
+            else {
+              const error = toXtreamError(result.reason);
+              if (error.kind === "refused") throw error;
+              categoryError ??= error;
+            }
+          }
+        }
+        data = mergeCategoryListings(data, found);
+      }
 
-    if (categories.status === "fulfilled")
-      this.cache.write(this.name(kind, "categories"), categories.value);
-    const categoryList =
-      categories.status === "fulfilled"
-        ? categories.value
-        : (cachedCategories?.data ?? null);
-
-    if (titles.status === "fulfilled") {
-      const stored = this.cache.write(this.name(kind, "titles"), titles.value);
-      const hit = this.read<Listing<Title<K>>>(kind, "titles");
-      return {
-        kind,
-        categories: categoryList,
-        titles: titles.value,
-        savedAt: hit?.savedAt ?? Date.now(),
-        fresh: true,
-        stored: stored && this.persistent,
-        refreshError: null,
-      };
+      if (categories.status === "fulfilled")
+        this.cache.write(this.name(kind, "categories"), categories.value);
+      if (data) {
+        const fallback = categoryError
+          ? this.read<Listing<Title<K>>>(kind, "titles")
+          : null;
+        if (categoryError && fallback?.data.items.some((title) => title.name))
+          return {
+            ...this.shelf(kind, categoryList, fallback, categoryError),
+            categoryError,
+          };
+        const stored =
+          !categoryError && this.cache.write(this.name(kind, "titles"), data);
+        const hit = this.read<Listing<Title<K>>>(kind, "titles");
+        return {
+          kind,
+          categories: categoryList,
+          titles: data,
+          savedAt: stored ? (hit?.savedAt ?? Date.now()) : Date.now(),
+          fresh: true,
+          stored: stored && this.persistent,
+          refreshError: null,
+          ...(categoryError ? { categoryError } : {}),
+        };
+      }
+      const error =
+        titles.status === "rejected"
+          ? toXtreamError(titles.reason)
+          : new XtreamError("invalid");
+      // Re-read: writing the categories may have evicted the stored titles.
+      const fallback = this.read<Listing<Title<K>>>(kind, "titles");
+      if (fallback) return this.shelf(kind, categoryList, fallback, error);
+      throw error;
+    } finally {
+      request.done();
+      if (this.pending.get(kind) === superseded) this.pending.delete(kind);
     }
-    const error = toXtreamError(titles.reason);
-    // Re-read: writing the categories may have evicted the stored titles.
-    const fallback = this.read<Listing<Title<K>>>(kind, "titles");
-    if (fallback) return this.shelf(kind, categoryList, fallback, error);
-    throw error;
   }
 
   /** Titles of one category, or All when `categoryId` is null; memberships come from All. */
@@ -149,19 +206,6 @@ export class Library {
       : shelf.titles.items.filter((title) =>
           title.categoryIds.includes(categoryId),
         );
-  }
-
-  /** Search needs fresh titles, even when categories aren't cached yet. */
-  async loadTitles<K extends Kind>(
-    kind: K,
-    signal?: AbortSignal,
-  ): Promise<Pick<Shelf<K>, "titles" | "refreshError">> {
-    if (signal?.aborted || this.controller.signal.aborted)
-      throw new XtreamError("canceled");
-    const cached = this.read<Listing<Title<K>>>(kind, "titles");
-    return cached?.fresh
-      ? { titles: cached.data, refreshError: null }
-      : this.load(kind, { signal });
   }
 
   movieDetails(id: Ref, signal?: AbortSignal) {
@@ -227,6 +271,17 @@ export class Library {
       },
     };
   }
+}
+
+function needsCategoryFallback(
+  titles: Listing<Movie | Series>,
+  categories: Listing<Category>,
+) {
+  return (
+    !titles.categoryOnly &&
+    categories.items.length > 0 &&
+    !titles.items.some((title) => title.name)
+  );
 }
 
 function toXtreamError(error: unknown): XtreamError {

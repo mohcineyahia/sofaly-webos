@@ -1,14 +1,11 @@
 import type { Movie, Series } from "../api/catalog";
 import { XtreamError } from "../api/errors";
+import type { Kind, Shelf } from "../store/library";
 import type { App } from "./app";
-import { movieDetail } from "./movie";
-import { seriesDetail } from "./series";
 import { keyboard } from "./sign-in";
 import { action, FocusList, followFocus, type Screen } from "./stack";
 
-type Match =
-  | { kind: "movie"; title: Movie; prefix: string }
-  | { kind: "series"; title: Series; prefix: string };
+type Match = { title: Movie | Series; prefix: string };
 
 const PAGE_SIZE = 6;
 
@@ -16,11 +13,17 @@ function normalize(value: string) {
   return value.trim().normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
 
-export function search(app: App): Screen {
+export function search(
+  app: App,
+  initial: Shelf<Kind>,
+  open: (title: Movie | Series) => Screen,
+): Screen {
+  const { kind } = initial;
   const element = document.createElement("section");
   element.className = "screen search";
   const heading = document.createElement("h1");
-  heading.textContent = "Rechercher";
+  heading.textContent =
+    kind === "movies" ? "Rechercher un film" : "Rechercher une série";
   const summary = document.createElement("p");
   summary.className = "status-message";
   summary.setAttribute("role", "status");
@@ -31,7 +34,7 @@ export function search(app: App): Screen {
   let matches: Match[] = [];
   let page = 0;
   let outstanding: AbortController | undefined;
-  let loaded = false;
+  let categoryOnly = false;
   let partial = false;
   let failed = false;
   const titleStart = "Début du titre";
@@ -77,15 +80,25 @@ export function search(app: App): Screen {
         ? "Le catalogue est indisponible."
         : [
             !normalize(query)
-              ? "Saisissez le début d’un titre de film ou de série."
+              ? `Saisissez le début d’un titre ${kind === "movies" ? "de film" : "de série"}.`
               : matches.length === 0
-                ? "Aucun titre trouvé."
+                ? partial
+                  ? "Aucun titre trouvé dans les listes disponibles."
+                  : "Aucun titre trouvé."
                 : `${start + 1}–${Math.min(start + PAGE_SIZE, matches.length)} / ${matches.length}${
                     matches.length > PAGE_SIZE
                       ? " · Gauche / Droite : changer de page"
                       : ""
                   }`,
-            partial ? "Résultats issus d’un catalogue partiel ou ancien." : "",
+            categoryOnly
+              ? "Listes par catégorie : liste complète non confirmée."
+              : "",
+            partial && !categoryOnly
+              ? "Résultats issus d’un catalogue partiel ou ancien."
+              : "",
+            failed && categoryOnly
+              ? "Certaines listes n’ont pas pu être actualisées."
+              : "",
           ]
             .filter(Boolean)
             .join(" ");
@@ -97,14 +110,10 @@ export function search(app: App): Screen {
       .slice(start, start + PAGE_SIZE)
       .map((entry, index) =>
         action(
-          `${entry.kind === "movie" ? "Film" : "Série"} : ${entry.title.name}`,
+          `${kind === "movies" ? "Film" : "Série"} : ${entry.title.name}`,
           () => {
             focus.index = index + 1;
-            app.stack.push(
-              entry.kind === "movie"
-                ? movieDetail(app, entry.title)
-                : seriesDetail(app, entry.title),
-            );
+            app.stack.push(open(entry.title));
           },
         ),
       );
@@ -119,25 +128,28 @@ export function search(app: App): Screen {
     const request = new AbortController();
     outstanding = request;
     renderStatus();
-    const library = app.library();
-    const [movies, series] = await Promise.allSettled([
-      library.loadTitles("movies", request.signal),
-      library.loadTitles("series", request.signal),
-    ]);
-    if (request.signal.aborted) return;
-    outstanding = undefined;
-    for (const result of [movies, series]) {
-      if (
-        result.status === "rejected" &&
-        result.reason instanceof XtreamError &&
-        result.reason.kind === "refused"
-      ) {
+    try {
+      const shelf = await app.library().load(kind, {
+        signal: request.signal,
+        refresh: true,
+      });
+      if (request.signal.aborted) return;
+      replaceCatalog(shelf);
+    } catch (error) {
+      if (request.signal.aborted) return;
+      if (error instanceof XtreamError && error.kind === "refused") {
         app.sessionRefused();
         return;
       }
+      failed = true;
+      partial = true;
+    } finally {
+      outstanding = undefined;
+      if (!request.signal.aborted) renderStatus();
     }
-    const moviesShelf = movies.status === "fulfilled" ? movies.value : null;
-    const seriesShelf = series.status === "fulfilled" ? series.value : null;
+  }
+
+  function replaceCatalog(shelf: Shelf<Kind>) {
     const restoreFocus =
       app.stack.isTop(screen) && element.contains(document.activeElement);
     const wasRetry = focus.current === retry;
@@ -145,31 +157,17 @@ export function search(app: App): Screen {
       focus.index > 0 && !wasRetry
         ? matches[page * PAGE_SIZE + focus.index - 1]
         : undefined;
-    failed =
-      !moviesShelf ||
-      !seriesShelf ||
-      !!(moviesShelf.refreshError || seriesShelf.refreshError);
+    failed = !!(shelf.refreshError || shelf.categoryError);
+    categoryOnly = shelf.titles.categoryOnly === true;
     partial =
-      failed || !!(moviesShelf?.titles.omitted || seriesShelf?.titles.omitted);
-    catalog = [
-      ...(moviesShelf?.titles.items ?? []).map((title): Match => ({
-        kind: "movie",
-        title,
-        prefix: normalize(title.name ?? ""),
-      })),
-      ...(seriesShelf?.titles.items ?? []).map((title): Match => ({
-        kind: "series",
-        title,
-        prefix: normalize(title.name ?? ""),
-      })),
-    ];
+      failed || categoryOnly || !shelf.fresh || shelf.titles.omitted > 0;
+    catalog = shelf.titles.items.map((title) => ({
+      title,
+      prefix: normalize(title.name ?? ""),
+    }));
     updateMatches();
     const retained = previous
-      ? matches.findIndex(
-          (entry) =>
-            entry.kind === previous.kind &&
-            entry.title.id === previous.title.id,
-        )
+      ? matches.findIndex((entry) => entry.title.id === previous.title.id)
       : -1;
     if (retained >= 0) {
       page = Math.floor(retained / PAGE_SIZE);
@@ -190,13 +188,7 @@ export function search(app: App): Screen {
 
   const screen: Screen = {
     element,
-    show() {
-      if (!loaded) {
-        loaded = true;
-        void load();
-      }
-      focus.focus();
-    },
+    show: () => focus.focus(),
     handleKey(key) {
       if (key === "up" || key === "down")
         return focus.move(key === "up" ? -1 : 1);
@@ -212,5 +204,6 @@ export function search(app: App): Screen {
     },
     dispose: () => outstanding?.abort(),
   };
+  replaceCatalog(initial);
   return screen;
 }

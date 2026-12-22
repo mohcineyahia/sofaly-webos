@@ -101,7 +101,7 @@ Honor **Off**. Otherwise, match the requested subtitle language first and prefer
 | M5 — Convenience | Resume playback, favorites, design refinement and automatic playback only for an eligible, unstarted next episode (R3). |
 | M6 — Maintenance | Demonstrate unattended Developer Mode renewal and, separately, one calendar month of use without owner maintenance (V2). |
 
-M0 to M3 are complete. M2 provides the typed client in `src/api/`, the account and catalog cache store in `src/store/` and the fake server in `scripts/fake-xtream.mjs`. M3 provides the remote-driven screens in `src/ui/`: sign-in, Home, category strips and poster grids, details, seasons and episodes, and Account. The M4 candidate adds direct playback and remote-driven Search and Languages entries on Home; its C5 acceptance is still open.
+M0 to M3 are complete. M2 provides the typed client in `src/api/`, the account and catalog cache store in `src/store/` and the fake server in `scripts/fake-xtream.mjs`. M3 provides the remote-driven screens in `src/ui/`: sign-in, Home, category strips and poster grids, details, seasons and episodes, and Account. M4 adds direct playback, Languages on Home, and a local title-prefix search in each of Movies and Series. Its C5 acceptance is still open.
 
 ## Risks and contingency
 

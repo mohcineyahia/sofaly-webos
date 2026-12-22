@@ -25,9 +25,10 @@ function setup(account = a) {
   let now = 1_000_000;
   const clock = {
     advance: (ms: number) => (now += ms),
+    now: () => now,
   };
   const storage = new MemoryStorage();
-  const cache = new CatalogCache(storage, "0123456789abcdef", () => now);
+  const cache = new CatalogCache(storage, "0123456789abcdef", clock.now);
   const calls = vi.fn(fetch);
   const library = new Library(account, cache, { fetch: calls });
   return { library, cache, calls, clock, storage };
@@ -86,6 +87,54 @@ test("without categories, All stays reachable", async () => {
   const shelf = await library.load("movies");
   expect(shelf.categories).toBeNull();
   expect(library.titlesIn(shelf, null)).toHaveLength(2);
+});
+
+test("category fallback replaces a cached empty full list and persists its coverage", async () => {
+  const { library, cache, storage, calls, clock } = setup();
+  cache.write("movies.titles", { items: [], omitted: 0 });
+  cache.write("movies.categories", {
+    items: [
+      { id: "01", name: "Films A" },
+      { id: "2", name: "Documentaires A" },
+    ],
+    omitted: 0,
+  });
+  fake.override("get_vod_streams", (id) => {
+    if (id === null) return { body: [] };
+    return {
+      body: [
+        {
+          stream_id: "015",
+          name: "Éclipse boréale",
+          container_extension: "mkv",
+        },
+      ],
+    };
+  });
+  const loaded = await library.load("movies");
+  expect(loaded.titles.categoryOnly).toBe(true);
+  expect(loaded.titles.items).toMatchObject([
+    { id: "015", categoryIds: ["01", "2"] },
+  ]);
+  expect(calls).toHaveBeenCalledTimes(4);
+  const restarted = new Library(
+    a,
+    new CatalogCache(storage, "0123456789abcdef", clock.now),
+    { fetch: calls },
+  );
+  expect((await restarted.load("movies")).titles).toEqual(loaded.titles);
+  expect(calls).toHaveBeenCalledTimes(4);
+});
+
+test("a refusal from a category fallback is not hidden by another category", async () => {
+  const { library, storage } = setup();
+  fake.override("get_vod_streams", (id) =>
+    id === null ? { body: [] } : id === "2" ? { status: 403 } : undefined,
+  );
+  await expect(library.load("movies")).rejects.toMatchObject({
+    kind: "refused",
+  });
+  expect(storage.length).toBe(0);
 });
 
 test("only the latest load of a section settles and writes the cache", async () => {

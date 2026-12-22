@@ -2,113 +2,154 @@
 import { expect, test, vi } from "vitest";
 import { detailFixture, expectFocus } from "./detail-fixture";
 import { home } from "./home";
-import { search } from "./search";
+import { movieDetail } from "./movie";
+import { section, type Title } from "./section";
+import { seriesDetail } from "./series";
 
-test("the remote searches cached titles by prefix and Back restores either detail's result", async () => {
-  const { app, fake } = await detailFixture();
-  const press = app.stack.handleKey.bind(app.stack);
-  const key = (label: string) => {
-    const button = [
+function typePrefix(...labels: string[]) {
+  for (const label of labels) {
+    const key = [
       ...document.querySelectorAll<HTMLButtonElement>(".keyboard button"),
     ].find((button) => button.textContent === label);
-    expect(button).toBeDefined();
-    button!.click();
-  };
-  try {
-    await Promise.all([
-      app.library().load("movies"),
-      app.library().load("series"),
-    ]);
-    const movieReads = fake.received("get_vod_streams");
-    const seriesReads = fake.received("get_series");
-    app.stack.push(home(app, { openSearch: search }));
-    press("down");
-    press("right");
-    expect(document.activeElement?.textContent).toBe("Rechercher");
-    press("ok");
-    await vi.waitFor(() =>
-      expect(
-        document.querySelector(".search .status-message")?.textContent,
-      ).toContain("Saisissez"),
-    );
-    press("ok");
-    press("down");
-    press("right");
-    press("right");
-    press("right");
-    press("right");
-    expect(document.activeElement?.textContent).toBe("e");
-    press("ok");
-    press("back");
-    expect(document.querySelector(".search .status-message")?.textContent).toBe(
-      "Aucun titre trouvé.",
-    );
-
-    press("ok");
-    key("Effacer");
-    key("t");
-    key("i");
-    press("back");
-    expect(document.activeElement?.getAttribute("aria-label")).toBe(
-      "Début du titre : ti",
-    );
-    press("down");
-    expect(document.activeElement?.textContent).toBe("Film : Titre commun");
-    press("ok");
-    await expectFocus("Lire");
-    press("back");
-    expect(document.activeElement?.textContent).toBe("Film : Titre commun");
-
-    press("up");
-    press("ok");
-    key("Effacer");
-    key("Effacer");
-    key("s");
-    key("e");
-    press("back");
-    press("down");
-    expect(document.activeElement?.textContent).toBe("Série : Série A");
-    press("ok");
-    await expectFocus("Bonus");
-    press("back");
-    expect(document.activeElement?.textContent).toBe("Série : Série A");
-    press("back");
-    expect(document.activeElement?.textContent).toBe("Rechercher");
-    expect(fake.received("get_vod_streams")).toBe(movieReads);
-    expect(fake.received("get_series")).toBe(seriesReads);
-  } finally {
-    await fake.close();
+    expect(key).toBeDefined();
+    key!.click();
   }
-});
+}
+
+const focused = () => document.activeElement?.textContent;
+const status = () =>
+  document.querySelector(".search .status-message")?.textContent;
+
+const film = {
+  stream_id: 15,
+  name: "Éclipse boréale",
+  container_extension: "mkv",
+};
+const serial = { series_id: 2, name: "Éclipse australe" };
+
+test.each([false, true])(
+  "section search stays local, scoped, and reachable by remote (category-only %s)",
+  async (categoryOnly) => {
+    const { app, fake } = await detailFixture();
+    const press = app.stack.handleKey.bind(app.stack);
+    try {
+      fake.override("get_vod_streams", (categoryId) => ({
+        body:
+          categoryOnly && categoryId === null
+            ? []
+            : categoryId === "2"
+              ? []
+              : [film],
+      }));
+      fake.override("get_series", (categoryId) => ({
+        body: categoryOnly && categoryId === null ? [] : [serial],
+      }));
+      fake.override("get_vod_info", { body: { movie_data: film } });
+      fake.override("get_series_info", {
+        body: {
+          info: { name: serial.name },
+          seasons: [{ season_number: 0, name: "Bonus" }],
+          episodes: { 0: [] },
+        },
+      });
+      app.stack.push(
+        home(app, {
+          openSection: (owner, kind) =>
+            section(owner, kind, {
+              open: (title: Title) =>
+                "extension" in title
+                  ? movieDetail(owner, title)
+                  : seriesDetail(owner, title),
+            }),
+        }),
+      );
+      for (const [result, detail, oppositeAction] of [
+        ["Film : Éclipse boréale", "Lire", "get_series"],
+        ["Série : Éclipse australe", "Bonus", "get_vod_streams"],
+      ]) {
+        const oppositeReads = fake.received(oppositeAction);
+        press("ok");
+        await expectFocus("Tout");
+        const reads = [
+          fake.received("get_vod_streams"),
+          fake.received("get_series"),
+        ];
+        press("left");
+        expect(focused()).toBe("Rechercher");
+        press("ok");
+        expect(status()).toContain("Saisissez");
+        press("ok");
+        typePrefix("c", "l", "Terminé");
+        expect(status()).toContain("Aucun titre trouvé");
+        press("ok");
+        typePrefix("Effacer", "Effacer", "e", "c", "Terminé");
+        expect(document.activeElement?.getAttribute("aria-label")).toBe(
+          "Début du titre : ec",
+        );
+        press("down");
+        expect(focused()).toBe(result);
+        expect(status()).toContain("1–1 / 1");
+        if (categoryOnly)
+          expect(status()).toContain("liste complète non confirmée");
+        press("ok");
+        await expectFocus(detail);
+        press("back");
+        expect(focused()).toBe(result);
+        press("back");
+        expect(focused()).toBe("Rechercher");
+        press("back");
+        expect([
+          fake.received("get_vod_streams"),
+          fake.received("get_series"),
+        ]).toEqual(reads);
+        expect(fake.received(oppositeAction)).toBe(oppositeReads);
+        press("right");
+      }
+    } finally {
+      await fake.close();
+    }
+  },
+);
 
 test.each([false, true])(
   "a retry preserves a result moved to another page while detail is open (%s)",
   async (openDetail) => {
     const { app, fake } = await detailFixture();
     const press = app.stack.handleKey.bind(app.stack);
-    const status = () =>
-      document.querySelector(".search .status-message")?.textContent;
+    const category = { series_id: 2, name: "Série A" };
     try {
-      fake.override("get_vod_streams", { body: { invalid: true } });
-      app.stack.push(home(app, { openSearch: search }));
-      press("down");
-      press("right");
+      fake.override("get_series_categories", {
+        body: [{ category_id: "10" }, { category_id: "12" }],
+      });
+      fake.override("get_series", (id) =>
+        id === null
+          ? { body: [] }
+          : id === "10"
+            ? { body: [category] }
+            : { body: { invalid: true } },
+      );
+      app.stack.push(
+        section(app, "series", {
+          open: (title) => seriesDetail(app, title),
+        }),
+      );
+      await expectFocus("Tout");
+      press("left");
       press("ok");
-      await vi.waitFor(() => expect(status()).toContain("catalogue partiel"));
+      expect(status()).toContain("n’ont pas pu être actualisées");
       press("ok");
-      [...document.querySelectorAll<HTMLButtonElement>(".keyboard button")]
-        .find((button) => button.textContent === "s")
-        ?.click();
-      press("back");
+      typePrefix("s", "Terminé");
       press("down");
-      expect(document.activeElement?.textContent).toBe("Série : Série A");
-      fake.override("get_vod_streams", {
+      expect(focused()).toBe("Série : Série A");
+      fake.override("get_series", {
         delayMs: 200,
-        body: Array.from({ length: 7 }, (_, index) => ({
-          stream_id: index + 10,
-          name: `S${index}`,
-          container_extension: "mkv",
-        })),
+        body: [
+          ...Array.from({ length: 7 }, (_, index) => ({
+            series_id: index + 10,
+            name: `S${index}`,
+          })),
+          category,
+        ],
       });
       press("down");
       press("ok");
@@ -119,10 +160,10 @@ test.each([false, true])(
       }
       await vi.waitFor(() => expect(status()).toContain("7–8 / 8"));
       if (openDetail) {
-        expect(document.activeElement?.textContent).toBe("Bonus");
+        expect(focused()).toBe("Bonus");
         press("back");
       }
-      expect(document.activeElement?.textContent).toBe("Série : Série A");
+      expect(focused()).toBe("Série : Série A");
     } finally {
       await fake.close();
     }

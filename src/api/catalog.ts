@@ -8,6 +8,8 @@ export interface Listing<T> {
   items: T[];
   /** Entries dropped because they were unusable or conflicting; not a count of missing titles. */
   omitted: number;
+  /** Resolved through category requests; uncategorized titles may be missing. */
+  categoryOnly?: true;
 }
 
 export interface Category {
@@ -223,17 +225,12 @@ export function parseCategories(data: unknown): Listing<Category> {
  */
 function mergeTitles<
   T extends { id: Ref; name: string | null; categoryIds: Ref[] },
->(
-  entries: unknown[],
-  parse: (entry: Data) => T | null,
-  compatible: (a: T, b: T) => boolean,
-): Listing<T> {
+>(entries: (T | null)[], compatible: (a: T, b: T) => boolean): Listing<T> {
   const byId = new Map<Ref, T>();
   const counts = new Map<Ref, number>();
   const conflicts = new Set<Ref>();
   let omitted = 0;
-  for (const entry of entries) {
-    const item = isObject(entry) ? parse(entry) : null;
+  for (const item of entries) {
     if (!item) {
       omitted++;
       continue;
@@ -271,8 +268,8 @@ function same(a: string | null, b: string | null): boolean {
 
 export function parseMovies(data: unknown): Listing<Movie> {
   return mergeTitles(
-    listOf(data),
-    (entry): Movie | null => {
+    listOf(data).map((entry): Movie | null => {
+      if (!isObject(entry)) return null;
       const id = toRef(entry.stream_id);
       return id === null
         ? null
@@ -283,15 +280,15 @@ export function parseMovies(data: unknown): Listing<Movie> {
             extension: toExtension(entry.container_extension),
             poster: toSafeUrl(entry.stream_icon),
           };
-    },
+    }),
     (a, b) => same(a.name, b.name) && same(a.extension, b.extension),
   );
 }
 
 export function parseSeriesList(data: unknown): Listing<Series> {
   return mergeTitles(
-    listOf(data),
-    (entry): Series | null => {
+    listOf(data).map((entry): Series | null => {
+      if (!isObject(entry)) return null;
       const id = toRef(entry.series_id);
       return id === null
         ? null
@@ -301,9 +298,43 @@ export function parseSeriesList(data: unknown): Listing<Series> {
             categoryIds: categoryIds(entry),
             poster: toSafeUrl(entry.cover),
           };
-    },
+    }),
     (a, b) => same(a.name, b.name),
   );
+}
+
+export function mergeCategoryListings<T extends Movie | Series>(
+  full: Listing<T>,
+  categories: { id: Ref; titles: Listing<T> }[],
+): Listing<T> {
+  const entries = [
+    ...full.items.map((item) => ({ ...item })),
+    ...categories.flatMap(({ id, titles }) =>
+      titles.items.map((item) => ({
+        ...item,
+        categoryIds: [...new Set([id, ...item.categoryIds])],
+      })),
+    ),
+  ];
+  const combined = mergeTitles(
+    entries,
+    (a, b) =>
+      same(a.name, b.name) &&
+      (!("extension" in a) ||
+        !("extension" in b) ||
+        same(a.extension, b.extension)),
+  );
+  return {
+    items: combined.items,
+    omitted:
+      combined.omitted +
+      full.omitted +
+      categories.reduce(
+        (total, category) => total + category.titles.omitted,
+        0,
+      ),
+    categoryOnly: true,
+  };
 }
 
 /**

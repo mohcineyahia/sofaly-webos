@@ -39,7 +39,11 @@ function listOnly(data: CachedList): CachedList {
     }
     return kept;
   });
-  return { items, omitted: data.omitted } as unknown as CachedList;
+  return {
+    items,
+    omitted: data.omitted,
+    ...(data.categoryOnly === true ? { categoryOnly: true } : {}),
+  } as unknown as CachedList;
 }
 // Created on first use: the CI package check runs the entry with a document only.
 let encoder: TextEncoder | null = null;
