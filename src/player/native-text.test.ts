@@ -80,6 +80,8 @@ test("only the latest call reports, the panel is told, and a list-less stream ca
   expect(text.status).toBe("sans liste");
   expect(text.canRetry).toBe(true);
   text.retry();
+  listen({ returnValue: true });
+  expect(text.status).toBe("attente pistes");
   listen({
     sourceInfo: { programInfo: [{ subtitleTrackInfo: [{ language: "fr" }] }] },
   });

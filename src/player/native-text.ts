@@ -198,6 +198,7 @@ export function nativeText(
     subscriptionState = "ouvert";
     const token = {};
     listening = token;
+    let heard = 0;
     try {
       const cancel = call(
         "subscribe",
@@ -205,8 +206,9 @@ export function nativeText(
         (message) => {
           if (disposed || listening !== token) return;
           messages++;
+          heard++;
           const found = nativeTracksOf(message);
-          if (!found && messages >= MAX_MESSAGES) {
+          if (!found && heard >= MAX_MESSAGES) {
             // The working reference also gives up after a bounded number of messages.
             status = "sans liste";
             closeSubscription();
