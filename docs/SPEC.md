@@ -97,11 +97,11 @@ Honor **Off**. Otherwise, match the requested subtitle language first and prefer
 | M1 — TV exploration | Test codecs, MKV/MP4 containers, audio and text tracks, and Chromium; document C5 capabilities. |
 | M2 — Xtream client | Typed client, fake server and passing tests for movie and series actions. |
 | M3 — TV interface | Home, grids, details, seasons and episodes navigable entirely by remote on the TV. |
-| M4 — Player | Playback, track selection, subtitle timing, language preferences and basic title-prefix search from Home; hear French, English, French before and again after a seek in one direct playback of a multi-audio MKV with synchronized French text on the C5 (L4). |
+| M4 — Player | Playback, track selection, subtitle timing, language preferences and basic title search; hear French, English, French before and again after a seek in one direct playback of a multi-audio MKV with synchronized French text on the C5 (L4). |
 | M5 — Convenience | Resume playback, favorites, design refinement and automatic playback only for an eligible, unstarted next episode (R3). |
 | M6 — Maintenance | Demonstrate unattended Developer Mode renewal and, separately, one calendar month of use without owner maintenance (V2). |
 
-M0 to M3 are complete. M2 provides the typed client in `src/api/`, the account and catalog cache store in `src/store/` and the fake server in `scripts/fake-xtream.mjs`. M3 provides the remote-driven screens in `src/ui/`: sign-in, Home, category strips and poster grids, details, seasons and episodes, and Account. M4 adds direct playback, Languages on Home, and a local title-prefix search in each of Movies and Series. Its C5 acceptance is still open.
+M0 to M3 are complete. M2 provides the typed client in `src/api/`, the account and catalog cache store in `src/store/` and the fake server in `scripts/fake-xtream.mjs`. M3 provides the remote-driven screens in `src/ui/`: sign-in, Home, category strips and poster grids, details, seasons and episodes, and Account. M4 adds direct playback, Languages on Home, and a local search in each of Movies and Series that matches any part of a title and ignores leading provider tags. Its C5 acceptance is still open.
 
 ## Risks and contingency
 
