@@ -189,7 +189,8 @@ export function search(
     }
     footerTitle.replaceChildren(...nameContent(titleName(title)));
     position.textContent = `${(row.index + 1).toLocaleString("fr-FR")} sur ${matches.length.toLocaleString("fr-FR")}`;
-    ambient.show(missing.has(title.id) ? null : title.poster);
+    const art = title.poster;
+    ambient.show(art && !missing.has(art) ? art : null);
   }
 
   async function load() {

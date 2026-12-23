@@ -174,6 +174,67 @@ test("native focus on a passed result redraws the row so the poster shows", asyn
   }
 });
 
+test("returning to a result whose poster failed asks for no ambient artwork", async () => {
+  const broken = "https://art.invalid/broken.jpg";
+  const { app, fake } = await detailFixture();
+  const press = app.stack.handleKey.bind(app.stack);
+  const descriptor = Object.getOwnPropertyDescriptor(
+    HTMLImageElement.prototype,
+    "src",
+  )!;
+  const ambientLoads: string[] = [];
+  try {
+    fake.override("get_vod_streams", {
+      body: [
+        { ...film, stream_icon: broken },
+        { ...film, stream_id: 16, name: "|FR| Éclipse totale" },
+      ],
+    });
+    fake.override("get_series", { body: [] });
+    app.stack.push(
+      home(app, {
+        openSection: (owner, kind) =>
+          section(owner, kind, {
+            open: (title: Title) => movieDetail(owner, title as Movie),
+          }),
+      }),
+    );
+    await expectFocus("Voir la fiche");
+    press("left");
+    press("down");
+    press("ok");
+    await expectFocus("Tout");
+    press("up");
+    press("up");
+    press("up");
+    press("ok");
+    press("ok");
+    typePrefix("l", "i", "p", "Terminé");
+    press("down");
+    document
+      .querySelector('.search .tile[data-index="0"] img')!
+      .dispatchEvent(new Event("error"));
+    press("right");
+    // Let the section underneath settle its own light first.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    // Tiles load lazily; the ambient light's offscreen image does not.
+    Object.defineProperty(HTMLImageElement.prototype, "src", {
+      ...descriptor,
+      set(this: HTMLImageElement, value: string) {
+        if (this.loading !== "lazy") ambientLoads.push(value);
+        descriptor.set!.call(this, value);
+      },
+    });
+    press("left");
+    expect(position()).toBe("1 sur 2");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(ambientLoads).not.toContain(broken);
+  } finally {
+    Object.defineProperty(HTMLImageElement.prototype, "src", descriptor);
+    await fake.close();
+  }
+});
+
 test("a failed retry removes the final ambiguous title from Search and the section", async () => {
   const { app, fake } = await detailFixture();
   const press = app.stack.handleKey.bind(app.stack);
