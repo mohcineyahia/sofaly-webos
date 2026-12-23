@@ -101,6 +101,29 @@
   line-height: 1;
 }
 
+/* Brand: the sofa mark beside the wordmark, or above it on the signed-out screen. */
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.28em;
+}
+
+.brand-mark {
+  flex: none;
+  width: 1.15em;
+  height: 1.15em;
+}
+
+.brand-stacked {
+  flex-direction: column;
+  gap: 0.2em;
+}
+
+.brand-stacked .brand-mark {
+  width: 1.9em;
+  height: 1.9em;
+}
+
 .signed-out .action {
   margin-top: var(--space-5);
   min-width: 360px;

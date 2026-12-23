@@ -1,4 +1,5 @@
 import { versionLabel, type App } from "./app";
+import { brandTitle } from "./logo";
 import { action, FocusList, type Screen } from "./stack";
 
 export type Section = "movies" | "series";
@@ -39,8 +40,7 @@ export function home(app: App, options: HomeOptions = {}): Screen {
 
   const header = document.createElement("header");
   header.className = "home-header";
-  const title = document.createElement("h1");
-  title.textContent = "Sofaly";
+  const title = brandTitle();
   header.append(title);
 
   const open = (screen: Screen) => app.stack.push(screen);

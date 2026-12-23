@@ -6,6 +6,7 @@ import {
 } from "../store/account";
 import { lossWarning } from "./account";
 import { versionLabel, type App } from "./app";
+import { brandTitle } from "./logo";
 import { signIn } from "./sign-in";
 import { FocusList, action, followFocus, type Screen } from "./stack";
 import { StatusView } from "./status";
@@ -33,8 +34,7 @@ const KEPT = "Le compte enregistré et ses données restent sur ce téléviseur.
 export function signedOut(app: App, options: SignedOutOptions = {}): Screen {
   const element = document.createElement("section");
   element.className = "screen signed-out";
-  const title = document.createElement("h1");
-  title.textContent = "Sofaly";
+  const title = brandTitle("brand brand-stacked");
   const release = document.createElement("p");
   release.className = "caption";
   release.textContent = versionLabel(app);
