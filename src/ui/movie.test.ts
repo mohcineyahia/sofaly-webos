@@ -20,6 +20,7 @@ test("confirmed details supply a missing format and Back restores Play then the 
   const { app, fake } = fixture;
   const title = "Un très long titre synthétique ".repeat(6).trim();
   const art = `${fake.origin}/synthetic.jpg`;
+  const backdrop = `${fake.origin}/synthetic-backdrop.jpg`;
   fake.override("get_vod_info", {
     body: {
       info: {
@@ -27,7 +28,7 @@ test("confirmed details supply a missing format and Back restores Play then the 
         duration_secs: 5400,
         plot: "Synopsis synthétique.",
         movie_image: art,
-        backdrop_path: [art],
+        backdrop_path: [backdrop],
       },
       movie_data: { stream_id: "15", name: title, container_extension: "mp4" },
     },
@@ -41,8 +42,11 @@ test("confirmed details supply a missing format and Back restores Play then the 
   expect(detail.element.textContent).toContain("2020 · 90 min");
   expect(detail.element.textContent).toContain("Synopsis synthétique.");
   expect(
-    detail.element.querySelector(".detail-backdrop img")?.getAttribute("src"),
+    detail.element.querySelector(".detail-poster img")?.getAttribute("src"),
   ).toBe(art);
+  expect(
+    detail.element.querySelector(".detail-backdrop img")?.getAttribute("src"),
+  ).toBe(backdrop);
   app.stack.handleKey("ok");
   expect(app.stack.top?.element.querySelector("h1")?.textContent).toBe(title);
   expect(app.stack.top?.element.querySelector("video")?.src).toMatch(
@@ -52,6 +56,34 @@ test("confirmed details supply a missing format and Back restores Play then the 
   expect(document.activeElement).toBe(play);
   app.stack.handleKey("back");
   expect(document.activeElement).toBe(poster);
+});
+
+test("a poster alone is never stretched into the backdrop", async () => {
+  const { app, fake } = fixture;
+  const art = `${fake.origin}/synthetic.jpg`;
+  fake.override("get_vod_info", {
+    body: { info: { movie_image: art, backdrop_path: [art] } },
+  });
+  const detail = movieDetail(app, movie);
+  openFromPoster(app, detail);
+  await expectFocus("Lire");
+  expect(
+    detail.element.querySelector(".detail-poster img")?.getAttribute("src"),
+  ).toBe(art);
+  expect(detail.element.querySelector(".detail-backdrop img")).toBeNull();
+  app.stack.handleKey("back");
+});
+
+test("provider tags in the title read as a badge", async () => {
+  const { app, fake } = fixture;
+  fake.override("get_vod_info", { body: [] });
+  const detail = movieDetail(app, { ...movie, name: "|FR| Titre commun" });
+  openFromPoster(app, detail);
+  await expectFocus("Lire");
+  const heading = detail.element.querySelector("h1");
+  expect(heading?.querySelector(".name-tag")?.textContent).toBe("FR");
+  expect(heading?.lastChild?.textContent).toBe(" Titre commun");
+  app.stack.handleKey("back");
 });
 
 test("a failed detail alone does not block the unambiguous list target", async () => {

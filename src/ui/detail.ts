@@ -1,6 +1,8 @@
 import { XtreamError } from "../api/errors";
 import type { Account } from "../api/xtream";
+import { Ambient } from "./ambient";
 import type { App } from "./app";
+import { nameContent } from "./names";
 import type { Screen } from "./stack";
 import { StatusView, failureMessage, isRecoverable } from "./status";
 import "./detail.css";
@@ -8,6 +10,8 @@ import "./detail.css";
 export function detailView(kind: "Film" | "Série", title: string) {
   const element = document.createElement("section");
   element.className = "screen title-detail";
+  // A real backdrop is shown full-bleed; a poster alone only lights the room (Ambient).
+  const ambient = new Ambient();
   const backdrop = document.createElement("div");
   backdrop.className = "detail-backdrop";
   const poster = document.createElement("div");
@@ -17,25 +21,38 @@ export function detailView(kind: "Film" | "Série", title: string) {
   const summary = document.createElement("header");
   summary.className = "detail-summary";
   const label = document.createElement("p");
-  label.className = "caption";
+  label.className = "caption detail-kind";
   label.textContent = kind;
   const heading = document.createElement("h1");
-  heading.textContent = title;
+  let name = title;
+  heading.replaceChildren(...nameContent(name));
   summary.append(label, heading);
   const controls = document.createElement("div");
   controls.className = "detail-controls";
   const status = new StatusView();
   controls.append(status.element);
   body.append(summary, controls);
-  element.append(backdrop, poster, body);
+  element.append(ambient.element, backdrop, poster, body);
 
-  function image(target: HTMLElement, url: string | null) {
+  function image(target: HTMLElement, url: string | null, failed?: () => void) {
     target.replaceChildren();
     if (!url) return;
     const img = document.createElement("img");
     img.alt = "";
+    img.decoding = "async";
     img.referrerPolicy = "no-referrer";
-    img.addEventListener("error", () => img.remove(), { once: true });
+    img.addEventListener("load", () => img.classList.add("is-loaded"), {
+      once: true,
+    });
+    img.addEventListener(
+      "error",
+      () => {
+        if (!img.isConnected) return;
+        img.remove();
+        failed?.();
+      },
+      { once: true },
+    );
     img.src = url;
     target.append(img);
   }
@@ -43,12 +60,23 @@ export function detailView(kind: "Film" | "Série", title: string) {
   return {
     element,
     summary,
-    heading,
+    // The raw provider name; the h1 shows its tags ("|FR|") as a quiet badge.
+    heading: {
+      get textContent(): string | null {
+        return name;
+      },
+      set textContent(value: string | null) {
+        name = value ?? "";
+        heading.replaceChildren(...nameContent(name));
+      },
+    },
     controls,
     status,
     artwork: (cover: string | null, background = cover) => {
       image(poster, cover);
-      image(backdrop, background);
+      const wide = background && background !== cover ? background : null;
+      image(backdrop, wide, () => ambient.show(cover));
+      ambient.show(wide ? null : cover);
     },
   };
 }

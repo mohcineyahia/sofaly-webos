@@ -28,6 +28,7 @@ export function movieDetail(app: App, movie: Movie): Screen {
       );
     }
   });
+  play.classList.add("detail-play");
   play.hidden = true;
   view.controls.append(play);
   const leave = () => app.stack.dismiss(screen);

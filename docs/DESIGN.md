@@ -62,6 +62,7 @@ Sofaly bundles **Geist** (variable, Latin subset, SIL Open Font License), inline
 - Behind a section, the focused poster glows as an ambient light (`src/ui/ambient.ts`): drawn once at 96 x 54 px with a canvas blur, scaled up and cross-faded.
 - Backdrops sit behind content under a scrim built from `--scrim`, strong enough for cream text to stay readable on any artwork.
 - When a title has no backdrop, its poster stands in: blurred once at low resolution (canvas) and scaled up, never with a live CSS `filter: blur()`.
+- Movie and series detail (`src/ui/detail.css`): a real backdrop fills the screen, sharp, under a static scrim that is darkest behind the text column and along the bottom edge. A backdrop identical to the poster, missing or failing to load is never stretched; the poster lights the room through the ambient canvas instead. The poster card stands at the bottom left; beside it, the kind, the title with its provider badge, the facts, a synopsis capped at a readable measure, then the actions: Lire with a play mark, or season pills (the applied season keeps a terracotta marker) above a list of episode rows.
 
 ## Navigation
 
