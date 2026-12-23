@@ -1,0 +1,126 @@
+import { posterTile, type MissingArt, type Title } from "./tile";
+
+/** Poster width plus the gap to the next one, in px (tokens: --poster-width, --space-4). */
+export const TILE_STEP = 232 + 40;
+/** Tiles kept in the page around the focused one; the others are dropped. */
+const BEFORE = 1;
+const AFTER = 8;
+
+export interface RowOptions {
+  key: string;
+  heading: Node[];
+  /** Muted words after the heading, such as the section ("Films"). */
+  caption?: string;
+  titles: readonly Title[];
+  open(title: Title): void;
+  /** A last tile leading to the whole category, with its title count. */
+  more?: { total: number; open(): void };
+  missing: MissingArt;
+}
+
+/**
+ * One horizontal row of posters. The focused poster stays at the content edge and the
+ * track slides under it (transform only); only the tiles near the focus exist in the page,
+ * so a long row costs about ten tiles.
+ */
+export class PosterRow {
+  readonly element = document.createElement("section");
+  readonly key: string;
+  index = 0;
+  private readonly track = document.createElement("div");
+  private readonly tiles = new Map<number, HTMLButtonElement>();
+  private live = false;
+
+  constructor(private readonly options: RowOptions) {
+    this.key = options.key;
+    this.element.className = "home-row";
+    const heading = document.createElement("h2");
+    heading.className = "row-heading";
+    heading.append(...options.heading);
+    if (options.caption) {
+      const caption = document.createElement("span");
+      caption.className = "row-caption";
+      caption.textContent = options.caption;
+      heading.append(caption);
+    }
+    this.track.className = "row-track";
+    this.element.append(heading, this.track);
+  }
+
+  get size(): number {
+    return this.options.titles.length + (this.options.more ? 1 : 0);
+  }
+
+  /** The title under the focus, or undefined on the "Tout voir" tile. */
+  get title(): Title | undefined {
+    return this.options.titles[this.index];
+  }
+
+  indexOf(id: string): number {
+    return this.options.titles.findIndex((title) => title.id === id);
+  }
+
+  /** Mounts the tiles near the focus, or drops them while the row is far from view. */
+  mount(on: boolean) {
+    this.live = on;
+    this.render();
+  }
+
+  focus() {
+    this.index = Math.max(0, Math.min(this.index, this.size - 1));
+    this.live = true;
+    this.render();
+    // The track slides the tile into place; the page itself must never scroll.
+    this.tiles.get(this.index)?.focus({ preventScroll: true });
+  }
+
+  move(step: -1 | 1): boolean {
+    const next = this.index + step;
+    if (next < 0 || next >= this.size) return false;
+    this.index = next;
+    this.focus();
+    return true;
+  }
+
+  private render() {
+    this.track.style.transform = `translateX(${-this.index * TILE_STEP}px)`;
+    const first = this.live ? Math.max(0, this.index - BEFORE) : 0;
+    const last = this.live ? Math.min(this.size - 1, this.index + AFTER) : -1;
+    for (const [index, tile] of this.tiles)
+      if (index < first || index > last) {
+        tile.remove();
+        this.tiles.delete(index);
+      } else tile.classList.toggle("is-past", index < this.index);
+    for (let index = first; index <= last; index++) {
+      if (this.tiles.has(index)) continue;
+      const tile = this.tile(index);
+      tile.dataset.index = String(index);
+      tile.style.left = `${index * TILE_STEP}px`;
+      tile.classList.toggle("is-past", index < this.index);
+      this.tiles.set(index, tile);
+      this.track.append(tile);
+    }
+  }
+
+  private tile(index: number): HTMLButtonElement {
+    const { titles, more, missing, open } = this.options;
+    const title = titles[index];
+    if (title) return posterTile(title, missing, () => open(title));
+    const tile = document.createElement("button");
+    tile.type = "button";
+    tile.className = "tile tile-more focusable";
+    const surface = document.createElement("span");
+    surface.className = "poster poster-more";
+    const label = document.createElement("span");
+    label.className = "poster-more-label";
+    label.textContent = "Tout voir";
+    const count = document.createElement("span");
+    count.className = "caption";
+    const total = more?.total ?? 0;
+    count.textContent = `${total.toLocaleString("fr-FR")} titre${total > 1 ? "s" : ""}`;
+    surface.append(label, count);
+    tile.append(surface);
+    tile.addEventListener("click", () => more?.open());
+    return tile;
+  }
+}

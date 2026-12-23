@@ -7,7 +7,7 @@ import {
 import { CatalogCache } from "../store/cache";
 import { Library } from "../store/library";
 import { MemoryStorage } from "../store/memory-storage";
-import type { Movie, Series } from "../api/catalog";
+import type { Movie, Ref, Series } from "../api/catalog";
 import { account } from "./account";
 import type { App } from "./app";
 import { BlockageHint } from "./hint";
@@ -70,12 +70,16 @@ export interface ShellOptions {
 }
 
 /** Home -> section -> detail: a movie opens its detail, a series its seasons. */
-function openSection(app: App, kind: Section): Screen {
+function openTitle(app: App, kind: Section, title: Movie | Series): Screen {
+  return kind === "movies"
+    ? movieDetail(app, title as Movie)
+    : seriesDetail(app, title as Series);
+}
+
+function openSection(app: App, kind: Section, category?: Ref): Screen {
   return section(app, kind, {
-    open: (title) =>
-      kind === "movies"
-        ? movieDetail(app, title as Movie)
-        : seriesDetail(app, title as Series),
+    open: (title) => openTitle(app, kind, title),
+    category,
     openSection,
     openAccount: account,
     openLanguages: languages,
@@ -123,6 +127,7 @@ export function startShell(container: HTMLElement, options: ShellOptions) {
       stack.reset(
         app.account
           ? home(app, {
+              open: (kind, title) => openTitle(app, kind, title),
               openSection,
               openAccount: account,
               openLanguages: languages,

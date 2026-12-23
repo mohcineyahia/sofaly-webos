@@ -1,15 +1,82 @@
 // @vitest-environment happy-dom
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { Movie, Series } from "../api/catalog";
+import { XtreamError } from "../api/errors";
+import type { Kind, LoadOptions, Shelf } from "../store/library";
 import type { App } from "./app";
+import { daySeed, heroPicks } from "./hero";
 import { home, type HomeOptions } from "./home";
 import type { Key } from "./keys";
 import { action, ScreenStack, type Screen } from "./stack";
+import type { Title } from "./tile";
+
+const NOW = new Date(2026, 11, 22, 20).getTime();
+
+function movie(id: number, categoryIds: string[]): Movie {
+  return {
+    id: String(id),
+    name: `Film ${id}`,
+    categoryIds,
+    extension: "mp4",
+    poster: `https://art.invalid/movie-${id}.jpg`,
+  };
+}
+
+function series(id: number, categoryIds: string[]): Series {
+  return {
+    id: String(id),
+    name: `Série ${id}`,
+    categoryIds,
+    poster: `https://art.invalid/series-${id}.jpg`,
+  };
+}
+
+function shelf<K extends Kind>(
+  kind: K,
+  categories: [string, string][],
+  titles: Title[],
+): Shelf<K> {
+  return {
+    kind,
+    categories: {
+      items: categories.map(([id, name]) => ({ id, name })),
+      omitted: 0,
+    },
+    titles: { items: titles, omitted: 0 } as Shelf<K>["titles"],
+    savedAt: NOW,
+    fresh: true,
+    stored: true,
+    refreshError: null,
+  };
+}
+
+const DRAMA = Array.from({ length: 35 }, (_, i) => movie(i + 1, ["1"]));
+const MOVIES = shelf(
+  "movies",
+  [
+    ["1", "|FR| Drame"],
+    ["2", "Thriller"],
+    ["3", "Vide"],
+  ],
+  [...DRAMA, movie(36, ["2"]), movie(37, ["2"])],
+);
+const SERIES = shelf(
+  "series",
+  [["10", "Policier"]],
+  [series(1, ["10"]), series(2, ["10"]), series(3, ["10"])],
+);
 
 let app: App;
+let loads: Record<Kind, (options?: LoadOptions) => Promise<Shelf<Kind>>>;
+let library: { load: ReturnType<typeof vi.fn> };
 
 beforeEach(() => {
   const root = document.createElement("div");
   document.body.replaceChildren(root);
+  loads = { movies: async () => MOVIES, series: async () => SERIES };
+  library = {
+    load: vi.fn((kind: Kind, options?: LoadOptions) => loads[kind](options)),
+  };
   app = {
     stack: new ScreenStack(root),
     storage: { getItem: () => null, setItem() {}, removeItem() {} },
@@ -17,8 +84,35 @@ beforeEach(() => {
     buildMark: undefined,
     account: null,
     restart() {},
+    sessionRefused: vi.fn(),
+    library: () => ({
+      ...library,
+      movieDetails: async (id: string) => ({
+        id,
+        identityConfirmed: true,
+        name: null,
+        year: "2019",
+        plot: "Un résumé synthétique.",
+        durationSeconds: 6_240,
+        extension: "mp4",
+        poster: null,
+        backdrop: null,
+        textSources: { status: "unknown" },
+      }),
+      seriesDetails: async (id: string) => ({
+        id,
+        name: null,
+        plot: null,
+        poster: null,
+        backdrop: null,
+        seasons: [{ number: 1, name: null, episodes: [] }],
+        omittedEpisodes: 0,
+      }),
+    }),
   } as unknown as App;
 });
+
+afterEach(() => vi.useRealTimers());
 
 function child(name: string): Screen {
   const element = document.createElement("section");
@@ -30,123 +124,247 @@ function child(name: string): Screen {
   };
 }
 
-function start(options?: HomeOptions) {
-  app.stack.push(home(app, options));
-  return (key: Key) => app.stack.handleKey(key);
+const focused = () => document.activeElement as HTMLElement;
+const headings = () =>
+  [...document.querySelectorAll(".row-heading")].map(
+    (heading) => heading.textContent,
+  );
+const heroTitle = () => document.querySelector(".hero-title")?.textContent;
+
+async function start(options: HomeOptions = {}) {
+  app.stack.push(home(app, { now: () => NOW, ...options }));
+  await vi.waitFor(() => expect(focused().textContent).toBe("Voir la fiche"));
+  return (...keys: Key[]) => keys.map((key) => app.stack.handleKey(key));
 }
 
-const focused = () => document.activeElement?.textContent;
-
-test("a fresh visit focuses Movies, and Left/Right chooses a section without wrapping", () => {
-  const press = start();
-  expect(focused()).toBe("Films");
-  expect(press("right")).toBe(true);
-  expect(focused()).toBe("Séries");
-  expect(press("right")).toBe(false);
-  expect(press("up")).toBe(false);
+test("Home opens on the day's hero above category rows, movies and series alternating", async () => {
+  await start();
+  expect(headings()).toEqual([
+    "FR DrameFilms",
+    "PolicierSéries",
+    "ThrillerFilms",
+  ]);
+  expect(heroTitle()).toMatch(/^(Film|Série) \d+$/);
+  await vi.waitFor(() =>
+    expect(document.querySelector(".hero-meta")?.textContent).toMatch(
+      /^Film · (Drame|Thriller) · 2019 · 1 h 44$/,
+    ),
+  );
 });
 
-test("Left of the first entry opens the menu on Home, and Right leaves it", () => {
-  const openSection = vi.fn((_app: App, section: string) => child(section));
-  const press = start({ openSection });
-  const inMenu = () =>
-    document.querySelector(".rail")?.contains(document.activeElement);
-  expect(press("left")).toBe(true);
-  expect(focused()).toBe("Accueil");
-  expect(document.activeElement?.getAttribute("aria-current")).toBe("page");
-  expect(press("up")).toBe(false);
+test("Down enters a row, Left and Right move along it, and each row keeps its poster", async () => {
+  const press = await start();
   press("down");
-  press("ok");
-  expect(openSection).toHaveBeenCalledWith(app, "movies");
-  press("back");
-  expect(focused()).toBe("Films");
-  expect(inMenu()).toBe(true);
-  expect(press("right")).toBe(true);
-  expect(focused()).toBe("Films");
-  expect(inMenu()).toBe(false);
-});
-
-test("Down enters the secondary row and Up returns to the previously focused section", () => {
-  const press = start();
-  press("right");
-  expect(press("down")).toBe(true);
-  expect(focused()).toBe("Compte");
-  expect(document.querySelector(".is-current")?.textContent).toBe("Séries");
-  expect(press("down")).toBe(false);
-  expect(press("up")).toBe(true);
-  expect(focused()).toBe("Séries");
-  expect(document.querySelector(".is-current")).toBeNull();
-});
-
-test("OK opens the focused section, and Back restores it", () => {
-  const openSection = vi.fn((_app: App, section: string) => child(section));
-  const press = start({ openSection });
-  press("right");
-  press("ok");
-  expect(openSection).toHaveBeenCalledWith(app, "series");
-  expect(app.stack.depth).toBe(2);
-  expect(press("back")).toBe(true);
-  expect(focused()).toBe("Séries");
-});
-
-test("Back from a secondary entry restores that entry", () => {
-  const openAccount = vi.fn(() => child("Remplacer"));
-  const press = start({ openAccount });
+  expect(focused().textContent).toBe("Film 1");
+  press("right", "right");
+  expect(focused().textContent).toBe("Film 3");
   press("down");
-  press("ok");
-  expect(focused()).toBe("Remplacer");
-  press("back");
-  expect(focused()).toBe("Compte");
+  expect(focused().textContent).toBe("Série 1");
   press("up");
-  expect(focused()).toBe("Films");
-});
-
-test("native focus changes (Tab on a PC) update the remembered entry", () => {
-  const openSection = vi.fn((_app: App, section: string) => child(section));
-  const press = start({ openSection });
-  const buttons = [...document.querySelectorAll<HTMLElement>(".home button")];
-  buttons[1].focus();
-  press("ok");
-  press("back");
-  expect(focused()).toBe("Séries");
-  buttons[2].focus();
-  expect(press("up")).toBe(true);
-  expect(focused()).toBe("Séries");
-});
-
-test("Back on Home is left to the platform", () => {
-  const press = start();
-  expect(press("back")).toBe(false);
+  expect(focused().textContent).toBe("Film 3");
+  // Back climbs to the hero, then belongs to the platform.
+  press("down");
+  expect(press("back")).toEqual([true]);
+  expect(focused().textContent).toBe("Voir la fiche");
+  expect(press("back", "up")).toEqual([false, false]);
   expect(app.stack.depth).toBe(1);
 });
 
-test("Back in the Home menu closes it first, then is left to the platform", () => {
-  const press = start();
-  press("left");
-  expect(focused()).toBe("Accueil");
-  expect(press("back")).toBe(true);
-  expect(focused()).toBe("Films");
-  expect(press("back")).toBe(false);
+test("Left of a row's first poster opens the menu on Accueil, and Right comes back", async () => {
+  const openSection = vi.fn((_app: App, kind: string) => child(kind));
+  const press = await start({ openSection });
+  press("down", "left");
+  expect(focused().textContent).toBe("Accueil");
+  expect(focused().getAttribute("aria-current")).toBe("page");
+  press("right");
+  expect(focused().textContent).toBe("Film 1");
+  press("left", "down", "ok");
+  expect(openSection).toHaveBeenCalledWith(app, "movies", undefined);
+  press("back");
+  expect(focused().textContent).toBe("Films");
+  // Back closes the menu onto the row, then climbs to the hero, then is the platform's.
+  expect(press("back")).toEqual([true]);
+  expect(focused().textContent).toBe("Film 1");
+  press("back");
+  expect(focused().textContent).toBe("Voir la fiche");
+  expect(press("back")).toEqual([false]);
 });
 
-test("an unwired entry opens a placeholder that Back closes", () => {
-  const press = start();
+test("OK opens the focused poster, and a row's last tile opens its whole category", async () => {
+  const open = vi.fn((_kind: Kind, title: Title) => child(title.name ?? ""));
+  const openSection = vi.fn((_app: App, kind: string) => child(kind));
+  const press = await start({ open, openSection });
+  press("down", "right", "ok");
+  expect(open).toHaveBeenCalledWith(
+    "movies",
+    expect.objectContaining({ id: "2" }),
+  );
+  press("back");
+  expect(focused().textContent).toBe("Film 2");
+  press("down", "down", "right", "right");
+  expect(focused().textContent).toBe("Tout voir2 titres");
   press("ok");
+  expect(openSection).toHaveBeenCalledWith(app, "movies", "2");
+});
+
+test("a long row shows thirty posters then Tout voir, keeping only the tiles near the focus", async () => {
+  const press = await start();
+  press("down");
+  const tiles = () =>
+    document.querySelector(".home-row")!.querySelectorAll(".tile").length;
+  expect(tiles()).toBeLessThanOrEqual(10);
+  press(...Array<Key>(30).fill("right"));
+  expect(focused().textContent).toBe("Tout voir35 titres");
+  expect(press("right")).toEqual([false]);
+  expect(tiles()).toBeLessThanOrEqual(10);
+});
+
+test("native focus changes (Tab on a PC) update the remembered row and poster", async () => {
+  const press = await start();
+  press("down");
+  document
+    .querySelectorAll(".home-row")[1]
+    .querySelector<HTMLElement>(".tile")!
+    .focus();
+  press("right");
+  expect(focused().textContent).toBe("Série 2");
+  press("up");
+  expect(focused().textContent).toBe("Film 1");
+});
+
+test("Left and Right browse the hero's picks without wrapping; Left on the first opens the menu", async () => {
+  const press = await start();
+  const first = heroTitle();
+  expect(press("right")).toEqual([true]);
+  expect(heroTitle()).not.toBe(first);
+  expect(focused().textContent).toBe("Voir la fiche");
+  expect(press("right", "right", "right", "right")).toEqual([
+    true,
+    true,
+    true,
+    false,
+  ]);
+  press("left", "left", "left", "left");
+  expect(heroTitle()).toBe(first);
+  press("left");
+  expect(focused().textContent).toBe("Accueil");
+});
+
+test("the hero advances every nine seconds only while its action has focus", async () => {
+  vi.useFakeTimers();
+  const press = await start();
+  const first = heroTitle();
+  vi.advanceTimersByTime(9_000);
+  const second = heroTitle();
+  expect(second).not.toBe(first);
+  press("down");
+  vi.advanceTimersByTime(30_000);
+  expect(heroTitle()).toBe(second);
+});
+
+test("the day's picks stay the same all day, alternate kinds and prefer titles with artwork", () => {
+  const pools = (seriesCount: number) => [
+    {
+      kind: "movies" as const,
+      titles: [...DRAMA, { ...movie(99, ["1"]), poster: null }],
+      category: () => null,
+    },
+    {
+      kind: "series" as const,
+      titles: SERIES.titles.items.slice(0, seriesCount),
+      category: () => null,
+    },
+  ];
+  const picks = heroPicks(pools(3), daySeed(NOW));
+  expect(heroPicks(pools(3), daySeed(NOW + 3_600_000))).toEqual(picks);
+  expect(picks.map((pick) => pick.kind)).toEqual([
+    "movies",
+    "series",
+    "movies",
+    "series",
+    "movies",
+  ]);
+  expect(picks.every((pick) => pick.title.poster)).toBe(true);
+  // A short pool leaves its share to the other one.
+  expect(heroPicks(pools(1), daySeed(NOW)).map((pick) => pick.kind)).toEqual([
+    "movies",
+    "series",
+    "movies",
+    "movies",
+    "movies",
+  ]);
+});
+
+test("the viewer's own rows come first and only when they hold titles", async () => {
+  await start({
+    personal: () => [
+      {
+        label: "Reprendre",
+        titles: [{ kind: "series", title: SERIES.titles.items[0] }],
+      },
+      { label: "Favoris", titles: [] },
+    ],
+  });
+  expect(headings()[0]).toBe("Reprendre");
+  expect(headings()).not.toContain("Favoris");
+});
+
+test("a failed section leaves the other's rows with a retry, and Retry restores it", async () => {
+  loads.series = async () => {
+    throw new XtreamError("timeout");
+  };
+  const press = await start();
+  expect(headings()).toEqual(["FR DrameFilms", "ThrillerFilms"]);
+  press("down");
+  expect(focused().textContent).toBe("Réessayer");
+  expect(document.querySelector(".home-notice")?.textContent).toContain(
+    "Séries",
+  );
+  loads.series = async () => SERIES;
+  press("ok");
+  await vi.waitFor(() => expect(headings()).toContain("PolicierSéries"));
+  expect(library.load).toHaveBeenLastCalledWith(
+    "series",
+    expect.objectContaining({ refresh: true }),
+  );
+});
+
+test("when both sections fail Home offers Retry, and a refusal ends the session", async () => {
+  loads.movies = loads.series = async () => {
+    throw new XtreamError("unavailable");
+  };
+  app.stack.push(home(app, { now: () => NOW }));
+  await vi.waitFor(() => expect(focused().textContent).toBe("Réessayer"));
+
+  loads.movies = async () => {
+    throw new XtreamError("refused");
+  };
+  app.stack.handleKey("ok");
+  await vi.waitFor(() => expect(app.sessionRefused).toHaveBeenCalledOnce());
+});
+
+test("lists older than a day are reloaded in place when Home is shown again", async () => {
+  loads.movies = async () => ({ ...MOVIES, savedAt: NOW - 25 * 3_600_000 });
+  const openAccount = vi.fn(() => child("Compte"));
+  const press = await start({ openAccount });
+  press("down");
+  library.load.mockClear();
+  app.stack.push(openAccount());
+  press("back");
+  expect(focused().textContent).toBe("Film 1");
+  expect(library.load).toHaveBeenCalledWith(
+    "movies",
+    expect.objectContaining({ refresh: true }),
+  );
+});
+
+test("an unwired entry opens a placeholder that Back closes", async () => {
+  const press = await start();
+  press("left", "down", "ok");
   expect(document.querySelector(".home-placeholder h1")?.textContent).toBe(
     "Films",
   );
-  expect(focused()).toBe("Retour");
   press("ok");
   expect(app.stack.depth).toBe(1);
-  expect(focused()).toBe("Films");
-});
-
-test("only http(s) artwork is used as the blurred backdrop", () => {
-  start({ backdrop: "https://art.invalid/poster.jpg" });
-  expect(
-    document.querySelector<HTMLElement>(".home-backdrop")?.style
-      .backgroundImage,
-  ).toContain("https://art.invalid/poster.jpg");
-  app.stack.reset(home(app, { backdrop: "javascript:alert(1)" }));
-  expect(document.querySelector(".home-backdrop")).toBeNull();
+  expect(focused().textContent).toBe("Films");
 });

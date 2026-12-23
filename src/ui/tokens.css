@@ -72,6 +72,10 @@
   --duration: 240ms;
   --duration-slow: 480ms;
   --duration-screen: 420ms;
+  /* Home: rows sliding along, the column sliding between rows, the hero cross-fade. */
+  --duration-row: 460ms;
+  --duration-slide: 600ms;
+  --duration-carousel: 900ms;
 
   /* Focus: slight lift, gold ring and a soft halo of the same gold. */
   --focus-scale: 1.05;

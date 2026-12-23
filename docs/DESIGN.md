@@ -32,6 +32,7 @@ The tokens live in `src/ui/tokens.css` as CSS custom properties. Screens use the
 | `--layout-*`, `--grid-columns`           | see `tokens.css`                 | Section poster grid (U1)                         |
 | `--ease-out`                             | `cubic-bezier(0.16, 1, 0.3, 1)`  | Every transition and animation                   |
 | `--duration-fast` … `--duration-screen`  | 160, 240, 480, 420 ms            | Ring fade, focus lift, panels, screen changes    |
+| `--duration-row` / `-slide` / `-carousel` | 460, 600, 900 ms                | Home row track, column slide, hero cross-fade    |
 | `--focus-scale`                          | `1.05`                           | Lift of a focused element (keys use 1.1)         |
 
 ## Focus
@@ -42,6 +43,7 @@ Every focusable control carries the `focusable` class. A focused element lifts w
 
 - Only `transform` and `opacity` animate. No layout properties, no animated filters, no blur on large layers.
 - A pushed screen fades in while settling from 101.5 % scale (`is-entering`); the screen revealed by Back settles back from 98.5 % (`is-returning`). Overlays (dialogs, keyboard, menus) only fade, and their panel rises 24 px. `src/ui/stack.ts` plays these classes and removes them on `animationend`.
+- On Home, a row's track slides so the focused poster stays at the content edge (`--duration-row`), and the column slides between rows (`--duration-slide`) while the hero's artwork drifts up at 0.38x (parallax, capped at 96 px) and dims. The hero cross-fades its artwork (`--duration-carousel`) and its lockup rises into place; one slow 28 s push of the artwork is the only continuous motion on screen.
 - Easing is exponential ease-out; nothing bounces.
 - `prefers-reduced-motion: reduce` shortens every animation and transition to 1 ms: state changes stay, movement goes.
 
@@ -59,11 +61,12 @@ Sofaly bundles **Geist** (variable, Latin subset, SIL Open Font License), inline
 - Provider tags at the start of a name ("|FR|", "[4K]") are shown as a small muted badge before the title (`src/ui/names.ts`), never dropped, so two versions of a title stay distinguishable.
 - Behind a section, the focused poster glows as an ambient light (`src/ui/ambient.ts`): drawn once at 96 x 54 px with a canvas blur, scaled up and cross-faded.
 - Backdrops sit behind content under a scrim built from `--scrim`, strong enough for cream text to stay readable on any artwork.
-- When a title has no backdrop, its poster stands in: blurred once at low resolution (canvas) and scaled up, never with a live CSS `filter: blur()`.
+- When a title has no backdrop, its poster stands in: blurred once at low resolution (canvas) and scaled up, never with a live CSS `filter: blur()`. The Home hero also shows the poster itself, sharp, on that wash.
 
 ## Navigation
 
-- Each screen owns its focus; `src/ui/stack.ts` stacks screens and overlays. One Back press closes exactly one layer, and the revealed screen restores its own focus. Back on a root (Home or signed out) is left to the platform.
+- Each screen owns its focus; `src/ui/stack.ts` stacks screens and overlays. One Back press closes exactly one layer, and the revealed screen restores its own focus. Back on a root (Home or signed out) is left to the platform; on Home, Back in the open menu first closes it, and Back from a row first returns to the hero.
+- Home (`src/ui/home.ts`) is an editorial hero (`src/ui/hero.ts`) above horizontal rows (`src/ui/row.ts`). The hero shows five titles picked for the day (movies and series alternating, seeded by the date so they stay put all day), independent of the focused poster; Left/Right browses them and it advances every 9 s only while its action has focus, never under reduced motion. Rows follow the provider's categories, movies and series alternating, each with up to 30 posters and a last "Tout voir" tile that opens the section on that category. Each row keeps its own position. The viewer's own rows (Continue, Favorites) go first and appear only when they hold titles.
 - The left menu (`src/ui/rail.ts`) is part of Home, Movies and Series, not a layer. It shows icons at rest and opens into labels while one of its entries has focus (`:focus-within`), so its open state always matches focus. In a section it also lists the categories, All first, with the applied one marked by weight and a terracotta dot. A long list slides by transform one entry per step, keeping a neighbour in view past the focus; entries past its height fade out rather than being cut, so the focus ring and halo stay whole. Left from the first column (or Back from the grid) opens it on the applied category; Right leaves it; Back from it leaves the section. Movies and Series replace each other, so Back always returns Home.
 - No browser scrollbars. A list that overflows its box scrolls itself as focus moves (`FocusList.scroller`): just enough to show the focused item and a neighbour past it, never a page at once, and smoothly unless motion is reduced.
 - Poster grids use `moveInGrid` (`src/ui/grid.ts`): no wrap-around, and an edge returns no move, so the screen decides what lies beyond it.

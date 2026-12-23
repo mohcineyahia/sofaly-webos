@@ -10,7 +10,8 @@ import { MemoryStorage } from "../store/memory-storage";
 import type { App } from "./app";
 import type { Key } from "./keys";
 import { testLayer } from "./detail-fixture";
-import { age, section, type Title } from "./section";
+import { age, section } from "./section";
+import type { Title } from "./tile";
 import { startShell } from "./shell";
 
 let fake: FakeXtream;

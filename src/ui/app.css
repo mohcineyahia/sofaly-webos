@@ -383,72 +383,349 @@
   margin-top: var(--space-3);
 }
 
-/* Home (U1, R2): two large sections, a quiet secondary row below. */
+/*
+ * Home (U1, R2): the hero's artwork on a fixed stage, the lockup and rows in a column
+ * that slides over it. Moving between rows changes transform and opacity only.
+ */
 
 .home {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: var(--space-5);
-  padding-left: var(--content-x);
+  padding: 0;
   overflow: hidden;
+  /* Focusing a tile below the fold must not scroll the screen under the slide. */
+  overflow: clip;
   isolation: isolate;
 }
 
-.home-backdrop {
+.hero-stage {
   position: absolute;
-  z-index: -2;
-  inset: calc(-1 * var(--space-6));
-  background-position: center;
-  background-size: cover;
-  filter: blur(48px) brightness(0.35);
+  /* Overscan below for the parallax drift. */
+  inset: 0 0 -96px;
+  overflow: hidden;
+  pointer-events: none;
+  transition:
+    transform var(--duration-slide) var(--ease-out),
+    opacity var(--duration-slide) var(--ease-out);
+}
+
+.home.is-scrolled .hero-stage {
+  opacity: 0.32;
+}
+
+/* Static scrims painted once with the art: the lockup side and the rows below. */
+.hero-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      90deg,
+      rgb(var(--scrim) / 92%) 0,
+      rgb(var(--scrim) / 66%) 560px,
+      rgb(var(--scrim) / 0%) 1240px
+    ),
+    linear-gradient(
+      180deg,
+      rgb(var(--scrim) / 0%) 40%,
+      rgb(var(--scrim) / 88%) 78%,
+      var(--color-bg) 92%
+    );
+}
+
+.hero-wash {
+  position: absolute;
+  inset: 0;
+}
+
+.hero-wash canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity var(--duration-carousel) linear;
+}
+
+.hero-wash canvas.is-shown {
+  opacity: 0.6;
+}
+
+/* One slow push of the whole art layer, the only continuous motion on screen. */
+.hero-art {
+  position: absolute;
+  inset: 0;
+  animation: hero-push 28s ease-in-out infinite alternate;
+}
+
+@keyframes hero-push {
+  from {
+    transform: scale(1.02);
+  }
+
+  to {
+    transform: scale(1.08) translateX(-22px);
+  }
+}
+
+.hero-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity var(--duration-carousel) linear;
+}
+
+.hero-backdrop.is-shown {
+  opacity: 1;
+}
+
+/* Without a backdrop the poster itself stands on the wash of its colors. */
+.hero-poster {
+  position: absolute;
+  z-index: 1;
+  top: 112px;
+  right: calc(var(--safe-x) + 64px);
+  width: 320px;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: var(--radius);
+  opacity: 0;
+  transform: translateY(12px);
+  transition:
+    opacity var(--duration-carousel) var(--ease-out),
+    transform var(--duration-carousel) var(--ease-out);
+}
+
+.hero-poster.is-shown {
+  opacity: 1;
+  transform: none;
+}
+
+.home-column {
+  position: absolute;
+  inset: 0;
+  transition: transform var(--duration-slide) var(--ease-out);
+}
+
+.home-column > * {
+  position: absolute;
+  left: 0;
+  right: 0;
+  transition: opacity var(--duration-slow) var(--ease-out);
+}
+
+.home-column > .is-above,
+.home-column > .is-below {
+  opacity: 0;
+}
+
+.home-lead {
+  height: 660px;
 }
 
 .home-header {
   position: absolute;
   top: var(--layout-margin);
   left: var(--content-x);
-}
-
-.home-header h1 {
-  font-size: var(--font-title);
-}
-
-.home-sections,
-.home-secondary {
+  right: var(--safe-x);
   display: flex;
+  align-items: center;
+  justify-content: space-between;
+  transition: opacity var(--duration-slow) var(--ease-out);
+}
+
+/* Once the column lifts for the first row, the brand would be cut by the top edge. */
+.home.is-lifted .home-header {
+  opacity: 0;
+}
+
+.home-header .brand {
+  font-size: var(--font-heading);
+}
+
+.home-lead > .status-view {
+  position: absolute;
+  top: 280px;
+  left: var(--content-x);
+}
+
+.hero-lockup {
+  position: absolute;
+  left: var(--content-x);
+  bottom: 56px;
+  width: 1080px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.hero-lockup.is-changing > * {
+  animation: rise var(--duration-screen) var(--ease-out) both;
+}
+
+.hero-lockup.is-changing > :nth-child(2) {
+  animation-delay: 40ms;
+}
+
+.hero-lockup.is-changing > :nth-child(3) {
+  animation-delay: 80ms;
+}
+
+.hero-title {
+  margin: 0;
+  font-size: var(--font-display);
+  font-weight: 700;
+  letter-spacing: var(--tracking-tight);
+  line-height: 1;
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.hero-meta {
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-lead);
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.hero-plot {
+  max-width: 960px;
+  min-height: calc(2 * 1.45em);
+  margin: 0;
+  color: var(--color-text-muted);
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  transition: opacity var(--duration-slow) var(--ease-out);
+}
+
+.hero-plot.is-empty {
+  opacity: 0;
+}
+
+.hero-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-top: var(--space-2);
+}
+
+.hero-action {
+  min-width: 280px;
+}
+
+.hero-dots {
+  display: flex;
+  gap: 14px;
+}
+
+.hero-dots[hidden] {
+  display: none;
+}
+
+.hero-dots span {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: rgb(244 237 228 / 32%);
+  transition:
+    transform var(--duration) var(--ease-out),
+    background-color var(--duration-fast) linear;
+}
+
+.hero-dots span.is-current {
+  background: var(--color-text);
+  transform: scale(1.3);
+}
+
+.home-notice {
+  height: 160px;
+  display: flex;
+  align-items: center;
+  padding-left: var(--content-x);
+}
+
+.home-notice .status-view {
+  flex-direction: row;
+  align-items: center;
   gap: var(--space-4);
 }
 
-.home-section {
-  --focus-radius: var(--radius-l);
-  width: 560px;
-  height: 300px;
-  align-items: flex-end;
-  justify-content: flex-start;
-  padding: var(--space-4);
-  border-radius: var(--radius-l);
-  font-size: var(--font-title);
-  font-weight: 650;
+/* A row: its heading, then a track of posters that slides under a fixed focus. */
+.home-row {
+  height: 450px;
+}
+
+.row-heading {
+  max-width: 1500px;
+  margin: 0 0 var(--space-2) var(--content-x);
+  font-size: 36px;
+  font-weight: 600;
   letter-spacing: var(--tracking-title);
-  text-align: left;
+  line-height: 44px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.home-section.is-current {
-  background: var(--color-surface-raised);
-  color: var(--color-text);
-  outline: 2px solid var(--color-accent);
-  outline-offset: -2px;
+.row-caption {
+  margin-left: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-caption);
+  font-weight: 500;
+  letter-spacing: 0;
 }
 
-.home-entry {
-  min-width: 240px;
+.row-track {
+  position: relative;
+  height: 390px;
+  margin-left: var(--content-x);
+  transition: transform var(--duration-row) var(--ease-out);
 }
 
-.home-version {
+.row-track > .tile {
   position: absolute;
-  right: var(--layout-inline);
-  bottom: var(--layout-margin);
+  top: 0;
+  transition:
+    transform var(--duration) var(--ease-out),
+    opacity var(--duration) linear;
+}
+
+/* Posters passed to the left slide under the menu; they fade instead of showing behind it. */
+.row-track > .tile.is-past {
+  opacity: 0;
+}
+
+.poster.poster-more {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  background: var(--color-surface-raised);
+  transition: background-color var(--duration-fast) linear;
+}
+
+.poster-more-label {
+  color: var(--color-text);
+  font-size: var(--font-lead);
+  font-weight: 600;
+}
+
+.tile-more:focus .poster-more {
+  background: var(--color-text);
+}
+
+.tile-more:focus .poster-more-label,
+.tile-more:focus .caption {
+  color: var(--color-bg);
 }
 
 .home-placeholder {

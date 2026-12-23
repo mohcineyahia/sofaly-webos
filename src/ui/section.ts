@@ -1,4 +1,4 @@
-import type { Category, Movie, Series } from "../api/catalog";
+import type { Category, Ref } from "../api/catalog";
 import { XtreamError } from "../api/errors";
 import type { Kind, Shelf } from "../store/library";
 import { Ambient } from "./ambient";
@@ -10,6 +10,7 @@ import { Rail, type Destination } from "./rail";
 import { search } from "./search";
 import type { Screen } from "./stack";
 import { failureMessage, isRecoverable, StatusView } from "./status";
+import { posterTile, titleName, type MissingArt, type Title } from "./tile";
 
 export const COLUMNS = 6;
 const ROWS = 2;
@@ -21,20 +22,19 @@ const SECTION_NAMES: Record<Kind, string> = {
   series: "Séries",
 };
 
-export type Title = Movie | Series;
-
 export interface SectionOptions {
   /** Builds the detail screen for a poster; without it OK on a poster does nothing. */
   open?: (title: Title) => Screen;
+  /**
+   * Category to open on, with focus on its first poster (Home's "Tout voir"). All is
+   * applied instead when the category is missing or empty.
+   */
+  category?: Ref;
   /** Menu destinations; an entry without one is left out of the menu. */
   openSection?: (app: App, kind: Kind) => Screen;
   openAccount?: (app: App) => Screen;
   openLanguages?: (app: App) => Screen;
   now?: () => number;
-}
-
-export function titleName(title: Title): string {
-  return title.name ?? "Sans titre";
 }
 
 function categoryName(category: Category): string {
@@ -77,23 +77,6 @@ export function coverage(shelf: Shelf<Kind>, now: number): string {
   }
   if (!shelf.stored) parts.push("gardée en mémoire seulement");
   return parts.join(" · ");
-}
-
-function poster(title: Title, onMissing: () => void): HTMLElement {
-  if (title.poster) {
-    const image = document.createElement("img");
-    image.alt = "";
-    image.decoding = "async";
-    image.loading = "lazy";
-    image.referrerPolicy = "no-referrer";
-    image.addEventListener("error", onMissing, { once: true });
-    image.src = title.poster;
-    return image;
-  }
-  const placeholder = document.createElement("span");
-  placeholder.className = "poster-placeholder";
-  placeholder.textContent = titleName(title);
-  return placeholder;
 }
 
 /**
@@ -152,7 +135,7 @@ export function section(
   let loading: AbortController | null = null;
   let revalidating: AbortController | null = null;
   let started = false;
-  const missing = new Set<string>();
+  const missing: MissingArt = new Set();
   const openDetail = options.open;
   const other: Kind = kind === "movies" ? "series" : "movies";
 
@@ -277,9 +260,17 @@ export function section(
       renderCategories();
       // A menu entry explored while the list loaded keeps focus, as on a reload.
       const destination = exploredDestination();
-      apply(0, false);
-      if (destination && app.stack.isTop(screen)) rail.focusAt(destination);
-    } catch (error) {
+      const wanted =
+        options.category === undefined
+          ? -1
+          : categories.findIndex((item) => item?.id === options.category);
+      if (
+        wanted > 0 &&
+        app.library().titlesIn(result, categories[wanted]!.id).length > 0
+      )
+        apply(wanted, true);
+      else apply(0, false);
+      if (destination && app.stack.isTop(screen)) rail.focusAt(destination);    } catch (error) {
       if (controller.signal.aborted || !app.stack.contains(screen)) return;
       if (error instanceof XtreamError && error.kind === "canceled") return;
       if (error instanceof XtreamError && error.kind === "refused") {
@@ -453,27 +444,8 @@ export function section(
   function renderTiles() {
     const start = firstRow * COLUMNS;
     tiles = titles.slice(start, start + ROWS * COLUMNS).map((item, offset) => {
-      const tile = document.createElement("button");
-      tile.type = "button";
-      tile.className = "tile focusable";
+      const tile = posterTile(item, missing, () => open(start + offset));
       tile.dataset.index = String(start + offset);
-      const art = document.createElement("span");
-      art.className = "poster";
-      const fallback = () => {
-        missing.add(item.id);
-        art.replaceChildren(poster({ ...item, poster: null }, () => {}));
-      };
-      art.append(
-        poster(
-          missing.has(item.id) ? { ...item, poster: null } : item,
-          fallback,
-        ),
-      );
-      const label = document.createElement("span");
-      label.className = "tile-label";
-      label.append(...nameContent(titleName(item)));
-      tile.append(art, label);
-      tile.addEventListener("click", () => open(start + offset));
       return tile;
     });
     grid.replaceChildren(...tiles);

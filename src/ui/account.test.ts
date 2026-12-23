@@ -61,7 +61,12 @@ async function onAccountScreen(storage = new MemoryStorage()) {
     buildMark: undefined,
     storage,
   });
-  // Account sits in Home's secondary row, below the sections.
+  // Home caches the catalog first; then Account opens from the menu (Accueil, Films,
+  // Séries, Compte).
+  await vi.waitFor(() => expect(focused().textContent).toBe("Voir la fiche"));
+  press("ArrowLeft");
+  press("ArrowDown");
+  press("ArrowDown");
   press("ArrowDown");
   press("Enter");
   return { app, storage, snapshot: new Map(storage.data) };
@@ -148,7 +153,13 @@ test("a confirmed replacement switches to B and clears A's data", async () => {
   );
   expect(container.querySelector(".account")).toBeNull();
   expect(container.querySelector(".home")).not.toBeNull();
-  expect([...storage.data.keys()]).toEqual(["sofaly.account"]);
+  // Only B's own record remains; B's Home may already be caching B's lists.
+  const scope = app.account!.scope;
+  expect(
+    [...storage.data.keys()].filter(
+      (key) => !key.startsWith(`sofaly.${scope}.`),
+    ),
+  ).toEqual(["sofaly.account"]);
   expect(loadAccount(storage)?.account.username).toBe(FAKE_ACCOUNTS.b.username);
 });
 

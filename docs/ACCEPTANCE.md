@@ -272,7 +272,7 @@ Movies and Series each offer Search next to All. Search filters only the loaded 
 
 | Surface | Initial focus | Directional keys and OK |
 | --- | --- | --- |
-| Home | Movies | Left/Right chooses Movies or Series; OK opens the category strip at All. Down reaches the secondary entries (R2), including Account (C1). |
+| Home | The hero's action (Voir la fiche) once the lists load; Cancel while loading | Left/Right browses the day's picks without wrapping, and Left on the first opens the menu on Accueil. Down and Up move between the hero and the rows; Left/Right moves along a row, which keeps its own position, and Left of its first poster opens the menu. OK opens a title's detail; a row's last tile (Tout voir) opens its section on that category with focus on the first poster. The menu reaches Movies, Series, Account (C1) and Languages (R2). |
 | Account | Replace | Up/Down moves between Replace and Forget. OK on Replace opens the form; only successful verification leads to the loss warning. Forget goes directly to its warning. Focus Cancel at either warning. Back never confirms a purge. Return to Account on Home after cancellation. |
 | Section menu and posters | All in the open menu, then the first poster when applied | In the menu, Up/Down moves through its entries and categories; OK applies a category or opens an entry; Right restores the last focused poster. In the grid, Left/Right moves within a row and Up/Down by row; Left of the first column returns to the applied category in the menu. OK opens a poster. |
 | Movie detail | Play when safe, otherwise Retry if recoverable or Return | OK activates that action. Up reaches the favorite action in M5, Down restores the primary action. |
@@ -294,8 +294,9 @@ At 1920 x 1080, keep the closed menu in the left 176 px and reserve 48 px at the
 | Transport visible | Hide controls; the video owns input. |
 | Opening, bare video, terminal player error or Replay/Return | Cancel or stop once; restore Play or the exact episode using C3, or the originating Continue entry per R2. Ignore obsolete media events. |
 | Episode list, then season strip | First restore the applied season; a separate press returns to the invoking series poster. |
-| Movie detail, grid, section menu | Return one level: poster, then the applied category in the menu, then Home on the original section. Search, Favorites and Continue keep their own origin (R2). |
-| Home or signed-out root | Return to platform exit behavior. Confirm on C5. M0's single screen is already a root. |
+| Movie detail, grid, section menu | Return one level: poster, then the applied category in the menu, then Home on the original entry or poster. Search, Favorites and Continue keep their own origin (R2). |
+| Home row | Return to the hero; the row keeps its position. |
+| Home hero, Home menu or signed-out root | Return to platform exit behavior. Confirm on C5. M0's single screen is already a root. |
 
 **U3. Playback controls.** OK on bare video reveals the control row focused on Play/Pause without changing playback. Left/Right moves; OK activates. Offer backward jump, Play/Pause, forward jump, Audio, Subtitles and Timing. Unless a request needs attention below, a track panel starts on the current choice if selectable, otherwise the first selectable option. Up/Down moves focus. OK requests a change; use L2 for confirmation, Retry and Back.
 
@@ -319,7 +320,7 @@ Make one 10 s jump per accepted press, clamped to seekable limits, instead of co
 
 Save only confirmed progress for the right identity, at most 15 s of normal media progression apart, plus settled seeks, pause, exit and signaled suspension. Avoid overwriting a good position with opening zero or an attempted seek. On restart, revalidate identity, duration and seekability. Resume within 2 s of the saved point on the visible clock. On changed duration without verified continuity, invalid position, unsupported seek or failed landing, explain and offer **Start over or Back**. Do not silently play from zero. Preserve the old point until new progress is confirmed. Remove a finished item from Continue.
 
-**R2. Home entries and return (DL8-DL10).** Use a secondary row below Movies and Series: Account in M3; Search, Languages and Account in M4; plus Continue and Favorites in M5. Down enters it; Left/Right chooses an entry, OK opens it and Up returns to the previously focused section. Preserve the initiating entry and list position while visiting a child. Back from a secondary list restores its own Home entry. M4 Search matches the start of movie and series titles from the existing catalog and opens their existing detail screens.
+**R2. Home entries and return (DL8-DL10).** Since M5 the entries live in the left menu: Movies, Series, Account and Languages on Home, plus Search in each section's menu, which searches that section. Continue and Favorites are Home rows shown first and only when they hold titles (M6). Preserve the initiating entry, row and poster while visiting a child. Back from a child restores its own Home entry or poster. M4 Search matches the start of movie and series titles from the existing catalog and opens their existing detail screens.
 
 | Entry | Actions and exit |
 | --- | --- |

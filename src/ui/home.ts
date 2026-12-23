@@ -1,179 +1,590 @@
+import type { Category, Ref } from "../api/catalog";
+import { XtreamError } from "../api/errors";
+import type { Kind, Shelf } from "../store/library";
 import { versionLabel, type App } from "./app";
+import { daySeed, Hero, heroPicks, type HeroInfo, type HeroPick } from "./hero";
+import type { Key } from "./keys";
 import { brandTitle } from "./logo";
+import { nameContent, splitName } from "./names";
 import { Rail } from "./rail";
-import { action, FocusList, type Screen } from "./stack";
+import { PosterRow } from "./row";
+import { action, type Screen } from "./stack";
+import { failureMessage, StatusView } from "./status";
+import type { MissingArt, Title } from "./tile";
 
-export type Section = "movies" | "series";
+export type Section = Kind;
 
-/**
- * Where Home's entries lead. The catalog and account screens are wired in by the caller;
- * a missing destination opens a short placeholder that names the entry.
- */
-export interface HomeOptions {
-  /** Opens the section's category strip at All. */
-  openSection?: (app: App, section: Section) => Screen;
-  openAccount?: (app: App) => Screen;
-  openLanguages?: (app: App) => Screen;
-  /** Artwork shown blurred behind the entries; only http(s) addresses are used. */
-  backdrop?: string;
+/** A row of the viewer's own titles, such as Reprendre or Favoris (M6). */
+export interface PersonalRow {
+  label: string;
+  titles: { kind: Kind; title: Title }[];
 }
 
-const SECTIONS: { section: Section; label: string }[] = [
-  { section: "movies", label: "Films" },
-  { section: "series", label: "Séries" },
-];
+/**
+ * Where Home's entries lead. The screens are wired in by the caller; a missing
+ * destination opens a short placeholder that names the entry.
+ */
+export interface HomeOptions {
+  /** Opens a section, on one of its categories for a row's "Tout voir". */
+  openSection?: (app: App, section: Section, category?: Ref) => Screen;
+  openAccount?: (app: App) => Screen;
+  openLanguages?: (app: App) => Screen;
+  /** Builds the detail screen of a title; without it OK on a poster does nothing. */
+  open?: (kind: Kind, title: Title) => Screen;
+  /** The viewer's own rows, shown first and only when they hold titles. */
+  personal?: () => PersonalRow[];
+  now?: () => number;
+}
+
+const KINDS: Kind[] = ["movies", "series"];
+const SECTION_NAMES: Record<Kind, string> = {
+  movies: "Films",
+  series: "Séries",
+};
+const ALL_NAMES: Record<Kind, string> = {
+  movies: "Tous les films",
+  series: "Toutes les séries",
+};
+/** Titles shown in a category row before its "Tout voir" tile. */
+const ROW_LIMIT = 30;
+/** C4: lists older than this are reloaded when Home is shown again. */
+const FRESH_MS = 24 * 3_600_000;
+
+/** Vertical layout in px on the 1920 x 1080 screen (docs/DESIGN.md). */
+const SCREEN_HEIGHT = 1080;
+const LEAD_HEIGHT = 660;
+const ROW_HEIGHT = 450;
+const ROW_STRIDE = 480;
+const NOTICE_HEIGHT = 160;
+const NOTICE_STRIDE = 200;
+/** Where a focused row below the first one settles, from the top of the screen. */
+const ROW_ANCHOR = 96;
+const BOTTOM_MARGIN = 40;
+/** A line below the focus shows only when at least this much of it fits on screen. */
+const PEEK_MIN = 200;
+const PARALLAX = 0.38;
+const PARALLAX_MAX = 96;
+
+/** One vertical stop of Home: the hero (or a status in its place), a notice or a row. */
+interface Line {
+  key: string;
+  element: HTMLElement;
+  /** Visible height, and the space taken before the next line. */
+  height: number;
+  stride: number;
+  focus(): void;
+  move(step: -1 | 1): boolean;
+  row?: PosterRow;
+}
+
+function categoryName(category: Category): string {
+  return category.name ?? "Catégorie sans nom";
+}
+
+function plural(count: number, word: string): string {
+  return `${count.toLocaleString("fr-FR")} ${word}${count > 1 ? "s" : ""}`;
+}
+
+/** "2 h 04" or "45 min"; null when the length is unknown. */
+export function runtime(seconds: number | null): string | null {
+  if (seconds === null || !Number.isFinite(seconds) || seconds < 60)
+    return null;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")}`;
+}
+
+interface CategoryRow {
+  kind: Kind;
+  category: Category | null;
+  titles: Title[];
+}
+
+/** A shelf's non-empty categories in provider order, in one pass over its titles. */
+function categoryRows(shelf: Shelf<Kind>): CategoryRow[] {
+  const titles = shelf.titles.items as Title[];
+  const categories = shelf.categories?.items ?? [];
+  if (categories.length === 0)
+    return titles.length > 0
+      ? [{ kind: shelf.kind, category: null, titles }]
+      : [];
+  const members = new Map<Ref, Title[]>();
+  for (const title of titles)
+    for (const id of title.categoryIds) {
+      const list = members.get(id);
+      if (list) list.push(title);
+      else members.set(id, [title]);
+    }
+  return categories.flatMap((category) => {
+    const list = members.get(category.id);
+    return list ? [{ kind: shelf.kind, category, titles: list }] : [];
+  });
+}
 
 /**
- * Signed-in root (U1, R2): Movies and Series on the main row, secondary entries below.
- * The screen keeps its own focus, so returning from a child restores the initiating entry.
+ * Signed-in root (U1, R2): the left menu, the day's editorial hero and rows of posters by
+ * category, movies and series alternating. The viewer's own rows (M6) come first when they
+ * hold titles. Up and Down move between rows, Left and Right along a row or through the
+ * hero; Left of a row's first poster opens the menu. Back returns to the hero, then to
+ * the platform.
  */
 export function home(app: App, options: HomeOptions = {}): Screen {
+  const now = () => (options.now ?? Date.now)();
   const element = document.createElement("section");
   element.className = "screen home";
 
-  const backdrop = safeArtwork(options.backdrop);
-  if (backdrop) {
-    const art = document.createElement("div");
-    art.className = "home-backdrop";
-    art.style.backgroundImage = `url(${JSON.stringify(backdrop)})`;
-    element.append(art);
-  }
+  const column = document.createElement("div");
+  column.className = "home-column";
 
   const header = document.createElement("header");
   header.className = "home-header";
-  const title = brandTitle();
-  header.append(title);
+  const version = document.createElement("p");
+  version.className = "caption home-version";
+  version.textContent = versionLabel(app);
+  header.append(brandTitle(), version);
+  const lead = document.createElement("div");
+  lead.className = "home-lead";
 
-  const open = (screen: Screen) => app.stack.push(screen);
+  const status = new StatusView();
+  const notice = new StatusView();
+  const noticeElement = document.createElement("div");
+  noticeElement.className = "home-notice";
+  noticeElement.append(notice.element);
 
-  const sectionButtons = SECTIONS.map(({ section, label }) => {
-    const button = action(label, () =>
-      open(options.openSection?.(app, section) ?? placeholder(app, label)),
-    );
-    button.classList.add("home-section");
-    return button;
+  const missing: MissingArt = new Set();
+  const hero = new Hero({
+    open: (pick) => openTitle(pick.kind, pick.title),
+    details,
+    canAdvance: () => app.stack.isTop(screen),
   });
-  const sectionRow = document.createElement("nav");
-  sectionRow.className = "home-sections";
-  sectionRow.setAttribute("aria-label", "Rubriques");
-  sectionRow.append(...sectionButtons);
 
-  const account = action("Compte", () =>
-    open(options.openAccount?.(app) ?? placeholder(app, "Compte")),
-  );
-  account.classList.add("home-entry");
-  const secondaryRow = document.createElement("nav");
-  secondaryRow.className = "home-secondary";
-  secondaryRow.setAttribute("aria-label", "Autres entrées");
-  const languages = action("Langues", () =>
-    open(options.openLanguages?.(app) ?? placeholder(app, "Langues")),
-  );
-  languages.classList.add("home-entry");
-  secondaryRow.append(account, languages);
-
-  const footer = document.createElement("p");
-  footer.className = "caption home-version";
-  footer.textContent = versionLabel(app);
-
-  element.append(header, sectionRow, secondaryRow, footer);
-
-  const sections = new FocusList(sectionButtons);
-  const secondary = new FocusList([account, languages]);
-  let row: FocusList = sections;
-  let inMenu = false;
-
+  const open = (next: Screen) => app.stack.push(next);
+  const openSection = (kind: Kind, category?: Ref) =>
+    open(
+      options.openSection?.(app, kind, category) ??
+        placeholder(app, SECTION_NAMES[kind]),
+    );
   const rail = new Rail({
     place: "home",
     entries: ["home", "movies", "series", "account", "languages"],
     go(destination) {
-      if (destination === "home") enter(row);
+      if (destination === "home") focusLine();
       else if (destination === "movies" || destination === "series")
-        open(
-          options.openSection?.(app, destination) ??
-            placeholder(app, destination === "movies" ? "Films" : "Séries"),
-        );
+        openSection(destination);
       else if (destination === "account")
         open(options.openAccount?.(app) ?? placeholder(app, "Compte"));
       else if (destination === "languages")
         open(options.openLanguages?.(app) ?? placeholder(app, "Langues"));
     },
   });
-  element.append(rail.element);
-  rail.element.addEventListener("focusin", () => (inMenu = true));
 
-  const mark = () =>
-    // The section to return to stays marked while the focus is in the secondary row.
-    sectionButtons.forEach((button, index) =>
-      button.classList.toggle(
-        "is-current",
-        row === secondary && index === sections.index,
-      ),
-    );
+  element.append(hero.stage, column, rail.element);
 
-  const enter = (next: FocusList) => {
-    row = next;
-    mark();
-    row.focus();
-  };
+  const shelves: Partial<Record<Kind, Shelf<Kind>>> = {};
+  let failed: { kind: Kind; error: XtreamError } | null = null;
+  let lines: Line[] = [];
+  let tops: number[] = [];
+  let line = 0;
+  let zone: "content" | "menu" = "content";
+  let loading: AbortController | null = null;
+  let started = false;
+  // Set when another screen's request replaced Home's, so Home loads again when shown.
+  let interrupted = false;
 
-  // Focus can also move natively (Tab on a PC); keep the remembered entry in step with it.
-  for (const list of [sections, secondary]) {
-    list.items.forEach((item, index) =>
-      item.addEventListener("focus", () => {
-        row = list;
-        list.index = index;
-        inMenu = false;
-        mark();
-      }),
-    );
-  }
+  // Focus moved by other means (pointer, Tab) updates the remembered position.
+  element.addEventListener("focusin", (event) => {
+    const target = event.target as HTMLElement;
+    if (rail.element.contains(target)) {
+      zone = "menu";
+      return;
+    }
+    const index = lines.findIndex((item) => item.element.contains(target));
+    if (index < 0) return;
+    zone = "content";
+    const row = lines[index].row;
+    if (row && target.dataset.index) row.index = Number(target.dataset.index);
+    if (index !== line) {
+      line = index;
+      layout();
+    }
+  });
 
-  return {
+  const screen: Screen = {
     element,
-    show: () => (inMenu ? rail.focus() : enter(row)),
-    handleKey(key) {
-      if (inMenu) {
-        if (key === "up" || key === "down")
-          return rail.move(key === "up" ? -1 : 1);
-        // Right or Back closes the menu (one layer per Back); Home's own Back is the platform's.
-        if (key === "right" || key === "back") {
-          enter(row);
-          return true;
-        }
-        return false;
+    show() {
+      if (!started || (interrupted && !loading)) {
+        started = true;
+        interrupted = false;
+        void load(false);
+        return;
       }
-      switch (key) {
-        case "left":
-          if (row.move(-1)) return true;
-          rail.focusCurrent();
-          return true;
-        case "right":
-          return row.move(1);
-        case "down":
-          if (row !== sections) return false;
-          enter(secondary);
-          return true;
-        case "up":
-          if (row !== secondary) return false;
-          enter(sections);
-          return true;
-        default:
-          return false;
-      }
+      if (options.personal && Object.keys(shelves).length > 0) build();
+      if (zone === "menu") rail.focus();
+      else focusLine();
+      if (!loading && stale()) void load(true, true);
+    },
+    handleKey,
+    dispose() {
+      loading?.abort();
+      hero.dispose();
     },
   };
-}
 
-function safeArtwork(address: string | undefined): string | null {
-  if (!address) return null;
-  try {
-    const url = new URL(address);
-    return url.protocol === "https:" || url.protocol === "http:"
-      ? url.href
-      : null;
-  } catch {
+  function stale(): boolean {
+    return Object.values(shelves).some((shelf) => {
+      // An unknown (NaN) or future date counts as expired (C4).
+      const age = now() - shelf.savedAt;
+      return !(age >= 0 && age < FRESH_MS);
+    });
+  }
+
+  /**
+   * Loads both sections. A quiet load (C4 revalidation) keeps what is on screen and only
+   * replaces the lists that arrived.
+   */
+  async function load(refresh: boolean, quiet = false) {
+    loading?.abort();
+    const controller = new AbortController();
+    loading = controller;
+    if (!quiet) {
+      status.set({
+        kind: "loading",
+        cancel: () => {
+          controller.abort();
+          loading = null;
+          showStatus("Le chargement a été annulé.", () => void load(false));
+        },
+      });
+      setLines([leadLine("status", status.element, () => status.focus())]);
+      if (app.stack.isTop(screen) && zone === "content") focusLine();
+    }
+    const results = await Promise.allSettled(
+      KINDS.map((kind) =>
+        app.library().load(kind, { signal: controller.signal, refresh }),
+      ),
+    );
+    if (controller.signal.aborted || !app.stack.contains(screen)) return;
+    loading = null;
+    const errors = results.map((result) =>
+      result.status === "rejected"
+        ? result.reason instanceof XtreamError
+          ? result.reason
+          : new XtreamError("invalid")
+        : null,
+    );
+    if (errors.some((error) => error?.kind === "refused")) {
+      app.sessionRefused();
+      return;
+    }
+    if (errors.some((error) => error?.kind === "canceled")) {
+      interrupted = true;
+      if (app.stack.isTop(screen)) screen.show();
+      return;
+    }
+    results.forEach((result) => {
+      if (result.status === "fulfilled")
+        shelves[result.value.kind] = result.value;
+    });
+    if (quiet) {
+      build();
+      return;
+    }
+    const index = errors.findIndex((error) => error !== null);
+    if (Object.keys(shelves).length === 0) {
+      showStatus(failureMessage(errors[index]), () => void load(true));
+      return;
+    }
+    failed = index >= 0 ? { kind: KINDS[index], error: errors[index]! } : null;
+    build();
+  }
+
+  function showStatus(message: string, retry: () => void) {
+    status.set({ kind: "error", message, retry, leave: retry });
+    setLines([leadLine("status", status.element, () => status.focus())]);
+    if (app.stack.isTop(screen) && zone === "content") focusLine();
+  }
+
+  /** Rebuilds the hero and the rows, keeping the focused row and title when they remain. */
+  function build() {
+    const previous = lines[line];
+    const available = KINDS.flatMap((kind) => {
+      const shelf = shelves[kind];
+      return shelf ? [shelf] : [];
+    });
+
+    const next: Line[] = [];
+    const picks = heroPicks(
+      available.map((shelf) => ({
+        kind: shelf.kind,
+        titles: shelf.titles.items as Title[],
+        category: (title) => firstCategory(shelf, title),
+      })),
+      daySeed(now()),
+    );
+    if (picks.length > 0) {
+      hero.setPicks(picks);
+      next.push(
+        leadLine(
+          "hero",
+          hero.element,
+          () => hero.focus(),
+          (step) => hero.move(step),
+        ),
+      );
+    }
+
+    if (failed) {
+      const retry = () => void load(true);
+      notice.set({
+        kind: "error",
+        message: `${SECTION_NAMES[failed.kind]} : ${failureMessage(failed.error)}`,
+        retry,
+        leave: retry,
+      });
+      next.push({
+        key: "notice",
+        element: noticeElement,
+        height: NOTICE_HEIGHT,
+        stride: NOTICE_STRIDE,
+        focus: () => notice.focus(),
+        move: () => false,
+      });
+    }
+
+    for (const personal of options.personal?.() ?? []) {
+      if (personal.titles.length === 0) continue;
+      const kinds = new Map(
+        personal.titles.map((item) => [item.title, item.kind]),
+      );
+      next.push(
+        rowLine(
+          new PosterRow({
+            key: `personal:${personal.label}`,
+            heading: [document.createTextNode(personal.label)],
+            titles: personal.titles.map((item) => item.title),
+            open: (title) => openTitle(kinds.get(title)!, title),
+            missing,
+          }),
+        ),
+      );
+    }
+
+    const [movieRows, seriesRows] = KINDS.map((kind) => {
+      const shelf = shelves[kind];
+      return shelf ? categoryRows(shelf) : [];
+    });
+    for (let i = 0; i < Math.max(movieRows.length, seriesRows.length); i++)
+      for (const item of [movieRows[i], seriesRows[i]])
+        if (item) next.push(rowLine(categoryRow(item)));
+
+    if (next.length === 0) {
+      showStatus(
+        "Aucun titre sur ce compte pour le moment.",
+        () => void load(true),
+      );
+      return;
+    }
+
+    let index = next.findIndex((item) => item.key === previous?.key);
+    const row = index >= 0 ? next[index].row : undefined;
+    if (row && previous?.row) {
+      const id = previous.row.title?.id;
+      const same = id === undefined ? -1 : row.indexOf(id);
+      row.index = same >= 0 ? same : Math.min(previous.row.index, row.size - 1);
+    }
+    if (index < 0) index = Math.min(line, next.length - 1);
+    setLines(next, index);
+    if (app.stack.isTop(screen) && zone === "content") focusLine();
+  }
+
+  function categoryRow(item: CategoryRow): PosterRow {
+    return new PosterRow({
+      key: `${item.kind}:${item.category?.id ?? "all"}`,
+      heading: item.category
+        ? nameContent(categoryName(item.category))
+        : [document.createTextNode(ALL_NAMES[item.kind])],
+      caption: item.category ? SECTION_NAMES[item.kind] : undefined,
+      titles: item.titles.slice(0, ROW_LIMIT),
+      open: (title) => openTitle(item.kind, title),
+      more: {
+        total: item.titles.length,
+        open: () => openSection(item.kind, item.category?.id),
+      },
+      missing,
+    });
+  }
+
+  function firstCategory(shelf: Shelf<Kind>, title: Title): string | null {
+    for (const id of title.categoryIds) {
+      const category = shelf.categories?.items.find((item) => item.id === id);
+      if (category?.name) return splitName(category.name).title;
+    }
     return null;
   }
+
+  function leadLine(
+    key: string,
+    body: HTMLElement,
+    focus: () => void,
+    move: (step: -1 | 1) => boolean = () => false,
+  ): Line {
+    lead.replaceChildren(header, body);
+    return {
+      key,
+      element: lead,
+      height: LEAD_HEIGHT,
+      stride: LEAD_HEIGHT,
+      focus,
+      move,
+    };
+  }
+
+  function rowLine(row: PosterRow): Line {
+    return {
+      key: row.key,
+      element: row.element,
+      height: ROW_HEIGHT,
+      stride: ROW_STRIDE,
+      focus: () => row.focus(),
+      move: (step) => row.move(step),
+      row,
+    };
+  }
+
+  function setLines(next: Line[], focused = 0) {
+    lines = next;
+    tops = [];
+    let top = 0;
+    for (const item of lines) {
+      item.element.style.top = `${top}px`;
+      tops.push(top);
+      top += item.stride;
+    }
+    column.replaceChildren(...lines.map((item) => item.element));
+    line = Math.max(0, Math.min(focused, lines.length - 1));
+    layout();
+  }
+
+  /**
+   * Scrolls the column for the focused line: the hero and the first row share the first
+   * screen; a later row settles near the top while the lines above it fade out and the
+   * artwork dims and drifts up (parallax). Only transform and opacity change.
+   */
+  function layout() {
+    let scroll = 0;
+    if (line === 1)
+      scroll = Math.max(
+        0,
+        tops[1] + lines[1].height - (SCREEN_HEIGHT - BOTTOM_MARGIN),
+      );
+    else if (line >= 2) scroll = tops[line] - ROW_ANCHOR;
+    column.style.transform = `translateY(${-scroll}px)`;
+    hero.stage.style.transform = `translateY(${-Math.min(scroll * PARALLAX, PARALLAX_MAX)}px)`;
+    element.classList.toggle("is-lifted", scroll > 0);
+    element.classList.toggle("is-scrolled", line >= 2);
+    lines.forEach((item, index) => {
+      // Lines above a lower focused row fade out, and so do lines starting too low to show
+      // more than a sliver, so no row is ever cut through its text by the screen edge.
+      const top = tops[index] - scroll;
+      item.element.classList.toggle("is-above", line >= 2 && index < line);
+      item.element.classList.toggle(
+        "is-below",
+        index > line && top > SCREEN_HEIGHT - PEEK_MIN,
+      );
+      item.row?.mount(index >= line - 1 && index <= line + 2);
+    });
+  }
+
+  function focusLine() {
+    zone = "content";
+    lines[line]?.focus();
+  }
+
+  function focusAt(index: number) {
+    line = index;
+    layout();
+    focusLine();
+  }
+
+  function openTitle(kind: Kind, title: Title) {
+    if (options.open) open(options.open(kind, title));
+  }
+
+  async function details(
+    pick: HeroPick,
+    signal: AbortSignal,
+  ): Promise<HeroInfo | null> {
+    try {
+      if (pick.kind === "movies") {
+        const movie = await app.library().movieDetails(pick.title.id, signal);
+        // Details that do not name the requested title may describe another one.
+        if (!movie.identityConfirmed) return null;
+        return {
+          backdrop: movie.backdrop,
+          plot: movie.plot,
+          facts: [movie.year, runtime(movie.durationSeconds)].filter(
+            (fact): fact is string => fact !== null,
+          ),
+        };
+      }
+      const series = await app.library().seriesDetails(pick.title.id, signal);
+      return {
+        backdrop: series.backdrop,
+        plot: series.plot,
+        facts:
+          series.seasons.length > 0
+            ? [plural(series.seasons.length, "saison")]
+            : [],
+      };
+    } catch (error) {
+      if (
+        error instanceof XtreamError &&
+        error.kind === "refused" &&
+        app.stack.contains(screen)
+      )
+        app.sessionRefused();
+      return null;
+    }
+  }
+
+  function handleKey(key: Key): boolean {
+    if (zone === "menu") {
+      if (key === "up" || key === "down")
+        return rail.move(key === "up" ? -1 : 1);
+      // Right or Back closes the menu (one layer per Back); Home's own Back climbs next.
+      if (key === "right" || key === "back") {
+        focusLine();
+        return true;
+      }
+      return false;
+    }
+    const current = lines[line];
+    switch (key) {
+      case "left":
+        if (current?.move(-1)) return true;
+        rail.focusCurrent();
+        return true;
+      case "right":
+        return current?.move(1) ?? false;
+      case "up":
+        if (line === 0) return false;
+        focusAt(line - 1);
+        return true;
+      case "down":
+        if (line >= lines.length - 1) return false;
+        focusAt(line + 1);
+        return true;
+      case "back":
+        // Back climbs to the hero first; on the hero it belongs to the platform.
+        if (line === 0) return false;
+        focusAt(0);
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  return screen;
 }
 
 /** Stand-in for an entry whose screen is not wired yet. */
