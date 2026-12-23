@@ -1,46 +1,62 @@
 /**
  * Embedded ASS/SSA text read by Sofaly itself. On the C5 the TV draws only some lines of these
- * tracks, so this reader fetches the text blocks named by the MKV index with small ranged
- * requests while the video plays.
+ * tracks, so this reader goes through the playing MKV a second time and keeps its text.
  *
- * The account may allow a single connection. Requests are therefore sent one at a time, spaced
- * out, only while the video advances, and never repeated: the first unexpected answer ends the
- * reading. The status uses a closed vocabulary, without address, title or subtitle text.
+ * Providers count or limit requests: one small request per line was refused after 17 of them.
+ * The file is therefore read in a few long stretches, up to several minutes ahead of the
+ * picture, and the video in between is dropped as it arrives. Requests are sent one at a time,
+ * only while the video advances, and the first unexpected answer ends the reading. The status
+ * uses a closed vocabulary, without address, title or subtitle text.
  */
 import {
   assText,
-  readMkvBlock,
   readMkvHead,
   readMkvIndex,
+  scanMkv,
   unpackText,
-  type MkvBlock,
   type MkvHead,
+  type MkvIndex,
+  type MkvLine,
   type MkvTrack,
 } from "./mkv";
 import { languageOf, type Cue } from "./tracks";
 
 const HEAD_BYTES = 512 * 1024;
 const INDEX_BYTES = 2 * 1024 * 1024;
-const BLOCK_BYTES = 8 * 1024;
-/** Blocks closer than this share a request, up to the batch size. */
-const GAP_BYTES = 64 * 1024;
-const BATCH_BYTES = 512 * 1024;
-const REQUEST_TIMEOUT_MS = 10_000;
 
+/** A request is sent when less than this is known ahead of the picture... */
 const AHEAD_S = 60;
-/** Lines due this soon are fetched faster, and must be known before Sofaly draws. */
+/** ...and it reads up to this far, within a size that a film also respects. */
+const PART_S = 300;
+const PART_BYTES = 128 * 1024 * 1024;
+/** Lines due this soon must be known before Sofaly draws. */
 const SOON_S = 10;
-/** Assumed length of a line whose duration is not in the index. */
-const LINE_S = 10;
+/** Reading starts a little early: a line may be stored just before its cluster is listed. */
+const BEFORE_S = 5;
+/** A listed line without duration, or an unlisted one, may have been on screen for this long. */
+const LINE_S = 30;
+/** Signs shown for longer than this are not looked for after a jump. */
+const SIGN_S = 60;
+/** A jump further than this into the stretch being read starts another one. */
+const SKIP_S = 20;
+
+/** Pace of the requests, well below the 17 in 30 s that a provider refused. */
+const GAP_MS = 1500;
+const BURST = 8;
+const BURST_MS = 60_000;
+/** The longest wait accepted from a server that asks for one, once per playback. */
+const PATIENCE_S = 60;
 
 const TICK_MS = 500;
-const FAST_MS = 250;
-const PACE_MS = 1500;
 const HOLD_MS = 1000;
 const STALL_MS = 5000;
 /** This many short freezes this close together also end the reading. */
 const FREEZES = 3;
 const FREEZES_MS = 120_000;
+const SILENCE_MS = 10_000;
+/** Missing lines for this long: the TV draws meanwhile, then the reading is given up. */
+const LATE_MS = 4000;
+const SLOW_MS = 30_000;
 
 const TEXT_CODECS = ["ASS", "SSA"];
 
@@ -52,12 +68,14 @@ export interface MkvText {
   readonly cues: Cue[];
   /** Whether every line due soon is known, so Sofaly can draw instead of the TV. */
   readonly ready: boolean;
+  /** Whether lines have been missing for a while, so the TV should draw until `ready`. */
+  readonly late: boolean;
   /** Whether a track is being read. */
   readonly running: boolean;
   /** Empty until a track has been opened. */
   readonly detail: string;
   /**
-   * Starts reading the track the TV lists at `position`. `onStep` follows each step, then
+   * Starts reading the track the TV lists at `position`. `onStep` is called regularly, then
    * `onStop` reports the end once: `failed` is false when the TV can keep drawing this track.
    */
   open(
@@ -103,51 +121,61 @@ function addCue(cues: Cue[], cue: Cue) {
   } else cues.push(cue);
 }
 
-/** One ranged request, read to its end. A redirect is followed but its target is never kept. */
-async function ask(
-  url: string,
-  from: number,
-  length: number,
-  signal: AbortSignal,
-) {
-  let response: Response;
-  const bytes = new Uint8Array(length);
-  let filled = 0;
-  try {
-    response = await fetch(url, {
-      headers: { Range: `bytes=${from}-${from + length - 1}` },
-      signal: AbortSignal.any([
-        signal,
-        AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      ]),
-      cache: "no-store",
-      credentials: "omit",
-      referrerPolicy: "no-referrer",
-      redirect: "follow",
-    });
-    if (response.status === 206) {
-      const reader = response.body?.getReader();
-      while (reader) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        const part = value.subarray(0, length - filled);
-        bytes.set(part, filled);
-        filled += part.length;
-        if (part.length < value.length) {
-          void reader.cancel().catch(() => {});
-          break;
-        }
-      }
-    } else void response.body?.cancel().catch(() => {});
-  } catch {
-    // The original error may contain the address: only the fixed reason leaves this function.
-    throw new Halt("sans réponse");
-  }
-  if (response.ok && response.status !== 206)
-    throw new Halt("réponse non partielle");
-  if (response.status !== 206)
-    throw new Halt(`refus ${Math.floor(response.status / 100)}xx`);
-  return bytes.subarray(0, filled);
+const NAMED = [403, 404, 416, 429];
+
+/** Which refusal it was, and whether the provider's own address or its redirect sent it. */
+function refusal({ ok, status, redirected }: Response) {
+  if (ok) return "réponse non partielle";
+  const name = NAMED.includes(status)
+    ? status
+    : `autre ${Math.floor(status / 100)}xx`;
+  return `refus ${name} ${redirected ? "après" : "sans"} redirection`;
+}
+
+function sleep(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    if (signal.aborted) return reject(new Halt());
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", stop);
+      resolve();
+    }, ms);
+    const stop = () => {
+      clearTimeout(timer);
+      reject(new Halt());
+    };
+    signal.addEventListener("abort", stop, { once: true });
+  });
+}
+
+/** The bytes from one listed cluster to the next, read as a whole or not at all. */
+interface Slot {
+  at: number;
+  end: number;
+  start: number;
+  read: boolean;
+}
+
+function slotsOf({ clusters }: MkvIndex, { indexAt = 0, end }: MkvHead) {
+  return clusters.map(({ at, start }, i): Slot => {
+    const last = indexAt > at ? indexAt : end;
+    return { at, start, end: clusters[i + 1]?.at ?? last, read: false };
+  });
+}
+
+/** What the clock says about one reading, from `open` to its end. */
+interface Run {
+  signal: AbortSignal;
+  /** Whether the picture has advanced since the last pause or jump, and for how long it froze. */
+  moved: boolean;
+  still: number;
+  /** Whether a request is in flight, and for how long nothing came. */
+  loading: boolean;
+  quiet: number;
+  /** Whether lines are being read, and for how long some due soon have been missing. */
+  reading: boolean;
+  missing: number;
+  /** The same, counted only while a request is in flight. */
+  slow: number;
 }
 
 export function mkvText(
@@ -159,57 +187,248 @@ export function mkvText(
   const cues: Cue[] = [];
   let state = "";
   let ready = false;
-  let requests = 0;
-  let skipped = 0;
-  let run: AbortController | undefined;
+  let late = false;
+  let controller: AbortController | undefined;
+  /** When each request was sent, and what they brought. */
+  const sent: number[] = [];
+  let received = 0;
+  let redirected = false;
+  let patient = false;
+  /** When the server that asked for a wait may be asked again, even for another stretch. */
+  let resumeAt = 0;
   // Kept for the whole playback, so choosing the track again never reads the same bytes twice.
   let head: MkvHead | undefined;
   let index: Uint8Array | undefined;
   let current: MkvTrack | undefined;
-  let blocks: MkvBlock[] = [];
-  const known = new Set<MkvBlock>();
+  let listed: MkvIndex["lines"] = [];
+  let slots: Slot[] = [];
+  let found = 0;
+  let long = 0;
+  let undated = 0;
+  /** The stretch being read: its next slot, its last one, and how to leave it. */
+  let part: { next: number; last: number; leave: AbortController } | undefined;
+
+  // The moment of the file on screen: it follows a jump and the chosen offset.
+  const now = () => video.currentTime - offset();
+
+  /** The slot holding a moment. The first one also covers everything before it. */
+  function slotAt(time: number) {
+    let low = 0;
+    let high = slots.length - 1;
+    while (low < high) {
+      const middle = Math.ceil((low + high) / 2);
+      if (slots[middle].start <= time) low = middle;
+      else high = middle - 1;
+    }
+    return low;
+  }
+
+  /** Where the text on screen at `time` may start. */
+  function since(time: number) {
+    const from = time - (listed.length ? BEFORE_S : LINE_S);
+    const shown = listed.find(
+      ({ start, duration = LINE_S }) =>
+        start >= time - SIGN_S && start + duration > time,
+    );
+    return shown ? Math.min(from, shown.start) : from;
+  }
+
+  /** The first unread slot between the text on screen and `ahead` seconds later. */
+  function unread(ahead: number) {
+    const last = slotAt(now() + ahead);
+    for (let i = slotAt(since(now())); i <= last; i++)
+      if (!slots[i].read) return i;
+    return undefined;
+  }
+
+  /** Waits until a request may be sent: the picture advances and the last ones are far enough. */
+  async function turn(run: Run, signal = run.signal) {
+    const free = () =>
+      run.moved &&
+      run.still < HOLD_MS &&
+      !video.paused &&
+      !video.seeking &&
+      Date.now() >= resumeAt &&
+      Date.now() - (sent.at(-1) ?? 0) >= GAP_MS &&
+      Date.now() - (sent.at(-BURST) ?? 0) >= BURST_MS;
+    while (!free()) await sleep(TICK_MS, signal);
+  }
+
+  /** One ranged request, handed over as it arrives. Its redirect is followed but never kept. */
+  async function* request(
+    from: number,
+    to: number,
+    run: Run,
+    signal = run.signal,
+  ) {
+    try {
+      let response: Response;
+      for (;;) {
+        sent.push(Date.now());
+        run.quiet = 0;
+        run.loading = true;
+        try {
+          response = await fetch(url, {
+            headers: { Range: `bytes=${from}-${to < Infinity ? to - 1 : ""}` },
+            signal,
+            cache: "no-store",
+            credentials: "omit",
+            referrerPolicy: "no-referrer",
+            redirect: "follow",
+          });
+        } catch {
+          // The original error may contain the address: only a fixed reason leaves this file.
+          throw new Halt("sans réponse");
+        }
+        redirected ||= response.redirected;
+        if (response.status === 206) break;
+        void response.body?.cancel().catch(() => {});
+        run.loading = false;
+        const delay = Number(response.headers.get("Retry-After"));
+        if (
+          response.status !== 429 ||
+          patient ||
+          !(delay > 0 && delay <= PATIENCE_S)
+        )
+          throw new Halt(refusal(response));
+        patient = true;
+        resumeAt = Date.now() + delay * 1000;
+        await turn(run, signal);
+      }
+      const body = response.body?.getReader();
+      try {
+        for (let left = to - from; body && left > 0;) {
+          // A frozen or seeking video gets the whole connection.
+          while (video.seeking || run.still >= HOLD_MS)
+            await sleep(TICK_MS, signal);
+          const { done, value } = await body.read().catch(() => {
+            throw new Halt("réponse coupée");
+          });
+          if (done) break;
+          run.quiet = 0;
+          received += value.length;
+          const chunk = value.subarray(0, left);
+          left -= chunk.length;
+          yield chunk;
+        }
+      } finally {
+        void body?.cancel().catch(() => {});
+      }
+    } finally {
+      run.loading = false;
+    }
+  }
+
+  async function collect(from: number, to: number, run: Run) {
+    await turn(run);
+    const bytes = new Uint8Array(to - from);
+    let filled = 0;
+    for await (const chunk of request(from, to, run)) {
+      bytes.set(chunk, filled);
+      filled += chunk.length;
+    }
+    return bytes.subarray(0, filled);
+  }
+
+  /** Adds the lines of a slot read to its end. */
+  async function keep(
+    slot: Slot,
+    lines: MkvLine[],
+    packing: NonNullable<MkvTrack["packing"]>,
+    signal: AbortSignal,
+  ) {
+    let events: string[];
+    try {
+      events = await Promise.all(
+        lines.map(({ data }) => unpackText(data, packing)),
+      );
+    } catch {
+      throw new Halt("contenu inattendu");
+    }
+    // Another track may have been chosen while the text was decoded.
+    if (signal.aborted) throw new Halt();
+    slot.read = true;
+    lines.forEach(({ start, duration }, i) => {
+      found++;
+      if (duration === undefined) {
+        // One odd line is passed over; a track written that way is left to the TV.
+        if (!cues.length) throw new Halt("ligne sans durée");
+        undated++;
+        return;
+      }
+      const text = assText(events[i]);
+      if (text && duration > 0)
+        addCue(cues, { start, end: start + duration, text });
+    });
+    cues.sort((a, b) => a.start - b.start);
+  }
+
+  /** Reads the slots from `first` in one request, until far enough or until a jump away. */
+  async function readPart(first: number, track: MkvTrack, run: Run) {
+    let last = first;
+    while (
+      slots[last + 1]?.read === false &&
+      slots[last + 1].start < now() + PART_S &&
+      slots[last + 1].end - slots[first].at <= PART_BYTES
+    )
+      last++;
+    const leave = new AbortController();
+    const signal = AbortSignal.any([run.signal, leave.signal]);
+    const place = { next: first, last, leave };
+    part = place;
+    let at = slots[first].at;
+    let lines: MkvLine[] = [];
+    let scan = scanMkv(head!, track.number);
+    const close = async () => {
+      if (!scan.settled) throw new Halt("contenu inattendu");
+      await keep(slots[place.next], lines, track.packing!, signal);
+      long += scan.long;
+      found += scan.long;
+      place.next++;
+      lines = [];
+      scan = scanMkv(head!, track.number);
+    };
+    try {
+      for await (let chunk of request(at, slots[last].end, run, signal)) {
+        while (chunk.length) {
+          const { end } = slots[place.next];
+          const piece = chunk.subarray(0, end - at);
+          chunk = chunk.subarray(piece.length);
+          at += piece.length;
+          const more = scan.push(piece);
+          if (!more) throw new Halt("contenu inattendu");
+          lines.push(...more);
+          if (at === end) await close();
+        }
+      }
+      if (place.next <= last) {
+        if (slots[place.next].end < Infinity) throw new Halt("réponse coupée");
+        await close();
+      }
+    } catch (error) {
+      if (run.signal.aborted || !leave.signal.aborted) throw error;
+    } finally {
+      if (part === place) part = undefined;
+    }
+  }
 
   async function read(
     tracks: readonly { language: string }[],
     position: number,
-    signal: AbortSignal,
-    flowing: () => boolean,
-    onStep: () => void,
+    run: Run,
   ) {
-    const pause = (ms: number) =>
-      new Promise<void>((resolve, reject) => {
-        if (signal.aborted) return reject(new Halt());
-        const timer = setTimeout(() => {
-          signal.removeEventListener("abort", stop);
-          resolve();
-        }, ms);
-        const stop = () => {
-          clearTimeout(timer);
-          reject(new Halt());
-        };
-        signal.addEventListener("abort", stop, { once: true });
-      });
-    const next = async (from: number, length: number, wait: number) => {
-      await pause(wait);
-      while (!flowing()) await pause(TICK_MS);
-      requests++;
-      const bytes = await ask(url, from, length, signal);
-      if (signal.aborted) throw new Halt();
-      return bytes;
-    };
-
     state = "examen";
     if (!head) {
-      const bytes = await next(0, HEAD_BYTES, TICK_MS);
-      const found = readMkvHead(bytes);
-      if (!found) throw new Halt("contenu inattendu");
-      head = found;
+      const bytes = await collect(0, HEAD_BYTES, run);
+      const start = readMkvHead(bytes);
+      if (!start) throw new Halt("contenu inattendu");
+      head = start;
       // An index placed before the video is already here.
       if (
-        found.indexAt !== undefined &&
-        readMkvIndex(bytes.subarray(found.indexAt), found, 0)
+        start.indexAt !== undefined &&
+        readMkvIndex(bytes.subarray(start.indexAt), start, 0)
       )
-        index = bytes.slice(found.indexAt);
+        index = bytes.slice(start.indexAt);
     }
     const track = sameTrack(head.subtitles, tracks, position);
     if (!track) {
@@ -220,105 +439,68 @@ export function mkvText(
       state = `${track.codec} laissé à la TV`;
       return;
     }
-    const { packing } = track;
-    if (!packing) throw new Halt("stockage non pris en charge");
+    if (!track.packing) throw new Halt("stockage non pris en charge");
     if (!index) {
       if (head.indexAt === undefined) throw new Halt("sans index");
       // Never past the end of the file, which a strict server would refuse.
-      const length = Math.min(INDEX_BYTES, head.end - head.indexAt);
-      if (length <= 0) throw new Halt("contenu inattendu");
-      index = await next(head.indexAt, length, TICK_MS);
+      const end = Math.min(head.indexAt + INDEX_BYTES, head.end);
+      if (end <= head.indexAt) throw new Halt("contenu inattendu");
+      index = await collect(head.indexAt, end, run);
     }
     if (track !== current) {
-      const listed = readMkvIndex(index, head, track.number);
-      if (!listed?.length) throw new Halt("index sans texte");
+      const places = readMkvIndex(index, head, track.number);
+      if (!places?.clusters.length) throw new Halt("index inutilisable");
       current = track;
-      blocks = listed;
-      known.clear();
+      listed = places.lines;
+      slots = slotsOf(places, head);
       cues.length = 0;
-      skipped = 0;
+      found = long = undated = 0;
     }
 
     state = `${track.codec} lu par Sofaly`;
-    // The moment of the file on screen: it follows a jump and the chosen offset.
-    const now = () => video.currentTime - offset();
-    const missing = () =>
-      blocks.filter(
-        (block) =>
-          !known.has(block) &&
-          block.start < now() + AHEAD_S &&
-          block.start + (block.duration ?? LINE_S) > now(),
-      );
-    const urgent = () => {
-      const [first] = missing();
-      return first !== undefined && first.start < now() + SOON_S;
-    };
+    run.reading = true;
     for (;;) {
-      if (!urgent()) ready = true;
-      onStep();
-      // A jump to unread lines cuts the wait short.
-      let waited = 0;
-      do {
-        await pause(FAST_MS);
-        waited += FAST_MS;
-      } while (waited < PACE_MS && !urgent());
-      if (!flowing()) continue;
-      const due = missing();
-      if (!due.length) continue;
-
-      const from = due[0].at;
-      const batch: MkvBlock[] = [];
-      let to = from;
-      for (const block of due) {
-        const end = block.at + BLOCK_BYTES;
-        if (block.at < from || block.at - to > GAP_BYTES) break;
-        if (end - from > BATCH_BYTES) break;
-        batch.push(block);
-        to = Math.max(to, end);
-      }
-      requests++;
-      const bytes = await ask(url, from, Math.min(to, head.end) - from, signal);
-      for (const block of batch) {
-        const frame = readMkvBlock(
-          bytes.subarray(block.at - from),
-          track.number,
-        );
-        if (!frame) throw new Halt("contenu inattendu");
-        known.add(block);
-        if (frame === "long") {
-          // Only vector drawings and heavily animated signs reach this size.
-          skipped++;
-          continue;
-        }
-        const duration =
-          frame.duration === undefined
-            ? block.duration
-            : frame.duration * head.unit;
-        if (duration === undefined) throw new Halt("ligne sans durée");
-        let event: string;
-        try {
-          event = await unpackText(frame.data, packing);
-        } catch {
-          throw new Halt("contenu inattendu");
-        }
-        const text = assText(event);
-        if (text && duration > 0)
-          addCue(cues, {
-            start: block.start,
-            end: block.start + duration,
-            text,
-          });
-      }
-      if (signal.aborted) throw new Halt();
-      cues.sort((a, b) => a.start - b.start);
+      await turn(run);
+      const first = unread(AHEAD_S);
+      if (first === undefined) await sleep(TICK_MS, run.signal);
+      else await readPart(first, track, run);
     }
   }
 
+  /** Follows the clock. Returns why the reading must end, if it must. */
+  function check(run: Run, stuck: boolean) {
+    if (run.loading && !video.seeking && run.still < HOLD_MS) {
+      run.quiet += TICK_MS;
+      if (run.quiet >= SILENCE_MS) return "sans données";
+    }
+    if (!run.reading) return;
+    const need = unread(SOON_S);
+    ready = need === undefined;
+    if (need === undefined) {
+      run.missing = run.slow = 0;
+      late = false;
+      return;
+    }
+    if (video.seeking) return;
+    if (
+      part &&
+      (need < part.next ||
+        need > part.last ||
+        slots[need].start - slots[part.next].start > SKIP_S)
+    )
+      part.leave.abort();
+    if (video.paused || stuck) return;
+    run.missing += TICK_MS;
+    late = run.missing >= LATE_MS;
+    if (run.loading) run.slow += TICK_MS;
+    if (run.slow >= SLOW_MS) return "débit insuffisant";
+  }
+
   function close(reason?: string) {
-    if (!run) return;
-    run.abort();
-    run = undefined;
-    ready = false;
+    if (!controller) return;
+    controller.abort();
+    controller = undefined;
+    ready = late = false;
     state = reason ? `arrêt ${reason}` : "inactif";
   }
 
@@ -327,49 +509,70 @@ export function mkvText(
     get ready() {
       return ready;
     },
+    get late() {
+      return late;
+    },
     get running() {
-      return run !== undefined;
+      return controller !== undefined;
     },
     get detail() {
       if (!state) return "";
       const codecs = head?.subtitles.map(({ codec }) => codec).join(", ");
+      const span = Math.round(((sent.at(-1) ?? 0) - (sent[0] ?? 0)) / 1000);
       return [
         state,
         head ? `fichier [${codecs}]` : "",
-        blocks.length ? `lignes ${known.size}/${blocks.length}` : "",
-        skipped ? `trop longues ${skipped}` : "",
-        `requêtes ${requests}`,
+        slots.length ? `lignes ${found}/${listed.length || "?"}` : "",
+        long ? `trop longues ${long}` : "",
+        undated ? `sans durée ${undated}` : "",
+        `requêtes ${sent.length} en ${span} s`,
+        `${Math.round(received / 1e6)} Mo`,
+        redirected ? "redirection" : "",
+        patient ? "attente 429" : "",
       ]
         .filter(Boolean)
         .join(" · ");
     },
     open(tracks, position, onStep, onStop) {
       close();
-      const controller = new AbortController();
-      run = controller;
-      const { signal } = controller;
+      const own = new AbortController();
+      controller = own;
+      const { signal } = own;
       // Reading waits until the clock is seen moving: right after a jump the video comes first.
+      const run: Run = {
+        signal,
+        moved: false,
+        still: 0,
+        loading: false,
+        quiet: 0,
+        reading: false,
+        missing: 0,
+        slow: 0,
+      };
       let last = video.currentTime;
-      let moved = false;
-      let still = 0;
       const freezes: number[] = [];
       const watch = setInterval(() => {
-        const now = video.currentTime;
+        const stuck = video.currentTime === last;
+        last = video.currentTime;
         if (video.paused || video.seeking) {
-          moved = false;
-          still = 0;
-        } else if (now !== last) {
-          moved = true;
-          still = 0;
-        } else still += TICK_MS;
-        last = now;
-        if (!moved || !requests) return;
-        // A server allowing one connection may cut the video at each request, and the TV reconnect.
-        if (still === HOLD_MS) freezes.push(Date.now());
-        const oldest = freezes.at(-FREEZES);
-        if (oldest !== undefined && Date.now() - oldest < FREEZES_MS)
-          finish(new Halt("vidéo saccadée"));
-        else if (still >= STALL_MS) finish(new Halt("vidéo figée"));
+          run.moved = false;
+          run.still = 0;
+        } else if (stuck) run.still += TICK_MS;
+        else {
+          run.moved = true;
+          run.still = 0;
+        }
+        if (run.moved && sent.length) {
+          // A server allowing one connection may cut the video at each request, and the TV reconnect.
+          if (run.still === HOLD_MS) freezes.push(Date.now());
+          const oldest = freezes.at(-FREEZES);
+          if (oldest !== undefined && Date.now() - oldest < FREEZES_MS)
+            return finish(new Halt("vidéo saccadée"));
+          if (run.still >= STALL_MS) return finish(new Halt("vidéo figée"));
+        }
+        const reason = check(run, stuck);
+        if (reason) finish(new Halt(reason));
+        else onStep();
       }, TICK_MS);
       signal.addEventListener("abort", () => clearInterval(watch), {
         once: true,
@@ -387,13 +590,7 @@ export function mkvText(
         if (!error) state = kept;
         onStop(error !== undefined);
       };
-      read(
-        tracks,
-        position,
-        signal,
-        () => moved && still < HOLD_MS && !video.paused && !video.seeking,
-        onStep,
-      ).then(() => finish(), finish);
+      read(tracks, position, run).then(() => finish(), finish);
     },
     close,
   };

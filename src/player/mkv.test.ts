@@ -1,16 +1,33 @@
 import { readFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 import { expect, test } from "vitest";
+import { assText, readMkvHead, readMkvIndex, scanMkv, unpackText } from "./mkv";
 import {
-  assText,
-  readMkvBlock,
-  readMkvHead,
-  readMkvIndex,
-  unpackText,
-} from "./mkv";
-import { ASS_FR, block, el, line, mkvFile, track } from "./mkv-fixture";
+  ASS_FR,
+  block,
+  el,
+  line,
+  mkvFile,
+  picture,
+  track,
+} from "./mkv-fixture";
 
 const HEAD = { subtitles: [], base: 100, end: 10_000, unit: 0.001 };
+
+/** Every line found in `bytes` when they arrive `size` at a time; `null` when refused. */
+function scan(bytes: Uint8Array, number: number, size = bytes.length) {
+  const scanner = scanMkv(HEAD, number);
+  const lines = [];
+  for (let at = 0; at < bytes.length; at += size) {
+    const found = scanner.push(bytes.subarray(at, at + size));
+    if (!found) return null;
+    for (const { data, ...rest } of found)
+      lines.push({ ...rest, text: Buffer.from(data).toString() });
+  }
+  return { lines, long: scanner.long, settled: scanner.settled };
+}
+const cluster = (...content: Uint8Array[]) =>
+  el(0x1f43b675, el(0xe7, 5000), ...content);
 
 test("a file written by FFmpeg: track, index and every line are found", async () => {
   const file = readFileSync("public/media/player/reference.mkv");
@@ -19,13 +36,23 @@ test("a file written by FFmpeg: track, index and every line are found", async ()
   const position = head.subtitles.findIndex(({ codec }) => codec === "SRT");
   const { number, packing } = head.subtitles[position];
   expect(packing).toEqual({ kind: "none" });
-  const blocks = readMkvIndex(file.subarray(head.indexAt), head, number)!;
-  expect(blocks.length).toBeGreaterThan(10);
-  for (const { at } of blocks) {
-    const frame = readMkvBlock(file.subarray(at, at + 8192), number);
-    if (!frame || frame === "long") throw new Error("block not found");
-    expect(frame.duration).toBeGreaterThan(0);
-    expect(await unpackText(frame.data, packing!)).not.toBe("");
+  const index = readMkvIndex(file.subarray(head.indexAt), head, number)!;
+  expect(index.lines.length).toBeGreaterThan(10);
+  const [{ at }] = index.clusters;
+  for (const size of [1, 7, 4096, file.length]) {
+    const { lines, settled } = scan(
+      file.subarray(at, head.indexAt),
+      number,
+      size,
+    )!;
+    expect(settled).toBe(true);
+    expect(lines.map(({ start }) => start)).toEqual(
+      index.lines.map(({ start }) => start),
+    );
+    for (const { duration, text } of lines) {
+      expect(duration).toBeGreaterThan(0);
+      expect(text).not.toBe("");
+    }
   }
 });
 
@@ -40,12 +67,20 @@ test("the head keeps subtitle tracks in file order and follows the announced ind
     end: file.length,
     unit: 0.001,
   });
-  const [found] = readMkvIndex(file.subarray(head.indexAt), head, ASS_FR)!;
-  expect(found.start).toBe(3);
-  expect(readMkvBlock(file.subarray(found.at), ASS_FR)).toMatchObject({
-    duration: 2000,
+  const index = readMkvIndex(file.subarray(head.indexAt), head, ASS_FR)!;
+  expect(index.lines).toEqual([{ start: 3, duration: undefined }]);
+  const [{ at, start }] = index.clusters;
+  expect(start).toBe(3);
+  expect(scan(file.subarray(at, head.indexAt), ASS_FR)).toEqual({
+    lines: [{ start: 3, duration: 2, text: line("a") }],
+    long: 0,
+    settled: true,
   });
-  expect(readMkvIndex(file.subarray(head.indexAt), head, 1)).toEqual([]);
+  // The other track shares the clusters, and has no line of its own.
+  expect(readMkvIndex(file.subarray(head.indexAt), head, 1)).toEqual({
+    clusters: index.clusters,
+    lines: [],
+  });
 });
 
 test("anything but a complete track list is refused", () => {
@@ -76,44 +111,76 @@ test("text stored with zlib or a shared prefix is restored, encryption is not at
   expect(encoded(el(0x6240), el(0x6240))).toBeNull();
 });
 
-test("the index is sorted, uses the file's own time unit and rejects unusable entries", () => {
-  const point = (time: number, ...place: Uint8Array[]) =>
-    el(0xbb, el(0xb3, time), el(0xb7, el(0xf7, 5), ...place));
-  const at = (cluster: number, inside: number) => [
-    el(0xf1, cluster),
-    el(0xf0, inside),
-  ];
+test("the index lists clusters in file order, with every track's earliest moment", () => {
+  const point = (time: number, number: number, ...place: Uint8Array[]) =>
+    el(0xbb, el(0xb3, time), el(0xb7, el(0xf7, number), ...place));
   const cues = el(
     0x1c53bb6b,
-    point(40, ...at(500, 7)),
-    point(20, ...at(200, 9), el(0xb2, 30)),
-    point(20, ...at(200, 9), el(0xb2, 30)),
+    point(40, 5, el(0xf1, 500)),
+    point(20, 5, el(0xf1, 200), el(0xb2, 30)),
+    point(10, 1, el(0xf1, 200)),
+    // Written after a cluster that starts later.
+    point(35, 5, el(0xf1, 700)),
+    point(50, 5),
   );
-  expect(readMkvIndex(cues, { ...HEAD, unit: 0.1 }, 5)).toEqual([
-    { at: 309, start: 2, duration: 3 },
-    { at: 607, start: 4, duration: undefined },
-  ]);
+  expect(readMkvIndex(cues, { ...HEAD, unit: 0.1 }, 5)).toEqual({
+    clusters: [
+      { at: 300, start: 1 },
+      { at: 600, start: 3.5 },
+      { at: 800, start: 3.5 },
+    ],
+    lines: [
+      { start: 2, duration: 3 },
+      { start: 3.5, duration: undefined },
+      { start: 4, duration: undefined },
+    ],
+  });
   expect(readMkvIndex(cues.subarray(0, -1), HEAD, 5)).toBeNull();
-  const vague = el(0x1c53bb6b, point(20, el(0xf1, 200)));
-  expect(readMkvIndex(vague, HEAD, 5)).toBeNull();
-  expect(readMkvIndex(vague, HEAD, 1)).toEqual([]);
 });
 
-test("a block is recognised after an unknown header length, and only when it is exact", () => {
+test("lines are found among video, whatever the pieces and the order of their fields", () => {
+  const text = (number: number, words: string) =>
+    el(0xa1, new Uint8Array([0x80 + number, 0xff, 0x38, 0]), words);
+  const bytes = Buffer.concat([
+    cluster(
+      picture(300),
+      block(1, "other", 700),
+      block(2, "one", 1500),
+      el(0xa0, el(0x9b, 900), text(2, "two")),
+      el(0xa0, el(0x9b, 900), text(1, "other")),
+      el(0xec, new Uint8Array(40)),
+    ),
+    cluster(
+      el(0xa0, el(0xa1, new Uint8Array(70_000).fill(0x83))),
+      el(0xa3, new Uint8Array([0x82, 0, 5, 0]), "three"),
+      block(2, new Uint8Array(70_000), 10),
+      picture(90_000),
+    ),
+  ]);
+  for (const size of [1, 13, 1000, bytes.length])
+    expect(scan(bytes, 2, size)).toEqual({
+      lines: [
+        { start: 5, duration: 1.5, text: "one" },
+        { start: 4.8, duration: 0.9, text: "two" },
+        { start: 5.005, duration: undefined, text: "three" },
+      ],
+      long: 1,
+      settled: true,
+    });
+  expect(scan(bytes.subarray(0, -1), 2)).toMatchObject({ settled: false });
+});
+
+test("bytes that are not the expected layout are refused", () => {
   const good = block(2, "text", 1500);
-  for (const header of [0, 5, 12, 18])
-    expect(
-      readMkvBlock(Buffer.concat([new Uint8Array(header), good]), 2),
-    ).toEqual({ data: Buffer.from("text"), duration: 1500 });
-  expect(readMkvBlock(block(2, "text"), 2)).toMatchObject({
-    duration: undefined,
-  });
-  expect(readMkvBlock(good, 3)).toBeNull();
-  expect(readMkvBlock(new Uint8Array(100), 2)).toBeNull();
-  expect(readMkvBlock(good.subarray(0, -1), 2)).toBe("long");
   const laced = Buffer.from(good);
   laced[laced.indexOf("text") - 1] = 0x02;
-  expect(readMkvBlock(laced, 2)).toBeNull();
+  expect(scan(cluster(laced), 2)).toBeNull();
+  // The same block belongs to another track: it is passed over.
+  expect(scan(cluster(laced), 1)).toMatchObject({ lines: [] });
+  expect(scan(good, 2)).toBeNull();
+  expect(scan(cluster(el(0x4286, "?")), 2)).toBeNull();
+  expect(scan(new Uint8Array(100), 2)).toBeNull();
+  expect(scan(el(0x1f43b675, good), 2)).toBeNull();
 });
 
 test.each([

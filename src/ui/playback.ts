@@ -196,6 +196,8 @@ export function playback(
   }
   let native: NativeText | undefined;
   let reader: MkvText | undefined;
+  /** The TV's track that Sofaly reads, as long as the reader runs. */
+  let reading: NativeTextTrack | undefined;
   const inventory = new AbortController();
   let observedAudio: ReturnType<typeof audioInventory>;
   let observedTextList: TextTrackList | undefined;
@@ -237,7 +239,13 @@ export function playback(
   function fail(text: string, retry = () => restart(), ended = false) {
     if (disposed || phase === "terminal") return;
     // The extra reading may be what stopped the video: do not start it again unasked.
-    if (phase === "ready" && !ended && reader?.running) readsText = false;
+    // It also counts while it waits for an external file, when only the text on screen tells.
+    if (
+      phase === "ready" &&
+      !ended &&
+      (reader?.running || subtitles?.kind === "mkv")
+    )
+      readsText = false;
     reader?.close("avec la vidéo");
     phase = "terminal";
     clearWatchdog();
@@ -818,12 +826,21 @@ export function playback(
       tellTvOnly(track);
       return;
     }
+    reading = track;
     reader.open(
       native.tracks,
       track.index,
       () => {
         if (panel?.name === "subtitles") panel.detail?.();
         if (
+          reader?.late &&
+          phase === "ready" &&
+          subtitles?.kind === "mkv" &&
+          updates.subtitles?.state !== "pending"
+        )
+          // Lines are missing here: the TV draws until the reading has caught up.
+          selectText({ kind: "native", track: subtitles.track });
+        else if (
           reader?.ready &&
           phase === "ready" &&
           subtitles?.kind === "native" &&
@@ -858,7 +875,7 @@ export function playback(
       subtitleLabel(choice, 0),
       () => chooseText(choice),
       (_signal, _confirm, reject) => reject(),
-      "lecture par Sofaly arrêtée. La TV affiche cette piste et peut omettre des répliques.",
+      "lecture par Sofaly arrêtée. L’affichage est rendu à la TV, qui peut omettre des répliques.",
     );
   }
 
@@ -886,7 +903,11 @@ export function playback(
             reject();
             return;
           }
-          if (choice?.kind !== "mkv") reader?.close();
+          const readOn =
+            choice?.kind === "native" &&
+            choice.track === reading &&
+            reader?.running;
+          if (choice?.kind !== "mkv" && !readOn) reader?.close();
           if (choice && !sameSubtitle(choice, lastSubtitles)) offset = 0;
           if (choice) lastSubtitles = choice;
           subtitles = choice;
@@ -898,7 +919,7 @@ export function playback(
           committed = true;
           confirm();
           if (panel?.name === "timing") panel.refresh();
-          if (choice?.kind === "native") readText(choice.track);
+          if (choice?.kind === "native" && !readOn) readText(choice.track);
         };
         let touchedNative = false;
         // An unconfirmed native step must not outlive its request: match the TV to the UI.
@@ -939,6 +960,13 @@ export function playback(
             );
           }
         } else if (choice?.kind === "external") {
+          // Never two requests at once besides the video: the reading waits for this file.
+          const held = reader?.running ? reading : undefined;
+          reader?.close();
+          signal.addEventListener("abort", () => {
+            if (held && !committed && !disposed && phase === "ready")
+              readText(held);
+          });
           void readSidecar(choice.source, signal).then((ready) => {
             if (signal.aborted) return;
             if (ready.length === 0) reject();

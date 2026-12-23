@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { mkvFile, serveMkv, track, type Line } from "./mkv-fixture";
+import {
+  block,
+  el,
+  line,
+  mkvFile,
+  picture,
+  serveMkv,
+  track,
+  type Line,
+} from "./mkv-fixture";
 import { mkvText } from "./mkv-text";
 
 const SECRET = "https://host.invalid/series/user/secret/1.mkv";
@@ -41,36 +50,45 @@ const every = (seconds: number, count: number, more: Partial<Line> = {}) =>
     ...more,
   }));
 const texts = (cues: { text: string }[]) => cues.map(({ text }) => text);
+const refused = (status: number, headers?: HeadersInit) => () =>
+  new Response("no", { status, headers });
 
-test("lines are read ahead of the picture, one spaced request at a time", async () => {
+test("a whole episode takes a few spaced requests, one at a time", async () => {
+  // Real episodes hold far more video than this between two lines.
+  const file = mkvFile(every(10, 144, { video: 60_000 }));
   let open = 0;
   let most = 0;
   const sent: number[] = [];
-  // Real episodes hold far more video than this between two lines.
-  const file = mkvFile(every(10, 60, { video: 200_000 }));
-  const request = serveMkv(file, async () => {
-    most = Math.max(most, ++open);
-    sent.push(Date.now());
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    open--;
-    return undefined;
-  });
-  const { reader, open: start, stopped } = player();
+  const request = serveMkv(
+    file,
+    () => {
+      most = Math.max(most, ++open);
+      sent.push(Date.now());
+      return undefined;
+    },
+    100,
+  );
+  const cancel = vi.spyOn(ReadableStreamDefaultReader.prototype, "cancel");
+  cancel.mockImplementation(async () => void open--);
+  const { reader, open: start, stopped, video } = player();
   start();
   expect(request).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(30_000);
-  expect(most).toBe(1);
   expect(reader.ready).toBe(true);
-  // At 30 s the next minute is known, and nothing beyond it was requested.
-  expect(texts(reader.cues)).toEqual(
-    Array.from({ length: reader.cues.length }, (_, i) => `L${i}`),
-  );
   expect(reader.cues[0]).toEqual({ start: 0, end: 2, text: "L0" });
-  expect(reader.cues.length).toBeGreaterThanOrEqual(8);
-  expect(reader.cues.length).toBeLessThanOrEqual(9);
-  const gaps = sent.slice(1).map((at, i) => at - sent[i]);
-  expect(Math.min(...gaps)).toBeGreaterThanOrEqual(250);
-  expect(gaps.slice(-3).every((gap) => gap >= 1500)).toBe(true);
+  const early = request.mock.calls.length;
+  expect(early).toBe(3);
+  while (video.currentTime < 1430) {
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(reader.ready).toBe(true);
+  }
+  cancel.mockRestore();
+  expect(texts(reader.cues)).toEqual(texts(every(10, 144)));
+  expect(most).toBe(1);
+  expect(request.mock.calls.length).toBeLessThan(10);
+  for (const [i, at] of sent.entries())
+    if (i) expect(at - sent[i - 1]).toBeGreaterThanOrEqual(1500);
+  let last = 0;
   for (const [url, init] of request.mock.calls) {
     expect(url).toBe(SECRET);
     expect(init).toMatchObject({
@@ -78,69 +96,191 @@ test("lines are read ahead of the picture, one spaced request at a time", async 
       cache: "no-store",
       referrerPolicy: "no-referrer",
     });
-    const [from, to] = (init.headers as Record<string, string>).Range.slice(6)
-      .split("-")
-      .map(Number);
-    expect(to - from).toBeLessThan(2 * 1024 * 1024);
-    expect(to).toBeLessThan(Math.max(file.length, 512 * 1024));
+    const { Range } = init.headers as Record<string, string>;
+    const [from, to] = Range.slice(6).split("-").map(Number);
+    expect(to).toBeLessThan(file.length);
+    // After the start and the index, each stretch continues the previous one.
+    if (last) expect(from).toBe(last + 1);
+    if (request.mock.calls.findIndex((call) => call[1] === init) > 1) last = to;
   }
   expect(reader.detail).toMatch(
-    /^ASS lu par Sofaly · fichier \[SRT, ASS\] · lignes \d+\/60 · requêtes \d+$/,
+    /^ASS lu par Sofaly · fichier \[SRT, ASS\] · lignes 144\/144 · requêtes \d en \d+ s · 9 Mo$/,
   );
   expect(stopped).not.toHaveBeenCalled();
 });
 
+test("one stretch stays below 128 MiB, whatever the video weighs", async () => {
+  const at = (i: number) =>
+    el(
+      0xbb,
+      el(0xb3, i * 10_000),
+      el(0xb7, el(0xf7, 2), el(0xf1, i * 50_000_000)),
+    );
+  const file = Buffer.concat([
+    el(0x1a45dfa3),
+    el(
+      0x18538067,
+      el(0x1654ae6b, track(2, "S_TEXT/ASS", "fre")),
+      el(0x1c53bb6b, ...Array.from({ length: 30 }, (_, i) => at(i + 1))),
+    ),
+  ]);
+  const request = serveMkv(file, (sent) =>
+    sent === 2 ? new Promise(() => {}) : undefined,
+  );
+  const { open } = player();
+  open(0, [{ language: "fr" }]);
+  await vi.advanceTimersByTimeAsync(5000);
+  const { Range } = request.mock.calls[1][1].headers as Record<string, string>;
+  const [from, to] = Range.slice(6).split("-").map(Number);
+  expect(to + 1 - from).toBe(100_000_000);
+});
+
 test("after a jump, reading resumes at the new place without the lines in between", async () => {
-  serveMkv(mkvFile(every(10, 60)));
+  const request = serveMkv(mkvFile(every(10, 90)));
   const { reader, open, video } = player();
   open();
   await vi.advanceTimersByTimeAsync(5000);
+  expect(texts(reader.cues).at(-1)).toBe("L30");
   video.seeking = true;
-  video.currentTime = 405;
-  const before = reader.cues.length;
+  video.currentTime = 605;
+  const before = request.mock.calls.length;
   await vi.advanceTimersByTimeAsync(5000);
-  expect(reader.cues).toHaveLength(before);
+  expect(request).toHaveBeenCalledTimes(before);
+  expect(reader.ready).toBe(false);
   video.seeking = false;
   await vi.advanceTimersByTimeAsync(5000);
-  expect(texts(reader.cues)).toContain("L41");
-  expect(texts(reader.cues)).not.toContain("L20");
+  expect(reader.ready).toBe(true);
+  expect(texts(reader.cues)).toContain("L60");
+  expect(texts(reader.cues)).not.toContain("L50");
   expect(reader.cues).toEqual(
     [...reader.cues].sort((a, b) => a.start - b.start),
   );
   // Going back to lines already read costs nothing.
-  const { detail } = reader;
+  const sent = request.mock.calls.length;
   video.currentTime = 1;
   await vi.advanceTimersByTimeAsync(1000);
-  expect(reader.detail).toBe(detail);
+  expect(reader.ready).toBe(true);
+  expect(request).toHaveBeenCalledTimes(sent);
+  // The gap left by the jump is read when the picture comes to it, and only once.
+  video.currentTime = 295;
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(texts(reader.cues)).toEqual(texts(every(10, 90)));
+  expect(request).toHaveBeenCalledTimes(sent + 1);
 });
 
-test("a jump landing between two requests redirects the very next one", async () => {
-  serveMkv(mkvFile(every(10, 60, { video: 200_000 })));
-  const { reader, open, video } = player();
+test("a jump away from the stretch being read leaves it for the right one", async () => {
+  // 200 kB per line at 100 kB/s: the first stretch would last a minute.
+  const request = serveMkv(
+    mkvFile(every(10, 90, { video: 200_000 })),
+    undefined,
+    100,
+  );
+  const { reader, open, video, stopped } = player();
   open();
-  await vi.advanceTimersByTimeAsync(5500);
-  const before = texts(reader.cues);
-  expect(before).not.toContain("L6");
-  video.currentTime = 405;
-  await vi.advanceTimersByTimeAsync(2000);
-  const read = texts(reader.cues).filter((text) => !before.includes(text));
-  expect(read[0]).toBe("L40");
-  expect(read.every((text) => Number(text.slice(1)) >= 40)).toBe(true);
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(request).toHaveBeenCalledTimes(3);
+  expect(texts(reader.cues)).not.toContain("L12");
+  // Within the stretch, but far ahead of what has arrived.
+  video.currentTime = 200;
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(request).toHaveBeenCalledTimes(4);
+  expect(request.mock.calls[2][1].signal!.aborted).toBe(true);
+  expect(texts(reader.cues)).toContain("L20");
+  expect(texts(reader.cues)).not.toContain("L15");
+  expect(reader.ready).toBe(true);
+  // Beyond it.
+  video.currentTime = 700;
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(request).toHaveBeenCalledTimes(5);
+  expect(texts(reader.cues)).toContain("L70");
+  // A few seconds forward stay with the current one.
+  video.currentTime += 15;
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(request).toHaveBeenCalledTimes(5);
+  expect(stopped).not.toHaveBeenCalled();
 });
 
-test("a jump cuts the wait between two requests short", async () => {
-  // Wherever the jump falls in that wait, the line on screen is read at once.
-  for (let phase = 0; phase < 2000; phase += 250) {
-    serveMkv(mkvFile(every(10, 60, { video: 200_000 })));
-    const { reader, open, video } = player();
+test("repeated jumps never send more than eight requests a minute", async () => {
+  const sent: number[] = [];
+  serveMkv(mkvFile(every(10, 720)), () => void sent.push(Date.now()));
+  const { open, video, stopped } = player();
+  open();
+  for (let i = 0; i < 30; i++) {
+    video.currentTime = (i * 1700) % 7100;
+    await vi.advanceTimersByTimeAsync(4000);
+  }
+  expect(sent.length).toBeGreaterThan(8);
+  for (const [i, at] of sent.entries())
+    if (i >= 8) expect(at - sent[i - 8]).toBeGreaterThanOrEqual(60_000);
+  expect(stopped).not.toHaveBeenCalled();
+});
+
+test("after a jump, the text already on screen is found again", async () => {
+  // A sign with a long duration, once stated by the index and once not.
+  for (const [listed, lasts] of [
+    ["with duration", 50],
+    [true, 25],
+  ] as const) {
+    serveMkv(
+      mkvFile([
+        ...every(10, 40),
+        { start: 400, text: "Panneau", lasts, listed },
+        ...every(10, 90).slice(41),
+      ]),
+    );
+    const { open, reader, video } = player();
     open();
-    await vi.advanceTimersByTimeAsync(30_000 + phase);
-    expect(texts(reader.cues)).not.toContain("L40");
-    video.currentTime = 401;
-    await vi.advanceTimersByTimeAsync(600);
-    expect(texts(reader.cues)).toContain("L40");
+    await vi.advanceTimersByTimeAsync(5000);
+    video.currentTime = 400 + lasts - 5;
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(reader.ready).toBe(true);
+    expect(texts(reader.cues)).toContain("Panneau");
     reader.close();
   }
+});
+
+test("lines the index does not name are read too", async () => {
+  serveMkv(
+    mkvFile(every(10, 30).map((l, i) => ({ ...l, listed: i % 5 === 0 }))),
+  );
+  const { open, reader } = player();
+  open();
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(texts(reader.cues)).toEqual(texts(every(10, 30)));
+  expect(reader.detail).toContain("lignes 30/6");
+});
+
+test("a track chosen while text is being decoded gets no line from the previous one", async () => {
+  // Only compressed text takes time to decode.
+  const zlib = el(0x6d80, el(0x6240, el(0x5034)));
+  serveMkv(
+    mkvFile(every(10, 6), [
+      track(1, "S_TEXT/ASS", "eng"),
+      track(2, "S_TEXT/ASS", "fre", zlib),
+    ]),
+  );
+  const { open, reader } = player();
+  const decoded: (() => void)[] = [];
+  const text = vi.spyOn(Response.prototype, "text").mockImplementation(
+    () =>
+      new Promise((done) => {
+        decoded.push(() => done("1,0,D,,0,0,0,,Texte"));
+      }),
+  );
+  open(1);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(decoded).toHaveLength(1);
+  open(0);
+  await vi.advanceTimersByTimeAsync(5000);
+  decoded[0]();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(reader.cues).toEqual([]);
+  // Nothing was marked as read by the abandoned attempt.
+  text.mockResolvedValue("1,0,D,,0,0,0,,Texte");
+  open(1);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(reader.cues).toHaveLength(6);
+  text.mockRestore();
 });
 
 test("the offset moves the window that is read", async () => {
@@ -148,7 +288,8 @@ test("the offset moves the window that is read", async () => {
   const { reader, open } = player(-100);
   open();
   await vi.advanceTimersByTimeAsync(5000);
-  expect(texts(reader.cues)[0]).toBe("L10");
+  // Reading starts at 100 s, less the time a line of unknown duration may last.
+  expect(texts(reader.cues)[0]).toBe("L8");
 });
 
 test("nothing is requested while the video is paused or not advancing", async () => {
@@ -165,12 +306,22 @@ test("nothing is requested while the video is paused or not advancing", async ()
 });
 
 const halted: [string, number, () => Response | Promise<Response>, string][] = [
-  ["a refusal", 1, () => new Response("no", { status: 403 }), "refus 4xx"],
+  ["a refusal", 1, refused(403), "refus 403 sans redirection"],
+  ["a missing file", 2, refused(404), "refus 404 sans redirection"],
+  ["a refused range", 2, refused(416), "refus 416 sans redirection"],
+  ["a rate limit", 3, refused(429), "refus 429 sans redirection"],
   [
-    "a refusal once lines are shown",
+    "a long wait",
     3,
-    () => new Response("no", { status: 509 }),
-    "refus 5xx",
+    refused(429, { "Retry-After": "3600" }),
+    "refus 429 sans redirection",
+  ],
+  ["another refusal", 3, refused(509), "refus autre 5xx sans redirection"],
+  [
+    "a refusal by the address behind the redirect",
+    3,
+    () => Object.defineProperty(refused(403)(), "redirected", { value: true }),
+    "refus 403 après redirection",
   ],
   ["a whole file", 1, () => new Response("all"), "réponse non partielle"],
   [
@@ -180,10 +331,16 @@ const halted: [string, number, () => Response | Promise<Response>, string][] = [
     "contenu inattendu",
   ],
   [
-    "a block that is not the announced one",
+    "bytes that are not the announced ones",
     3,
     () => new Response(new Uint8Array(9000), { status: 206 }),
     "contenu inattendu",
+  ],
+  [
+    "an answer that ends early",
+    3,
+    () => new Response(null, { status: 206 }),
+    "réponse coupée",
   ],
   [
     "no answer",
@@ -213,50 +370,178 @@ test.each(halted)(
   },
 );
 
-test("an unanswered request is dropped after 10 s", async () => {
-  const request = serveMkv(
-    mkvFile(every(10, 60)),
-    () => new Promise<Response>(() => {}),
-  );
-  request.mockImplementation(
-    (_url, { signal }) =>
-      new Promise((_, reject) =>
-        signal!.addEventListener("abort", () => reject(signal!.reason)),
-      ),
-  );
-  const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
-    const controller = new AbortController();
-    setTimeout(() => controller.abort(), ms);
-    return controller.signal;
+test("a server asking for a short wait is obeyed once, then never again", async () => {
+  const sent: number[] = [];
+  serveMkv(mkvFile(every(10, 90, { video: 70_000 })), (request) => {
+    sent.push(Date.now());
+    return request === 3 || request === 5
+      ? refused(429, { "Retry-After": "20" })()
+      : undefined;
   });
+  const { open, reader, stopped, video } = player();
+  open();
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(sent).toHaveLength(3);
+  expect(reader.late).toBe(true);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(sent).toHaveLength(4);
+  expect(sent[3] - sent[2]).toBeGreaterThanOrEqual(20_000);
+  expect(reader.ready).toBe(true);
+  expect(reader.late).toBe(false);
+  expect(reader.detail).toContain("attente 429");
+  video.currentTime = 700;
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(sent).toHaveLength(5);
+  expect(stopped).toHaveBeenCalledExactlyOnceWith(true);
+  expect(reader.detail).toContain("arrêt refus 429");
+});
+
+test.each([
+  ["playback passes the stretch it was for", 60, () => {}],
+  [
+    "the viewer jumps",
+    30,
+    (video: { currentTime: number }) => void (video.currentTime = 500),
+  ],
+  [
+    "the track is chosen again",
+    30,
+    (_video: { currentTime: number }, again: () => void) => again(),
+  ],
+])("a wait asked by the server holds when %s", async (_name, wait, then) => {
+  const sent: number[] = [];
+  serveMkv(mkvFile(every(10, 90, { video: 70_000 })), (request) => {
+    sent.push(Date.now());
+    return request === 3
+      ? refused(429, { "Retry-After": String(wait) })()
+      : undefined;
+  });
+  const { open, reader, stopped, video } = player();
+  open();
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(sent).toHaveLength(3);
+  then(video, open);
+  await vi.advanceTimersByTimeAsync((wait - 8) * 1000);
+  expect(sent).toHaveLength(3);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(sent.length).toBeGreaterThan(3);
+  expect(sent[3] - sent[2]).toBeGreaterThanOrEqual(wait * 1000);
+  expect(reader.ready).toBe(true);
+  expect(stopped).not.toHaveBeenCalled();
+});
+
+test("a file that does not state its length is read to its last line", async () => {
+  const clusters = every(10, 20).map(({ start, text }) =>
+    el(
+      0x1f43b675,
+      el(0xe7, start * 1000),
+      picture(100),
+      block(2, line(text), 2000),
+    ),
+  );
+  const tracks = el(0x1654ae6b, track(2, "S_TEXT/ASS", "fre"));
+  const index = (from: number) => {
+    let at = from;
+    return el(
+      0x1c53bb6b,
+      ...clusters.map((cluster, i) => {
+        const position = Buffer.alloc(4);
+        position.writeUInt32BE(at);
+        at += cluster.length;
+        return el(
+          0xbb,
+          el(0xb3, i * 10_000),
+          el(0xb7, el(0xf7, 2), el(0xf1, position)),
+        );
+      }),
+    );
+  };
+  const file = Buffer.concat([
+    el(0x1a45dfa3),
+    Buffer.from("1853806701ffffffffffffff", "hex"),
+    tracks,
+    index(tracks.length + index(0).length),
+    ...clusters,
+  ]);
+  serveMkv(file);
+  const { open, reader, stopped, video } = player();
+  open(0, [{ language: "fr" }]);
+  await vi.advanceTimersByTimeAsync(20_000);
+  video.currentTime = 175;
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(stopped).not.toHaveBeenCalled();
+  expect(texts(reader.cues)).toEqual(texts(every(10, 20)));
+});
+
+test("a request that brings nothing for 10 s is dropped", async () => {
+  serveMkv(mkvFile(every(10, 60)), () => new Promise<Response>(() => {}));
   const { open, stopped, reader } = player();
   open();
   await vi.advanceTimersByTimeAsync(10_000);
   expect(stopped).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(2000);
   expect(stopped).toHaveBeenCalledExactlyOnceWith(true);
-  expect(reader.detail).toContain("arrêt sans réponse");
-  timeout.mockRestore();
+  expect(reader.detail).toContain("arrêt sans données");
+});
+
+test("a connection slower than the video leaves the drawing to the TV, then ends", async () => {
+  // 500 kB for each line every 10 s, received at 20 kB/s.
+  serveMkv(mkvFile(every(10, 60, { video: 500_000 })), undefined, 20);
+  const { open, stopped, reader } = player();
+  open();
+  // The first 512 KiB and the index take half a minute at this pace.
+  await vi.advanceTimersByTimeAsync(40_000);
+  expect(reader.late).toBe(true);
+  expect(reader.ready).toBe(false);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(stopped).toHaveBeenCalledExactlyOnceWith(true);
+  expect(reader.detail).toContain("arrêt débit insuffisant");
+  expect(reader.late).toBe(false);
 });
 
 test("a video that freezes stops the reading, a short wait only holds it", async () => {
-  const request = serveMkv(mkvFile(every(10, 600, { video: 70_000 })));
+  // Slow enough for the first stretch to last through the whole test.
+  const request = serveMkv(
+    mkvFile(every(10, 40, { video: 400_000 })),
+    undefined,
+    150,
+  );
   const { open, freeze, stopped, reader } = player();
   open();
   await vi.advanceTimersByTimeAsync(20_000);
   freeze();
   await vi.advanceTimersByTimeAsync(2000);
-  const held = request.mock.calls.length;
-  await vi.advanceTimersByTimeAsync(2000);
-  expect(request).toHaveBeenCalledTimes(held);
+  const held = reader.cues.length;
+  await vi.advanceTimersByTimeAsync(2500);
+  expect(reader.cues).toHaveLength(held);
   freeze(false);
-  await vi.advanceTimersByTimeAsync(20_000);
-  expect(request.mock.calls.length).toBeGreaterThan(held);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(reader.cues.length).toBeGreaterThan(held);
+  expect(request).toHaveBeenCalledTimes(3);
   expect(stopped).not.toHaveBeenCalled();
   freeze();
   await vi.advanceTimersByTimeAsync(6000);
   expect(stopped).toHaveBeenCalledExactlyOnceWith(true);
   expect(reader.detail).toContain("arrêt vidéo figée");
+});
+
+test("a pause lets the current stretch finish and starts no other", async () => {
+  const request = serveMkv(
+    mkvFile(every(10, 90, { video: 60_000 })),
+    undefined,
+    100,
+  );
+  const { open, video, reader, stopped } = player();
+  open();
+  await vi.advanceTimersByTimeAsync(12_000);
+  expect(texts(reader.cues)).not.toContain("L25");
+  video.paused = true;
+  video.currentTime = 100;
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(texts(reader.cues)).toContain("L29");
+  expect(request).toHaveBeenCalledTimes(3);
+  expect(stopped).not.toHaveBeenCalled();
+  expect(reader.late).toBe(false);
 });
 
 test.each([
@@ -341,7 +626,7 @@ test("the same words on overlapping layers appear once, and huge drawings are sk
       { start: 1, text: "Panneau" },
       { start: 2, text: "Panneau" },
       { start: 8, text: "Panneau" },
-      { start: 9, text: `{\\p1}${"m 0 0 ".repeat(2000)}` },
+      { start: 9, text: `{\\p1}${"m 0 0 ".repeat(20_000)}` },
     ]),
   );
   const { reader, open } = player();
@@ -352,4 +637,22 @@ test("the same words on overlapping layers appear once, and huge drawings are sk
     { start: 8, end: 10, text: "Panneau" },
   ]);
   expect(reader.detail).toContain("trop longues 1");
+});
+
+test("a line without duration is passed over, a track written that way is left to the TV", async () => {
+  const lines = every(10, 6);
+  serveMkv(mkvFile(lines.map((l, i) => (i === 2 ? { ...l, lasts: null } : l))));
+  const { reader, open } = player();
+  open();
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(texts(reader.cues)).toEqual(["L0", "L1", "L3", "L4", "L5"]);
+  expect(reader.detail).toContain("sans durée 1");
+  reader.close();
+
+  serveMkv(mkvFile(every(10, 6, { lasts: null })));
+  const other = player();
+  other.open();
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(other.stopped).toHaveBeenCalledExactlyOnceWith(true);
+  expect(other.reader.detail).toContain("arrêt ligne sans durée");
 });

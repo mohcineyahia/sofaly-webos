@@ -187,6 +187,11 @@ export function nativeText(
   // The last track the pipeline confirmed, and whether any text may still be visible.
   let applied: NativeTextTrack | null = null;
   let shown = false;
+  // The track the TV itself still holds, and whether its text was turned off since.
+  let chosen: number | undefined;
+  let off = false;
+  /** How the TV answered each step of the last return to a track it already held. */
+  let back: string[] = [];
   let generation = 0;
   let disposed = false;
   let retries = 0;
@@ -369,6 +374,9 @@ export function nativeText(
   /**
    * Turns text on, then chooses the track after the delay the working reference uses,
    * since the TV may reset a track chosen at once. A newer request or disposal cancels it.
+   *
+   * On the C5, text turned off then on again with the same track stayed invisible although
+   * both calls succeeded, while going through another track is known to work: do that then.
    */
   function enableThenSelect(
     run: number,
@@ -376,18 +384,55 @@ export function nativeText(
     done?: (ok: boolean) => void,
   ) {
     const live = () => run === generation;
-    clearTimeout(selectTimer);
-    request("setSubtitleEnable", { enable: true }, (enabled) => {
-      if (!live()) return;
-      if (!enabled) return done?.(false);
+    const returning = off && chosen === track.index;
+    const other = returning
+      ? tracks.find(({ index }) => index !== track.index)
+      : undefined;
+    if (returning) back = [];
+    const note = (step: string, ok: boolean) => {
+      if (!returning) return;
+      back.push(`${step} ${ok ? "ok" : "refus"}`);
+      onDetail();
+    };
+    const later = (next: () => void) => {
       clearTimeout(selectTimer);
       selectTimer = setTimeout(() => {
         selectTimer = undefined;
-        if (disposed || !live()) return;
-        request("selectTrack", { type: "text", index: track.index }, (ok) => {
-          if (live()) done?.(ok);
-        });
+        if (!disposed && live()) next();
       }, SELECT_DELAY_MS);
+    };
+    const choose = ({ index }: NativeTextTrack, next: (ok: boolean) => void) =>
+      request("selectTrack", { type: "text", index }, (ok) => {
+        if (ok) chosen = index;
+        if (live()) next(ok);
+      });
+    const finish = () =>
+      choose(track, (ok) => {
+        note("piste", ok);
+        if (ok) off = false;
+        done?.(ok);
+      });
+    clearTimeout(selectTimer);
+    request("setSubtitleEnable", { enable: true }, (enabled) => {
+      if (!live()) return;
+      note("activation", enabled);
+      if (!enabled) return done?.(false);
+      later(() => {
+        if (!other) return finish();
+        choose(other, (ok) => {
+          note("autre piste", ok);
+          later(finish);
+        });
+      });
+    });
+  }
+
+  /** Turns text off. Until the TV refuses, it may already be off, even for a stale answer. */
+  function disable(done: (ok: boolean) => void) {
+    off = true;
+    request("setSubtitleEnable", { enable: false }, (ok) => {
+      if (!ok) off = false;
+      done(ok);
     });
   }
 
@@ -399,7 +444,7 @@ export function nativeText(
     } else if (shown) {
       clearTimeout(selectTimer);
       const run = generation;
-      request("setSubtitleEnable", { enable: false }, (ok) => {
+      disable((ok) => {
         if (ok && run === generation) shown = false;
       });
     }
@@ -419,7 +464,7 @@ export function nativeText(
     },
     get detail() {
       if (!call) return "";
-      return `abonnement ${subscriptionState} · messages ${messages} · dernier ${lastCall} · réapplications ${reapplied}`;
+      return `abonnement ${subscriptionState} · messages ${messages} · dernier ${lastCall} · réapplications ${reapplied}${back.length ? ` · retour TV [${back.join(", ")}]` : ""}`;
     },
     get shown() {
       return shown;
@@ -442,9 +487,7 @@ export function nativeText(
           done(true);
           return;
         }
-        request(
-          "setSubtitleEnable",
-          { enable: false },
+        disable(
           current((ok) => {
             if (!ok) return done(false);
             shown = false;

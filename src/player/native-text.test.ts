@@ -254,6 +254,65 @@ test("a seek turns TV text back on without choosing the track again, and discove
   text.dispose();
 });
 
+test("a track the TV already held is shown again through another one", async () => {
+  vi.useFakeTimers();
+  const video = { mediaId: "_m6", currentTime: 0 } as HTMLVideoElement & {
+    mediaId?: string;
+  };
+  let refused = -1;
+  const luna = fakeLuna((method, { index }) =>
+    method === "subscribe" ? undefined : { returnValue: index !== refused },
+  );
+  const text = nativeText(video, () => {}, luna.call);
+  await vi.advanceTimersByTimeAsync(300);
+  const list = (...languages: string[]) =>
+    luna.listeners.get("subscribe")!({
+      sourceInfo: {
+        programInfo: [
+          { subtitleTrackInfo: languages.map((language) => ({ language })) },
+        ],
+      },
+    });
+  list("en", "fr");
+  const [en, fr] = text.tracks;
+  const done = vi.fn();
+  /** What the TV receives for one choice. */
+  const sent = async (track: typeof fr | null) => {
+    const before = luna.calls.length;
+    text.select(track, done);
+    await vi.advanceTimersByTimeAsync(2000);
+    return luna.calls
+      .slice(before)
+      .map(({ body }) => body.index ?? body.enable);
+  };
+
+  expect(await sent(fr)).toEqual([true, 1]);
+  expect(text.detail).not.toContain("retour TV");
+  expect(await sent(null)).toEqual([false]);
+  expect(await sent(fr)).toEqual([true, 0, 1]);
+  expect(text.detail).toContain(
+    "retour TV [activation ok, autre piste ok, piste ok]",
+  );
+  // The track is on screen: choosing it again changes nothing, and another one is direct.
+  expect(await sent(fr)).toEqual([true, 1]);
+  await sent(null);
+  expect(await sent(en)).toEqual([true, 0]);
+
+  // A refused detour does not prevent the wanted track.
+  await sent(null);
+  refused = 1;
+  expect(await sent(en)).toEqual([true, 1, 0]);
+  expect(text.detail).toContain(
+    "retour TV [activation ok, autre piste refus, piste ok]",
+  );
+  expect(done.mock.calls.every(([ok]) => ok === true)).toBe(true);
+
+  // A stale Off may still have reached the TV.
+  text.select(null, done);
+  expect(await sent(en)).toEqual([true, 1, 0]);
+  text.dispose();
+});
+
 test("a refused track restores the confirmed one and a newer request makes older answers stale", async () => {
   vi.useFakeTimers();
   const video = { mediaId: "_m3" } as HTMLVideoElement & { mediaId?: string };

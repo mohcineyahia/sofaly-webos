@@ -1,6 +1,6 @@
 /*
- * The few Matroska elements needed to read one embedded text track with small ranged reads:
- * the track list, the index and single text blocks. Layout: RFC 9559. Every function returns
+ * The few Matroska elements needed to read one embedded text track: the track list, the index
+ * and the text blocks met while the file goes by. Layout: RFC 9559. Every function returns
  * nothing rather than guess when the bytes are not exactly what the format allows.
  */
 
@@ -28,6 +28,8 @@ const ID = {
   COMPRESSION_ALGO: 0x4254,
   COMPRESSION_SETTINGS: 0x4255,
   CLUSTER: 0x1f43b675,
+  CLUSTER_TIMESTAMP: 0xe7,
+  SIMPLE_BLOCK: 0xa3,
   BLOCK_GROUP: 0xa0,
   BLOCK: 0xa1,
   BLOCK_DURATION: 0x9b,
@@ -37,9 +39,24 @@ const ID = {
   CUE_TRACK_POSITIONS: 0xb7,
   CUE_TRACK: 0xf7,
   CUE_CLUSTER_POSITION: 0xf1,
-  CUE_RELATIVE_POSITION: 0xf0,
   CUE_DURATION: 0xb2,
 };
+/** What may lie between text blocks: other cluster fields, padding, then segment-level parts. */
+const PASSED = new Set([
+  0x5854, // SilentTracks
+  0xa7, // Position
+  0xab, // PrevSize
+  0xaf, // EncryptedBlock
+  0xec, // Void
+  0xbf, // CRC-32
+  ID.SEEK_HEAD,
+  ID.INFO,
+  ID.TRACKS,
+  ID.CUES,
+  0x1941a469, // Attachments
+  0x1043a770, // Chapters
+  0x1254c367, // Tags
+]);
 const SUBTITLE_TRACK = 0x11;
 const DEFAULT_SCALE_NS = 1_000_000;
 
@@ -74,11 +91,20 @@ export interface MkvHead {
   indexAt?: number;
 }
 
-/** One text block announced by the index, with its approximate place in the file. */
-export interface MkvBlock {
-  at: number;
+/** Where to find what is on screen at a given time. */
+export interface MkvIndex {
+  /** Listed clusters in file order, with the earliest moment listed there or later. */
+  clusters: { at: number; start: number }[];
+  /** The track's own listed lines, sorted by time. Some files list only a few, or none. */
+  lines: { start: number; duration?: number }[];
+}
+
+export interface MkvLine {
+  /** Seconds in the file. */
   start: number;
   duration?: number;
+  /** As stored in the file. */
+  data: Uint8Array;
 }
 
 interface Element {
@@ -234,97 +260,175 @@ export function readMkvHead(bytes: Uint8Array): MkvHead | null {
   };
 }
 
-/**
- * Lists a track's text blocks from the index, which must start at the first byte. An entry
- * without its place inside the cluster would mean reading the video around it: the whole index
- * is then unusable.
- */
+/** Reads the index, which must start at the first byte. */
 export function readMkvIndex(
   bytes: Uint8Array,
   { base, unit }: MkvHead,
   track: number,
-): MkvBlock[] | null {
+): MkvIndex | null {
   const cues = elementAt(bytes, 0);
   if (cues?.id !== ID.CUES || cues.end > bytes.length) return null;
-  const blocks = new Map<number, MkvBlock>();
+  const starts = new Map<number, number>();
+  const lines: MkvIndex["lines"] = [];
   for (const point of children(bytes, cues)) {
     if (point.id !== ID.CUE_POINT) continue;
-    let start: number | undefined;
-    const places: MkvBlock[] = [];
-    for (const field of children(bytes, point)) {
-      if (field.id === ID.CUE_TIME) start = uint(bytes, field) * unit;
+    const fields = [...children(bytes, point)];
+    const time = fields.find(({ id }) => id === ID.CUE_TIME);
+    if (!time) continue;
+    const start = uint(bytes, time) * unit;
+    for (const field of fields) {
       if (field.id !== ID.CUE_TRACK_POSITIONS) continue;
       let number = 0;
       let cluster: number | undefined;
-      let inside: number | undefined;
       let duration: number | undefined;
       for (const detail of children(bytes, field)) {
         if (detail.id === ID.CUE_TRACK) number = uint(bytes, detail);
         else if (detail.id === ID.CUE_CLUSTER_POSITION)
           cluster = uint(bytes, detail);
-        else if (detail.id === ID.CUE_RELATIVE_POSITION)
-          inside = uint(bytes, detail);
         else if (detail.id === ID.CUE_DURATION)
           duration = uint(bytes, detail) * unit;
       }
-      if (number !== track) continue;
-      if (cluster === undefined || inside === undefined) return null;
-      places.push({ at: base + cluster + inside, start: 0, duration });
+      if (cluster === undefined) continue;
+      const at = base + cluster;
+      starts.set(at, Math.min(start, starts.get(at) ?? Infinity));
+      if (number === track) lines.push({ start, duration });
     }
-    if (start === undefined) continue;
-    for (const place of places) blocks.set(place.at, { ...place, start });
   }
-  return [...blocks.values()].sort((a, b) => a.start - b.start || a.at - b.at);
+  const clusters = [...starts]
+    .map(([at, start]) => ({ at, start }))
+    .sort((a, b) => a.at - b.at);
+  for (let i = clusters.length - 2; i >= 0; i--)
+    clusters[i].start = Math.min(clusters[i].start, clusters[i + 1].start);
+  return { clusters, lines: lines.sort((a, b) => a.start - b.start) };
+}
+
+/** An element header takes at most 4 bytes of id and 8 of size. */
+const HEADER_BYTES = 12;
+/** Larger blocks are vector drawings or heavily animated signs. */
+const LINE_BYTES = 64 * 1024;
+
+export interface MkvScan {
+  /** Lines completed by these bytes, or `null` when they are not the expected layout. */
+  push(chunk: Uint8Array): MkvLine[] | null;
+  /** Whether the bytes so far end between two elements. */
+  readonly settled: boolean;
+  /** Text blocks passed over because of their size. */
+  readonly long: number;
 }
 
 /**
- * The index counts from the first byte after the cluster's own header, whose length it does not
- * give (5 to 12 bytes; some writers add a 6-byte checksum). The block starts within this reach.
+ * Finds one track's text in bytes that arrive in pieces, starting at a cluster. Everything else
+ * is dropped as it goes by, so memory use does not depend on the video.
  */
-const HEADER_REACH = 32;
+export function scanMkv({ unit }: MkvHead, track: number): MkvScan {
+  let kept = new Uint8Array();
+  let skip = 0;
+  let time: number | undefined;
+  let inside = false;
+  let long = 0;
 
-interface Frame {
-  data: Uint8Array;
-  /** In time units, when the block gives it. */
-  duration?: number;
-}
+  /**
+   * The text in a block: `undefined` when it belongs to another track, "short" when more bytes
+   * are needed to tell, `null` when it is not exactly one text.
+   */
+  function textIn(bytes: Uint8Array, element: Element) {
+    const { id, data, end } = element;
+    let block =
+      id === ID.SIMPLE_BLOCK ? element : (elementAt(bytes, data) ?? undefined);
+    const owner =
+      block && (block === element || block.id === ID.BLOCK)
+        ? vint(bytes, block.data, false)
+        : null;
+    // The track number comes first, so that video is never kept.
+    if (owner && owner.value !== track) return undefined;
+    if (end - data > LINE_BYTES) {
+      if (owner) return "long";
+      if (block && block !== element && block.id !== ID.BLOCK) return undefined;
+      return bytes.length - data < 3 * HEADER_BYTES ? "short" : null;
+    }
+    if (end > bytes.length) return "short";
 
-function frameAt(bytes: Uint8Array, at: number, track: number) {
-  const group = elementAt(bytes, at);
-  if (group?.id !== ID.BLOCK_GROUP) return null;
-  const block = elementAt(bytes, group.data);
-  if (block?.id !== ID.BLOCK || block.end > group.end) return null;
-  const number = vint(bytes, block.data, false);
-  // Two timestamp bytes, then flags whose lacing bits must be clear: one text per block.
-  const flags = number && bytes[number.end + 2];
-  if (number?.value !== track || flags === undefined || (flags! & 0x06) !== 0)
-    return null;
-  if (group.end > bytes.length) return "long";
-  let duration: number | undefined;
-  let end = group.data;
-  for (const field of children(bytes, group)) {
-    if (field.id === ID.BLOCK_DURATION) duration = uint(bytes, field);
-    end = field.end;
+    let duration: number | undefined;
+    if (block !== element) {
+      block = undefined;
+      let reached = data;
+      for (const field of children(bytes, element)) {
+        if (field.id === ID.BLOCK) block = field;
+        else if (field.id === ID.BLOCK_DURATION)
+          duration = uint(bytes, field) * unit;
+        reached = field.end;
+      }
+      if (reached !== end) return null;
+    }
+    const number = block && vint(bytes, block.data, false);
+    if (!block || !number) return null;
+    if (number.value !== track) return undefined;
+    // Two timestamp bytes, then flags whose lacing bits must be clear: one text per block.
+    const [high, low, flags] = bytes.subarray(number.end, block.end);
+    if (flags === undefined || flags & 0x06 || time === undefined) return null;
+    return {
+      start: (time + (((high << 24) >> 16) | low)) * unit,
+      duration,
+      data: bytes.slice(number.end + 3, block.end),
+    };
   }
-  if (end !== group.end) return null;
-  return { data: bytes.subarray(number.end + 3, block.end), duration };
-}
 
-/**
- * Finds the block the index points to. "long" means it does not fit in `bytes`; `null` means
- * these bytes are not the announced block.
- */
-export function readMkvBlock(
-  bytes: Uint8Array,
-  track: number,
-): Frame | "long" | null {
-  let long = false;
-  for (let at = 0; at < HEADER_REACH; at++) {
-    const frame = frameAt(bytes, at, track);
-    if (frame === "long") long = true;
-    else if (frame) return frame;
-  }
-  return long ? "long" : null;
+  return {
+    get settled() {
+      return inside && !skip && !kept.length;
+    },
+    get long() {
+      return long;
+    },
+    push(chunk) {
+      if (skip >= chunk.length) {
+        skip -= chunk.length;
+        return [];
+      }
+      let bytes = chunk.subarray(skip);
+      skip = 0;
+      if (kept.length) {
+        const joined = new Uint8Array(kept.length + bytes.length);
+        joined.set(kept);
+        joined.set(bytes, kept.length);
+        bytes = joined;
+      }
+      const lines: MkvLine[] = [];
+      let at = 0;
+      while (at < bytes.length) {
+        const element = elementAt(bytes, at);
+        if (!element) {
+          if (bytes.length - at >= HEADER_BYTES) return null;
+          break;
+        }
+        const { id, data, end } = element;
+        if (id === ID.CLUSTER) {
+          inside = true;
+          time = undefined;
+          at = data;
+          continue;
+        }
+        if (!inside || end === Infinity) return null;
+        if (id === ID.CLUSTER_TIMESTAMP) {
+          if (end - data > 8) return null;
+          if (end > bytes.length) break;
+          time = uint(bytes, element);
+        } else if (id === ID.BLOCK_GROUP || id === ID.SIMPLE_BLOCK) {
+          const text = textIn(bytes, element);
+          if (text === null) return null;
+          if (text === "short") break;
+          if (text === "long") long++;
+          else if (text) lines.push(text);
+        } else if (!PASSED.has(id)) return null;
+        if (end > bytes.length) {
+          skip = end - bytes.length;
+          at = bytes.length;
+        } else at = end;
+      }
+      kept = bytes.slice(at);
+      return lines;
+    },
+  };
 }
 
 /** Undoes the track's storage and decodes the text. */
@@ -332,14 +436,18 @@ export async function unpackText(
   data: Uint8Array,
   packing: NonNullable<MkvTrack["packing"]>,
 ) {
-  const parts: Uint8Array<ArrayBuffer>[] = [new Uint8Array(data)];
-  if (packing.kind === "prefix") parts.unshift(new Uint8Array(packing.bytes));
-  const stored = new Blob(parts);
-  return new Response(
-    packing.kind === "zlib"
-      ? stored.stream().pipeThrough(new DecompressionStream("deflate"))
-      : stored,
-  ).text();
+  if (packing.kind === "zlib")
+    return new Response(
+      new Blob([new Uint8Array(data)])
+        .stream()
+        .pipeThrough(new DecompressionStream("deflate")),
+    ).text();
+  const decoder = new TextDecoder();
+  const shared =
+    packing.kind === "prefix"
+      ? decoder.decode(packing.bytes, { stream: true })
+      : "";
+  return shared + decoder.decode(data);
 }
 
 /** Fields before the text of an event stored in MKV: ReadOrder to Effect. */
