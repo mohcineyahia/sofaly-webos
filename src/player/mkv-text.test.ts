@@ -128,6 +128,21 @@ test("a jump landing between two requests redirects the very next one", async ()
   expect(read.every((text) => Number(text.slice(1)) >= 40)).toBe(true);
 });
 
+test("a jump cuts the wait between two requests short", async () => {
+  // Wherever the jump falls in that wait, the line on screen is read at once.
+  for (let phase = 0; phase < 2000; phase += 250) {
+    serveMkv(mkvFile(every(10, 60, { video: 200_000 })));
+    const { reader, open, video } = player();
+    open();
+    await vi.advanceTimersByTimeAsync(30_000 + phase);
+    expect(texts(reader.cues)).not.toContain("L40");
+    video.currentTime = 401;
+    await vi.advanceTimersByTimeAsync(600);
+    expect(texts(reader.cues)).toContain("L40");
+    reader.close();
+  }
+});
+
 test("the offset moves the window that is read", async () => {
   serveMkv(mkvFile(every(10, 60)));
   const { reader, open } = player(-100);

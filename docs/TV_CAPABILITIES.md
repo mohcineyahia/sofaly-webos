@@ -81,7 +81,7 @@ Chromium's decoder byte counters stayed at 0 for every clip, including working o
   - The TV draws the track first. Sofaly takes over once every line of the next 10 seconds is known, so there is never a gap or two layers by design.
   - The provider may allow a single connection. Requests are ranged, one at a time, about 1.5 seconds apart once 10 seconds are ahead, up to 60 seconds ahead, and only while the video advances. On the C5, one such request during playback was answered with a partial response through a redirect; whether the video stayed uninterrupted is unknown. Many requests in a row are not verified on the C5.
   - Any refusal, unexpected answer, video stopped for 5 seconds, or three freezes of a second within two minutes end the reading for that playback. The TV draws the track again and a notice says that lines may be missing. Nothing is sent again unless the viewer chooses Réessayer or a subtitle track.
-  - After a jump, the video comes first: the line being spoken on arrival may appear one to three seconds late, or be missed if it is short.
+  - After a jump, the video comes first: the line being spoken on arrival may appear about a second late, or be missed if it is very short.
   - The text is plain: colors, fonts, positions, animations and drawings are dropped, so a translated sign appears at the bottom like a spoken line. A block over 8 KB is skipped and counted.
   - When the TV names a track only `text`, the first 512 KB of the file are read once to learn its codec, including for an SRT track, which then stays with the TV.
   - The diagnostic adds `texte MKV <state> · fichier [codecs] · lignes read/total · requêtes n`. It never shows an address or a line of text.

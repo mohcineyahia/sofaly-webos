@@ -249,22 +249,21 @@ export function mkvText(
           block.start < now() + AHEAD_S &&
           block.start + (block.duration ?? LINE_S) > now(),
       );
+    const urgent = () => {
+      const [first] = missing();
+      return first !== undefined && first.start < now() + SOON_S;
+    };
     for (;;) {
-      let due = missing();
-      const soon = due.length > 0 && due[0].start < now() + SOON_S;
-      if (!soon) ready = true;
+      if (!urgent()) ready = true;
       onStep();
-      if (!due.length) {
-        await pause(PACE_MS);
-        continue;
-      }
-      await pause(soon ? FAST_MS : PACE_MS);
-      if (!flowing()) {
-        await pause(TICK_MS);
-        continue;
-      }
-      // The viewer may have jumped during the pause.
-      due = missing();
+      // A jump to unread lines cuts the wait short.
+      let waited = 0;
+      do {
+        await pause(FAST_MS);
+        waited += FAST_MS;
+      } while (waited < PACE_MS && !urgent());
+      if (!flowing()) continue;
+      const due = missing();
       if (!due.length) continue;
 
       const from = due[0].at;
