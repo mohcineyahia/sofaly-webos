@@ -311,6 +311,8 @@ export function playback(
   // late its first repeat comes; without keyup the idle delay alone decides.
   let keyupSeen = false;
   let arrowDown = false;
+  // Playback that ends while a jump is prepared waits for that jump to settle.
+  let endedDuringScrub = false;
   const doc = element.ownerDocument;
   const onKeyup = (event: KeyboardEvent) => {
     keyupSeen = true;
@@ -528,9 +530,10 @@ export function playback(
       updateNotice();
       return;
     }
+    // Quick presses count as a hold only while the arrow has not been released.
     const held =
       scrub?.direction === direction &&
-      (repeat || now - scrub.last < HOLD_GAP_MS);
+      (repeat || (arrowDown && now - scrub.last < HOLD_GAP_MS));
     if (!scrub)
       scrub = { origin, target: origin, direction, heldSince: now, last: now };
     // A turn the other way starts a fresh hold at the base step.
@@ -567,32 +570,57 @@ export function playback(
     }
     const { origin, target } = scrub;
     scrub = undefined;
+    const ended = endedDuringScrub;
+    endedDuringScrub = false;
     // Presses that cancel each other out leave playback where it is.
     if (Math.abs(target - origin) < 0.5) {
       updateClock();
+      if (ended) finished();
       return;
     }
-    // The reachable range may have changed since the presses.
-    const ranges = video.seekable;
-    if (!ranges.length) {
+    // Past the end, only a jump back to an earlier time plays on.
+    if (ended && target >= video.currentTime - 1) {
+      updateClock();
+      finished();
+      return;
+    }
+    // The reachable ranges may have changed since the presses.
+    const reachable = nearestSeekable(target);
+    if (reachable === undefined) {
       playbackNote = "Le saut n’est pas disponible pour cette vidéo.";
       updateNotice();
       updateClock();
+      if (ended) finished();
       return;
     }
-    seekTo(
-      Math.min(
-        ranges.end(ranges.length - 1),
-        Math.max(ranges.start(0), target),
-      ),
-    );
+    seekTo(reachable);
+    if (ended) resumeVideo();
+  }
+
+  /** The reachable time closest to `time`, if seeking is possible at all. */
+  function nearestSeekable(time: number) {
+    const ranges = video.seekable;
+    let best: number | undefined;
+    for (let i = 0; i < ranges.length; i++) {
+      const point = Math.min(ranges.end(i), Math.max(ranges.start(i), time));
+      if (best === undefined || Math.abs(point - time) < Math.abs(best - time))
+        best = point;
+    }
+    return best;
   }
 
   function cancelScrub() {
     clearTimeout(scrubTimer);
     scrubTimer = undefined;
     scrub = undefined;
+    const ended = endedDuringScrub;
+    endedDuringScrub = false;
     updateClock();
+    if (ended && phase === "ready") finished();
+  }
+
+  function finished() {
+    fail("Lecture terminée.", () => restart(), true);
   }
 
   function seekTo(target: number) {
@@ -1621,17 +1649,13 @@ export function playback(
     );
   });
   video.addEventListener("ended", () => {
-    // A jump back asked for just before the end plays from there instead of ending.
-    if (scrub && scrub.target < video.currentTime - 1) {
-      const { target } = scrub;
-      clearTimeout(scrubTimer);
-      scrubTimer = undefined;
-      scrub = undefined;
-      seekTo(target);
-      resumeVideo();
+    // A jump prepared as playback ends decides, once it settles, between playing on
+    // from an earlier time and the end screen.
+    if (scrub) {
+      endedDuringScrub = true;
       return;
     }
-    fail("Lecture terminée.", () => restart(), true);
+    finished();
   });
 
   return screen;

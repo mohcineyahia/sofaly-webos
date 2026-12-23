@@ -263,14 +263,22 @@
   transform: translateX(calc(-50% + var(--shift, 0px)));
 }
 
-/* While a jump is prepared, the buttons step aside for the target label. */
+/* While a jump is prepared, the buttons step aside for the target label, unless they
+   hold focus: then they stay and the label gives way. */
 .player-buttons {
   display: flex;
   gap: var(--space-2);
   transition: opacity var(--duration-fast) linear;
 }
 
-.player-chrome.is-scrubbing .player-buttons {
+.player-chrome.is-scrubbing .player-buttons:not(:focus-within) {
+  opacity: 0;
+}
+
+.player-buttons:focus-within
+  + .player-timeline
+  .player-progress.is-scrubbing
+  .player-scrub {
   opacity: 0;
 }
 

@@ -97,3 +97,30 @@ test("repeated OK on an element without an action still counts as blockage", () 
     false,
   );
 });
+
+test("OK handled on a slider counts as an action, not blockage", () => {
+  const container = document.createElement("div");
+  document.body.replaceChildren(container);
+  const { app } = startShell(container, {
+    version: "1.0.0",
+    buildMark: undefined,
+    storage: new MemoryStorage(),
+  });
+  const element = document.createElement("section");
+  const slider = document.createElement("div");
+  slider.tabIndex = -1;
+  slider.setAttribute("role", "slider");
+  element.append(slider);
+  app.stack.push({
+    element,
+    show: () => slider.focus(),
+    handleKey: (key) => key === "ok",
+  });
+  for (let i = 0; i <= 10; i++) {
+    press("Enter");
+    vi.advanceTimersByTime(1_000);
+  }
+  expect(container.querySelector<HTMLElement>(".blockage-hint")?.hidden).toBe(
+    true,
+  );
+});

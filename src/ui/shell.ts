@@ -52,11 +52,12 @@ function platformBack(view: Window | null): boolean {
   return true;
 }
 
-/** Whether OK on `element` can run an action: a button, link or form field. */
+/** Whether OK on `element` can run an action: a button, link, form field or slider. */
 function isControl(element: Element | null): boolean {
   return (
     element !== null &&
-    ["BUTTON", "A", "INPUT", "SELECT", "TEXTAREA"].includes(element.tagName) &&
+    (["BUTTON", "A", "INPUT", "SELECT", "TEXTAREA"].includes(element.tagName) ||
+      element.getAttribute("role") === "slider") &&
     !element.hasAttribute("disabled")
   );
 }
