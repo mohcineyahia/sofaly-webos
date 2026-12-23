@@ -634,7 +634,11 @@ export function parseSeriesDetails(
         number: toCount(entry.episode_num),
         title: toText(entry.title),
         extension: toExtension(entry.container_extension),
-        textSources: parseTextSources(entry.info, id),
+        // Same checks on both lists: the C5 showed `subtitles` on the row, never in `info`.
+        textSources: mergeTextSources(
+          parseTextSources(entry.info, id),
+          parseTextSources(entry, id),
+        ),
         subtitleProbe: subtitleProbe(entry, entry.info),
       };
       const home = homes.get(id);

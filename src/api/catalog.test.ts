@@ -717,3 +717,61 @@ test("movie details and duplicate episode rows carry a merged subtitle probe", (
     others: 3,
   });
 });
+
+test("an episode row's subtitles list passes the same checks as its info list", () => {
+  const details = parseSeriesDetails(
+    {
+      info: { series_id: "9" },
+      episodes: {
+        "1": [
+          {
+            id: "40",
+            season: 1,
+            subtitles: [
+              {
+                id: "40",
+                language: "fr",
+                format: "srt",
+                url: "http://s.test/a.srt",
+              },
+              {
+                id: "41",
+                language: "fr",
+                format: "srt",
+                url: "http://s.test/b.srt",
+              },
+              {
+                id: "40",
+                language: "en",
+                format: "ass",
+                url: "http://s.test/c.ass",
+              },
+              { id: "40", format: "vtt", url: "http://s.test/d.vtt" },
+              { id: "40", language: "fr", format: "vtt", url: "file:///e.vtt" },
+              "f.srt",
+            ],
+            info: {
+              subtitles: [
+                {
+                  id: "40",
+                  language: "fr",
+                  format: "srt",
+                  url: "http://s.test/a.srt",
+                },
+              ],
+            },
+          },
+          { id: "50", season: 1, subtitles: "not a list" },
+        ],
+      },
+    },
+    "9",
+  );
+  const [first, second] = details.seasons[0].episodes ?? [];
+  expect(first.textSources).toEqual({
+    status: "listed",
+    eligible: [{ language: "fr", format: "srt", url: "http://s.test/a.srt" }],
+    ineligible: 5,
+  });
+  expect(second.textSources).toEqual({ status: "unknown" });
+});
