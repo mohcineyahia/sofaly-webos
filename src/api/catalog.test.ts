@@ -662,15 +662,15 @@ test("the subtitle probe reports only allowlisted names, never values or other k
     "203.0.113.9": "value",
     "Private Title Key": 4,
   };
-  const probe = subtitleProbe(row, info);
-  expect(probe).toEqual({
+  const probe = subtitleProbe(row, info, "15");
+  expect(probe).toMatchObject({
     row: ["sub"],
     info: ["subtitles", "srt", "captions"],
     others: 6,
   });
   const text = formatSubtitleProbe(probe);
   expect(text).toBe(
-    "ligne [sub] · info [subtitles, srt, captions] · autres champs 6",
+    "ligne [sub] · info [subtitles, srt, captions] · autres champs 6 · subtitles entrées 2 [url] · refus référence 2, langue 2, format 2, adresse 1",
   );
   for (const leak of [
     "secret",
@@ -679,17 +679,54 @@ test("the subtitle probe reports only allowlisted names, never values or other k
     "example",
     "203.0.113.9",
     "https",
-    "url",
-    "liste",
-    "2",
   ])
     expect(text).not.toContain(leak);
-  expect(formatSubtitleProbe(subtitleProbe(undefined, []))).toBe(
-    "ligne absent · info absent · autres champs 0",
+  expect(formatSubtitleProbe(subtitleProbe(undefined, [], "15"))).toBe(
+    "ligne absent · info absent · autres champs 0 · subtitles absent",
   );
-  expect(formatSubtitleProbe(subtitleProbe({}, {}))).toBe(
-    "ligne [aucun] · info [aucun] · autres champs 0",
+  expect(formatSubtitleProbe(subtitleProbe({}, {}, "15"))).toBe(
+    "ligne [aucun] · info [aucun] · autres champs 0 · subtitles absent",
   );
+});
+
+test.each([
+  ["a missing field", {}, "absent"],
+  ["an empty list", { subtitles: [] }, "liste vide"],
+  ["a null field", { subtitles: null }, "hors liste"],
+  ["a text field", { subtitles: "Private.srt" }, "hors liste"],
+  [
+    "an inventory of embedded tracks",
+    {
+      subtitles: [
+        { index: 0, language: "fre", title: "Private Track" },
+        { index: 1, language: null, title: null, "Private Key": 1 },
+      ],
+    },
+    "entrées 2 [index, language, title] +1 autres · refus référence 2, langue 1, format 2, adresse 2",
+  ],
+  [
+    "files named by their own id, without a format",
+    {
+      subtitles: [
+        { id: "77", language: "fr", url: "https://s.example.invalid/p.srt" },
+      ],
+    },
+    "entrées 1 [id, language, url] · refus référence 1, langue 0, format 1, adresse 0",
+  ],
+  [
+    "plain text entries, one of them an address",
+    { subtitles: ["https://s.example.invalid/p.srt", "Private", 3] },
+    "entrées 3 (texte 2) [aucun] · refus référence 3, langue 3, format 3, adresse 2",
+  ],
+  [
+    "a list encoded as an index-keyed object",
+    { subtitles: { "1": { lang: "fr", file: "Private.srt" } } },
+    "hors liste, entrées 1 [lang, file] · refus référence 1, langue 1, format 1, adresse 1",
+  ],
+])("the subtitle probe describes %s without its values", (_name, row, text) => {
+  const line = formatSubtitleProbe(subtitleProbe(row, undefined, "15"));
+  expect(line.split(" · subtitles ")[1]).toBe(text);
+  expect(line).not.toMatch(/private|example|fre|77/i);
 });
 
 test("movie details and duplicate episode rows carry a merged subtitle probe", () => {
@@ -698,23 +735,37 @@ test("movie details and duplicate episode rows carry a merged subtitle probe", (
       { info: { name: "M", sub_url: "x" }, movie_data: { stream_id: "15" } },
       "15",
     ).subtitleProbe,
-  ).toEqual({ row: [], info: ["sub_url"], others: 2 });
+  ).toMatchObject({ row: [], info: ["sub_url"], others: 2 });
   const details = parseSeriesDetails(
     {
       info: { series_id: "9" },
       episodes: {
         "1": [
-          { id: "40", season: 1 },
-          { id: "40", season: 1, info: { vtt: [] } },
+          { id: "40", season: 1, subtitles: [] },
+          {
+            id: "40",
+            season: 1,
+            subtitles: [{ index: 0 }],
+            info: { vtt: [], subtitles: [{ stream_id: "40", lang: "fr" }] },
+          },
         ],
       },
     },
     "9",
   );
   expect(details.seasons[0].episodes?.[0].subtitleProbe).toEqual({
-    row: [],
-    info: ["vtt"],
+    row: ["subtitles"],
+    info: ["subtitles", "vtt"],
     others: 3,
+    subtitles: {
+      list: true,
+      notList: false,
+      entries: 2,
+      texts: 0,
+      keys: ["index", "stream_id", "lang"],
+      others: 0,
+      refused: { item: 1, language: 2, format: 2, url: 2 },
+    },
   });
 });
 

@@ -63,7 +63,7 @@ export interface MovieDetails {
   poster: string | null;
   backdrop: string | null;
   textSources: TextSources;
-  /** Diagnostic only: candidate subtitle field names present in the response. */
+  /** Diagnostic only: subtitle field names and list structure in the response. */
   subtitleProbe: SubtitleProbe;
 }
 
@@ -75,7 +75,7 @@ export interface Episode {
   title: string | null;
   extension: string | null;
   textSources: TextSources;
-  /** Diagnostic only: candidate subtitle field names present in the episode rows. */
+  /** Diagnostic only: subtitle field names and list structure in the episode rows. */
   subtitleProbe: SubtitleProbe;
 }
 
@@ -367,6 +367,20 @@ export function mergeCategoryListings<T extends Movie | Series>(
   };
 }
 
+/** Runs every check on one `subtitles` entry; `item` false or a null marks a failed one. */
+function checkTextEntry(entry: unknown, itemId: Ref) {
+  const data = isObject(entry) ? entry : {};
+  const stated = toText(data.format)?.toLowerCase();
+  const format: TextSource["format"] | null =
+    stated === "srt" || stated === "vtt" ? stated : null;
+  return {
+    item: toRef(data.stream_id ?? data.id) === itemId,
+    language: toText(data.language),
+    format,
+    url: toSafeUrl(data.url),
+  };
+}
+
 /**
  * Reads the provisional `subtitles` list of a movie or episode. Each entry must name the
  * same item reference (`stream_id` or `id`), a language, an explicit SRT or WebVTT format
@@ -380,20 +394,8 @@ export function parseTextSources(holder: unknown, itemId: Ref): TextSources {
   const eligible: TextSource[] = [];
   let ineligible = 0;
   for (const entry of list) {
-    if (!isObject(entry)) {
-      ineligible++;
-      continue;
-    }
-    const target = toRef(entry.stream_id ?? entry.id);
-    const language = toText(entry.language);
-    const format = toText(entry.format)?.toLowerCase();
-    const url = toSafeUrl(entry.url);
-    if (
-      target === itemId &&
-      language &&
-      url &&
-      (format === "srt" || format === "vtt")
-    ) {
+    const { item, language, format, url } = checkTextEntry(entry, itemId);
+    if (item && language && format && url) {
       eligible.push({ language, format, url });
     } else {
       ineligible++;
@@ -422,6 +424,54 @@ const SUBTITLE_KEYS = [
   "external_subs",
 ];
 
+// Names a `subtitles` entry might use, seen in public panels, clients and ffprobe output.
+// Only these names are ever shown.
+const ENTRY_KEYS = [
+  "index",
+  "id",
+  "stream_id",
+  "subtitle_id",
+  "sub_id",
+  "language",
+  "lang",
+  "title",
+  "name",
+  "label",
+  "format",
+  "type",
+  "codec",
+  "codec_name",
+  "extension",
+  "ext",
+  "url",
+  "subtitle_url",
+  "file",
+  "filename",
+  "path",
+  "src",
+  "link",
+  "tags",
+  "disposition",
+  "default",
+  "forced",
+];
+
+/** Diagnostic only: the structure of the item's `subtitles` fields, all pooled. */
+export interface SubtitleListProbe {
+  /** Whether a field held a list, and whether one held anything else. */
+  list: boolean;
+  notList: boolean;
+  entries: number;
+  /** Entries that are plain text instead of an object. */
+  texts: number;
+  /** Allowlisted names found on the entries. */
+  keys: string[];
+  /** The most other names found on one entry, never which ones. */
+  others: number;
+  /** How many entries fail each eligibility check. */
+  refused: { item: number; language: number; format: number; url: number };
+}
+
 /**
  * Diagnostic only: which allowlisted subtitle names the received metadata contains.
  * `null` means the object itself was missing. Values are never kept.
@@ -431,6 +481,7 @@ export interface SubtitleProbe {
   info: string[] | null;
   /** How many other field names were present, never which ones. */
   others: number;
+  subtitles: SubtitleListProbe;
 }
 
 function probeHolder(holder: unknown) {
@@ -439,11 +490,77 @@ function probeHolder(holder: unknown) {
   return { found, others: Object.keys(holder).length - found.length };
 }
 
-/** Presence-only probe of the metadata already received; no value is read or kept. */
-export function subtitleProbe(row: unknown, info: unknown): SubtitleProbe {
+function probeList(holder: unknown, itemId: Ref): SubtitleListProbe {
+  const present = isObject(holder) && Object.hasOwn(holder, "subtitles");
+  const value = present ? holder.subtitles : undefined;
+  // PHP may encode a list as an index-keyed object: not accepted, but worth describing.
+  const rows = toRows(value) ?? [];
+  const objects = rows.filter(isObject);
+  // A plain text entry could itself be an address, so it is checked as one.
+  const checks = rows.map((entry) =>
+    checkTextEntry(typeof entry === "string" ? { url: entry } : entry, itemId),
+  );
+  return {
+    list: Array.isArray(value),
+    notList: present && !Array.isArray(value),
+    entries: rows.length,
+    texts: rows.filter((entry) => typeof entry === "string").length,
+    keys: ENTRY_KEYS.filter((key) =>
+      objects.some((entry) => Object.hasOwn(entry, key)),
+    ),
+    others: objects.reduce(
+      (most, entry) =>
+        Math.max(
+          most,
+          Object.keys(entry).filter((key) => !ENTRY_KEYS.includes(key)).length,
+        ),
+      0,
+    ),
+    refused: {
+      item: checks.filter((check) => !check.item).length,
+      language: checks.filter((check) => !check.language).length,
+      format: checks.filter((check) => !check.format).length,
+      url: checks.filter((check) => !check.url).length,
+    },
+  };
+}
+
+function mergeLists(
+  a: SubtitleListProbe,
+  b: SubtitleListProbe,
+): SubtitleListProbe {
+  return {
+    list: a.list || b.list,
+    notList: a.notList || b.notList,
+    entries: a.entries + b.entries,
+    texts: a.texts + b.texts,
+    keys: ENTRY_KEYS.filter(
+      (key) => a.keys.includes(key) || b.keys.includes(key),
+    ),
+    others: Math.max(a.others, b.others),
+    refused: {
+      item: a.refused.item + b.refused.item,
+      language: a.refused.language + b.refused.language,
+      format: a.refused.format + b.refused.format,
+      url: a.refused.url + b.refused.url,
+    },
+  };
+}
+
+/** Structure-only probe of the metadata already received; no value is kept. */
+export function subtitleProbe(
+  row: unknown,
+  info: unknown,
+  itemId: Ref,
+): SubtitleProbe {
   const a = probeHolder(row);
   const b = probeHolder(info);
-  return { row: a.found, info: b.found, others: a.others + b.others };
+  return {
+    row: a.found,
+    info: b.found,
+    others: a.others + b.others,
+    subtitles: mergeLists(probeList(row, itemId), probeList(info, itemId)),
+  };
 }
 
 function mergeNames(a: string[] | null, b: string[] | null) {
@@ -461,13 +578,25 @@ export function mergeSubtitleProbes(
     row: mergeNames(a.row, b.row),
     info: mergeNames(a.info, b.info),
     others: Math.max(a.others, b.others),
+    subtitles: mergeLists(a.subtitles, b.subtitles),
   };
+}
+
+function formatList(probe: SubtitleListProbe) {
+  const { entries, texts, keys, others, refused } = probe;
+  const found = [
+    ...(probe.notList ? ["hors liste"] : []),
+    ...(entries ? [`entrées ${entries}`] : probe.list ? ["liste vide"] : []),
+  ];
+  if (!found.length) return "absent";
+  if (!entries) return found.join(", ");
+  return `${found.join(", ")}${texts ? ` (texte ${texts})` : ""} [${keys.join(", ") || "aucun"}]${others ? ` +${others} autres` : ""} · refus référence ${refused.item}, langue ${refused.language}, format ${refused.format}, adresse ${refused.url}`;
 }
 
 export function formatSubtitleProbe(probe: SubtitleProbe) {
   const names = (found: string[] | null) =>
     found === null ? "absent" : `[${found.join(", ") || "aucun"}]`;
-  return `ligne ${names(probe.row)} · info ${names(probe.info)} · autres champs ${probe.others}`;
+  return `ligne ${names(probe.row)} · info ${names(probe.info)} · autres champs ${probe.others} · subtitles ${formatList(probe.subtitles)}`;
 }
 
 function mergeTextSources(a: TextSources, b: TextSources): TextSources {
@@ -511,7 +640,7 @@ export function parseMovieDetails(data: unknown, movieId: Ref): MovieDetails {
     poster: toSafeUrl(info.movie_image) ?? toSafeUrl(info.cover_big),
     backdrop: toBackdrop(info.backdrop_path),
     textSources: parseTextSources(info, movieId),
-    subtitleProbe: subtitleProbe(data.movie_data, data.info),
+    subtitleProbe: subtitleProbe(data.movie_data, data.info, movieId),
   };
   if (
     details.name === null &&
@@ -639,7 +768,7 @@ export function parseSeriesDetails(
           parseTextSources(entry.info, id),
           parseTextSources(entry, id),
         ),
-        subtitleProbe: subtitleProbe(entry, entry.info),
+        subtitleProbe: subtitleProbe(entry, entry.info, id),
       };
       const home = homes.get(id);
       if (!home) {
