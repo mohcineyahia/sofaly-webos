@@ -6,6 +6,13 @@ import { join } from "node:path";
 import process from "node:process";
 import { clearTimeout, setTimeout } from "node:timers";
 import { pathToFileURL, URL } from "node:url";
+import {
+  showcaseArt,
+  showcaseCatalog,
+  showcaseEpisodes,
+  showcaseMovieInfo,
+  showcaseSeriesInfo,
+} from "./fake-showcase.mjs";
 
 export const FAKE_ACCOUNTS = Object.freeze({
   a: Object.freeze({ username: "synthetic-a", password: "fake-pass-a" }),
@@ -13,6 +20,10 @@ export const FAKE_ACCOUNTS = Object.freeze({
   large: Object.freeze({
     username: "synthetic-large",
     password: "fake-pass-l",
+  }),
+  showcase: Object.freeze({
+    username: "synthetic-showcase",
+    password: "fake-pass-s",
   }),
 });
 
@@ -91,6 +102,7 @@ const CATALOGS = {
   "synthetic-a": catalogA,
   "synthetic-b": catalogB,
   "synthetic-large": catalogLarge,
+  "synthetic-showcase": showcaseCatalog,
 };
 
 function accountFor(username, password) {
@@ -103,7 +115,7 @@ function payload(query, origin) {
   const account = accountFor(query.get("username"), query.get("password"));
   if (!account) return { user_info: { auth: 0 } };
   const action = query.get("action");
-  const catalog = CATALOGS[account.username]();
+  const catalog = CATALOGS[account.username](origin);
   if (action === "get_vod_streams" || action === "get_series") {
     const items = catalog[action];
     const category = query.get("category_id");
@@ -115,13 +127,15 @@ function payload(query, origin) {
     const movie = catalog.get_vod_streams.find(
       (item) => String(item.stream_id) === query.get("vod_id"),
     );
-    return movie ? movieInfo(movie, origin) : [];
+    if (!movie) return [];
+    return showcaseMovieInfo(movie, origin) ?? movieInfo(movie, origin);
   }
   if (action === "get_series_info") {
     const series = catalog.get_series.find(
       (item) => String(item.series_id) === query.get("series_id"),
     );
-    return series ? seriesInfo(series) : [];
+    if (!series) return [];
+    return showcaseSeriesInfo(series, origin) ?? seriesInfo(series);
   }
   return catalog[action] ?? [];
 }
@@ -196,7 +210,7 @@ function sample(path) {
   const [, type, user, pass, id, extension] = stream;
   const account = accountFor(user, pass);
   if (!account) return null;
-  const catalog = CATALOGS[account.username]();
+  const catalog = CATALOGS[account.username]("");
   const available =
     type === "movie"
       ? catalog.get_vod_streams.some(
@@ -205,7 +219,7 @@ function sample(path) {
             movie.container_extension === extension,
         )
       : catalog.get_series.some((series) =>
-          Object.values(seriesInfo(series).episodes)
+          Object.values(showcaseEpisodes(series) ?? seriesInfo(series).episodes)
             .flat()
             .some(
               (episode) =>
@@ -282,6 +296,15 @@ export function startFakeXtream({ port = 0, lan = false } = {}) {
       return;
     }
     if (url.pathname !== "/player_api.php") {
+      const artwork = request.method === "GET" && showcaseArt(url.pathname);
+      if (artwork) {
+        response.writeHead(200, {
+          "Content-Type": "image/svg+xml; charset=utf-8",
+          "Access-Control-Allow-Origin": "*",
+        });
+        response.end(artwork);
+        return;
+      }
       const fixture = sample(url.pathname);
       if (fixture && (request.method === "GET" || request.method === "HEAD"))
         serveSample(request, response, ...fixture);

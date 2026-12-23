@@ -7,6 +7,8 @@ export const FAKE_ACCOUNTS: {
   readonly a: FakeAccount;
   readonly b: FakeAccount;
   readonly large: FakeAccount;
+  /** Invented titles with generated artwork, for checking and capturing the interface. */
+  readonly showcase: FakeAccount;
 };
 
 export interface FakeBehavior {
