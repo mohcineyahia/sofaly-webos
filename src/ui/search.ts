@@ -9,7 +9,13 @@ import {
 import type { Kind, Shelf } from "../store/library";
 import type { App } from "./app";
 import { keyboard } from "./sign-in";
-import { action, FocusList, followFocus, type Screen } from "./stack";
+import {
+  action,
+  clippedLabel,
+  FocusList,
+  followFocus,
+  type Screen,
+} from "./stack";
 
 type Match = { title: Movie | Series; key: TitleKey };
 
@@ -109,15 +115,15 @@ export function search(
     const start = page * PAGE_SIZE;
     const buttons = matches
       .slice(start, start + PAGE_SIZE)
-      .map((entry, index) =>
-        action(
-          `${kind === "movies" ? "Film" : "Série"} : ${entry.title.name}`,
-          () => {
-            focus.index = index + 1;
-            app.stack.push(open(entry.title));
-          },
-        ),
-      );
+      .map((entry, index) => {
+        const label = `${kind === "movies" ? "Film" : "Série"} : ${entry.title.name}`;
+        const button = action(label, () => {
+          focus.index = index + 1;
+          app.stack.push(open(entry.title));
+        });
+        button.replaceChildren(clippedLabel(label));
+        return button;
+      });
     if (failed) buttons.push(retry);
     results.replaceChildren(...buttons);
     focus.items = [field, ...buttons];

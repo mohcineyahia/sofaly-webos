@@ -72,11 +72,10 @@
 
   /* Focus: slight lift, gold ring and a soft halo of the same gold. */
   --focus-scale: 1.05;
-  --focus-ring: 4px;
+  --focus-ring-width: 4px;
+  --focus-ring: 0 0 0 var(--focus-ring-width) var(--color-focus);
   --focus-gap: 6px;
-  --focus-glow:
-    0 0 0 var(--focus-ring) var(--color-focus),
-    0 0 36px 6px rgb(212 168 87 / 30%);
+  --focus-glow: var(--focus-ring), 0 0 36px 6px rgb(212 168 87 / 30%);
 }
 
 html,

@@ -87,16 +87,18 @@
   overflow-wrap: anywhere;
 }
 
-.detail-seasons .action::after {
+/* The applied season keeps its own marker on ::before; ::after carries the focus ring. */
+.detail-seasons .action::before {
   content: "";
-  display: block;
+  position: absolute;
+  bottom: 10px;
+  left: calc(50% - var(--space-4) / 2);
   width: var(--space-4);
   height: 3px;
-  margin: var(--space-1) auto 0;
   background: transparent;
 }
 
-.detail-seasons .action[aria-pressed="true"]::after {
+.detail-seasons .action[aria-pressed="true"]::before {
   background: var(--color-accent);
 }
 

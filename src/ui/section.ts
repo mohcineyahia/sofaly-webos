@@ -5,7 +5,7 @@ import type { App } from "./app";
 import { firstVisibleRow, gridStart, moveInGrid, type GridFocus } from "./grid";
 import type { Key } from "./keys";
 import { search } from "./search";
-import { action, FocusList, type Screen } from "./stack";
+import { action, clippedLabel, FocusList, type Screen } from "./stack";
 import { failureMessage, isRecoverable, StatusView } from "./status";
 
 export const COLUMNS = 6;
@@ -373,7 +373,7 @@ export function section(
       const chip = document.createElement("button");
       chip.type = "button";
       chip.className = "chip focusable";
-      chip.textContent = category ? categoryName(category) : "Tout";
+      chip.append(clippedLabel(category ? categoryName(category) : "Tout"));
       chip.addEventListener("click", () => apply(index, true));
       return chip;
     });

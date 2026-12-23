@@ -180,3 +180,11 @@ export function action(
   button.addEventListener("click", onActivate);
   return button;
 }
+
+/** A label that truncates inside its control, leaving the control's focus ring unclipped. */
+export function clippedLabel(text: string): HTMLSpanElement {
+  const label = document.createElement("span");
+  label.className = "label-clip";
+  label.textContent = text;
+  return label;
+}
