@@ -86,6 +86,8 @@ export interface MkvHead {
   /** Where the segment's contents start and end in the file; the end may be unknown. */
   base: number;
   end: number;
+  /** Where the first cluster may start: after the last part known to come before it. */
+  body: number;
   /** Seconds per time unit. */
   unit: number;
   indexAt?: number;
@@ -222,9 +224,11 @@ export function readMkvHead(bytes: Uint8Array): MkvHead | null {
   if (segment?.id !== ID.SEGMENT) return null;
 
   const base = segment.data;
+  let body = base;
   const positions = new Map<number, number>();
   for (const child of children(bytes, segment)) {
     if (child.id === ID.CLUSTER) break;
+    body = child.end;
     positions.set(child.id, child.at);
     if (child.id !== ID.SEEK_HEAD) continue;
     for (const seek of children(bytes, child)) {
@@ -255,6 +259,7 @@ export function readMkvHead(bytes: Uint8Array): MkvHead | null {
     subtitles: subtitleTracks(bytes, tracks),
     base,
     end: segment.end,
+    body,
     unit: scale / 1e9,
     indexAt: positions.get(ID.CUES),
   };
@@ -317,13 +322,15 @@ export interface MkvScan {
 }
 
 /**
- * Finds one track's text in bytes that arrive in pieces, starting at a cluster. Everything else
- * is dropped as it goes by, so memory use does not depend on the video.
+ * Finds one track's text in bytes that arrive in pieces, starting at a cluster or at a part
+ * before the first one. Everything else is dropped as it goes by, so memory use does not depend
+ * on the video.
  */
 export function scanMkv({ unit }: MkvHead, track: number): MkvScan {
   let kept = new Uint8Array();
   let skip = 0;
   let time: number | undefined;
+  let met = false;
   let inside = false;
   let long = 0;
 
@@ -375,7 +382,7 @@ export function scanMkv({ unit }: MkvHead, track: number): MkvScan {
 
   return {
     get settled() {
-      return inside && !skip && !kept.length;
+      return met && !skip && !kept.length;
     },
     get long() {
       return long;
@@ -402,13 +409,14 @@ export function scanMkv({ unit }: MkvHead, track: number): MkvScan {
           break;
         }
         const { id, data, end } = element;
+        met = true;
         if (id === ID.CLUSTER) {
           inside = true;
           time = undefined;
           at = data;
           continue;
         }
-        if (!inside || end === Infinity) return null;
+        if (end === Infinity || (!inside && !PASSED.has(id))) return null;
         if (id === ID.CLUSTER_TIMESTAMP) {
           if (end - data > 8) return null;
           if (end > bytes.length) break;

@@ -313,6 +313,48 @@ test("a track the TV already held is shown again through another one", async () 
   text.dispose();
 });
 
+test("an old Off refused after a newer one succeeded does not hide that the text is off", async () => {
+  vi.useFakeTimers();
+  const video = { mediaId: "_m7" } as HTMLVideoElement & { mediaId?: string };
+  const offs: ((ok: boolean) => void)[] = [];
+  const luna = fakeLuna((method, { enable }) =>
+    method === "subscribe" || enable === false
+      ? undefined
+      : { returnValue: true },
+  );
+  const text = nativeText(
+    video,
+    () => {},
+    (method, body, onMessage) => {
+      if (body.enable === false)
+        offs.push((ok) => onMessage({ returnValue: ok }));
+      return luna.call(method, body, onMessage);
+    },
+  );
+  await vi.advanceTimersByTimeAsync(300);
+  luna.listeners.get("subscribe")!({
+    sourceInfo: {
+      programInfo: [
+        { subtitleTrackInfo: [{ language: "en" }, { language: "fr" }] },
+      ],
+    },
+  });
+  const fr = text.tracks[1];
+  text.select(fr, () => {});
+  await vi.advanceTimersByTimeAsync(1000);
+  text.select(null, () => {});
+  text.select(null, () => {});
+  offs[1](true);
+  offs[0](false);
+  const before = luna.calls.length;
+  text.select(fr, () => {});
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(
+    luna.calls.slice(before).map(({ body }) => body.index ?? body.enable),
+  ).toEqual([true, 0, 1]);
+  text.dispose();
+});
+
 test("a refused track restores the confirmed one and a newer request makes older answers stale", async () => {
   vi.useFakeTimers();
   const video = { mediaId: "_m3" } as HTMLVideoElement & { mediaId?: string };

@@ -54,6 +54,11 @@ type Selection = {
   /** Explains a failure more precisely; the picture is then cleared after a while. */
   reason?: string;
   quiet?: boolean;
+  /**
+   * Only for a change Sofaly makes by itself between the TV's drawing and its own: the failure
+   * announced before it, if any, which is announced again afterwards.
+   */
+  earlier?: Selection | null;
 };
 
 const NAMES = { audio: "Audio", subtitles: "Sous-titres", timing: "Décalage" };
@@ -465,7 +470,7 @@ export function playback(
     label: string,
     retry: () => void,
     run: (signal: AbortSignal, confirm: () => void, reject: () => void) => void,
-    reason?: string,
+    { reason, earlier }: Pick<Selection, "reason" | "earlier"> = {},
   ) {
     retire(channel);
     const controller = new AbortController();
@@ -478,8 +483,10 @@ export function playback(
       if (controller.signal.aborted) return;
       controller.abort();
       clearTimeout(selection.timer);
-      if (outcome === "confirmed") delete updates[channel];
-      else {
+      if (outcome === "confirmed") {
+        if (earlier) updates[channel] = earlier;
+        else delete updates[channel];
+      } else {
         selection.state = outcome;
         if (reason)
           selection.timer = setTimeout(() => {
@@ -495,6 +502,7 @@ export function playback(
       state: "pending",
       retry,
       reason,
+      earlier,
       timer: setTimeout(() => settle("timeout"), TRACK_TIMEOUT_MS),
     };
     updates[channel] = selection;
@@ -832,21 +840,11 @@ export function playback(
       track.index,
       () => {
         if (panel?.name === "subtitles") panel.detail?.();
-        if (
-          reader?.late &&
-          phase === "ready" &&
-          subtitles?.kind === "mkv" &&
-          updates.subtitles?.state !== "pending"
-        )
-          // Lines are missing here: the TV draws until the reading has caught up.
-          selectText({ kind: "native", track: subtitles.track });
-        else if (
-          reader?.ready &&
-          phase === "ready" &&
-          subtitles?.kind === "native" &&
-          !updates.subtitles
-        )
-          selectText({ kind: "mkv", track: subtitles.track });
+        // When lines are missing, the TV draws until the reading has caught up.
+        if (reader?.late && subtitles?.kind === "mkv")
+          exchange({ kind: "native", track: subtitles.track });
+        else if (reader?.ready && subtitles?.kind === "native")
+          exchange({ kind: "mkv", track: subtitles.track });
       },
       (failed) => {
         if (panel?.name === "subtitles") panel.detail?.();
@@ -855,6 +853,21 @@ export function playback(
         returnToTv();
       },
     );
+  }
+
+  /** Changes who draws the current track, without a request from the viewer. */
+  function exchange(choice: SubtitleChoice) {
+    const last = updates.subtitles;
+    if (
+      phase !== "ready" ||
+      last?.state === "pending" ||
+      // The viewer is reading a failure: its buttons stay in place until the panel is closed.
+      (last && panel?.name === "subtitles") ||
+      // The TV refused the last exchange: it is not asked again until the viewer acts.
+      last?.earlier !== undefined
+    )
+      return;
+    selectText(choice, last ?? null);
   }
 
   /** Reading has stopped: the TV draws the track again and the viewer is told. */
@@ -875,11 +888,17 @@ export function playback(
       subtitleLabel(choice, 0),
       () => chooseText(choice),
       (_signal, _confirm, reject) => reject(),
-      "lecture par Sofaly arrêtée. L’affichage est rendu à la TV, qui peut omettre des répliques.",
+      {
+        reason:
+          "lecture par Sofaly arrêtée. L’affichage est rendu à la TV, qui peut omettre des répliques.",
+      },
     );
   }
 
-  function selectText(wanted: SubtitleChoice | null) {
+  function selectText(
+    wanted: SubtitleChoice | null,
+    earlier?: Selection | null,
+  ) {
     // Sofaly can only draw a track it is reading; otherwise start again from the TV.
     const choice: SubtitleChoice | null =
       wanted?.kind === "mkv" && !reader?.ready
@@ -983,6 +1002,7 @@ export function playback(
           else afterNative(() => use(ready));
         }
       },
+      { earlier },
     );
   }
 

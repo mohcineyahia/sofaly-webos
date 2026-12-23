@@ -427,11 +427,12 @@ export function nativeText(
     });
   }
 
-  /** Turns text off. Until the TV refuses, it may already be off, even for a stale answer. */
+  /** Turns text off. It counts as off until the TV refuses the latest request. */
   function disable(done: (ok: boolean) => void) {
     off = true;
+    const run = generation;
     request("setSubtitleEnable", { enable: false }, (ok) => {
-      if (!ok) off = false;
+      if (!ok && run === generation) off = false;
       done(ok);
     });
   }

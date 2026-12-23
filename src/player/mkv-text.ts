@@ -155,11 +155,16 @@ interface Slot {
   read: boolean;
 }
 
-function slotsOf({ clusters }: MkvIndex, { indexAt = 0, end }: MkvHead) {
-  return clusters.map(({ at, start }, i): Slot => {
+function slotsOf({ clusters }: MkvIndex, { body, indexAt = 0, end }: MkvHead) {
+  const slots = clusters.map(({ at, start }, i): Slot => {
     const last = indexAt > at ? indexAt : end;
     return { at, start, end: clusters[i + 1]?.at ?? last, read: false };
   });
+  // The index may skip the first clusters: whatever comes before its first place is read too.
+  const first = clusters[0].at;
+  if (body < first)
+    slots.unshift({ at: body, start: 0, end: first, read: false });
+  return slots;
 }
 
 /** What the clock says about one reading, from `open` to its end. */
@@ -347,12 +352,17 @@ export function mkvText(
     }
     // Another track may have been chosen while the text was decoded.
     if (signal.aborted) throw new Halt();
+    // One odd line is passed over; a track written that way is left to the TV.
+    if (
+      !cues.length &&
+      lines.length &&
+      lines.every(({ duration }) => duration === undefined)
+    )
+      throw new Halt("ligne sans durée");
     slot.read = true;
     lines.forEach(({ start, duration }, i) => {
       found++;
       if (duration === undefined) {
-        // One odd line is passed over; a track written that way is left to the TV.
-        if (!cues.length) throw new Halt("ligne sans durée");
         undated++;
         return;
       }
@@ -365,18 +375,21 @@ export function mkvText(
 
   /** Reads the slots from `first` in one request, until far enough or until a jump away. */
   async function readPart(first: number, track: MkvTrack, run: Run) {
+    const { at: from, end: to } = slots[first];
+    if (to < Infinity && to - from > PART_BYTES)
+      throw new Halt("index inutilisable");
     let last = first;
     while (
       slots[last + 1]?.read === false &&
       slots[last + 1].start < now() + PART_S &&
-      slots[last + 1].end - slots[first].at <= PART_BYTES
+      slots[last + 1].end - from <= PART_BYTES
     )
       last++;
     const leave = new AbortController();
     const signal = AbortSignal.any([run.signal, leave.signal]);
     const place = { next: first, last, leave };
     part = place;
-    let at = slots[first].at;
+    let at = from;
     let lines: MkvLine[] = [];
     let scan = scanMkv(head!, track.number);
     const close = async () => {
@@ -395,6 +408,9 @@ export function mkvText(
           const piece = chunk.subarray(0, end - at);
           chunk = chunk.subarray(piece.length);
           at += piece.length;
+          // Only a last slot of unknown length can get here.
+          if (at - slots[place.next].at > PART_BYTES)
+            throw new Halt("index inutilisable");
           const more = scan.push(piece);
           if (!more) throw new Halt("contenu inattendu");
           lines.push(...more);
@@ -449,7 +465,11 @@ export function mkvText(
     }
     if (track !== current) {
       const places = readMkvIndex(index, head, track.number);
-      if (!places?.clusters.length) throw new Halt("index inutilisable");
+      if (!places?.clusters.length) {
+        // It may have been cut on the way: choosing the track again asks for it again.
+        index = undefined;
+        throw new Halt("index inutilisable");
+      }
       current = track;
       listed = places.lines;
       slots = slotsOf(places, head);

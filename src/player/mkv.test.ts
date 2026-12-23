@@ -12,7 +12,7 @@ import {
   track,
 } from "./mkv-fixture";
 
-const HEAD = { subtitles: [], base: 100, end: 10_000, unit: 0.001 };
+const HEAD = { subtitles: [], base: 100, end: 10_000, body: 100, unit: 0.001 };
 
 /** Every line found in `bytes` when they arrive `size` at a time; `null` when refused. */
 function scan(bytes: Uint8Array, number: number, size = bytes.length) {

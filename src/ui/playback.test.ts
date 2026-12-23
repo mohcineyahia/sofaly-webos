@@ -118,6 +118,7 @@ function stubPalm(
     { language: "eng" },
     { language: "fre", codec: "srt", private_title: "x" },
   ],
+  accepts: (body: Record<string, unknown>) => boolean = () => true,
 ) {
   const sent: {
     uri: string;
@@ -143,7 +144,7 @@ function stubPalm(
                 programInfo: [{ subtitleTrackInfo }],
               },
             }
-          : { returnValue: true };
+          : { returnValue: accepts(body) };
         queueMicrotask(() => this.onservicecallback?.(JSON.stringify(reply)));
       }
       cancel() {}
@@ -232,11 +233,16 @@ async function playingAss(
   answer?: Parameters<typeof serveMkv>[1],
   rate?: number,
   textSources?: TextSources,
+  accepts?: (body: Record<string, unknown>) => boolean,
 ) {
-  const sent = stubPalm(false, [
-    { language: "en", type: "text" },
-    { language: "fr", type: "text" },
-  ]);
+  const sent = stubPalm(
+    false,
+    [
+      { language: "en", type: "text" },
+      { language: "fr", type: "text" },
+    ],
+    accepts,
+  );
   const view = mounted(
     [track("fr", "FR", true)],
     { audio: "fr", subtitles: "fr" },
@@ -526,6 +532,75 @@ test("reading stops before an external file loads, and resumes only if it fails"
   expect(overlapped).toBe(false);
   expect(request).toHaveBeenCalledTimes(6);
   expect(panel()).toContain("texte MKV inactif");
+});
+
+test("Sofaly still takes over after an external file failed, and the failure stays announced", async () => {
+  const url = `${fixture.fake.origin}/fixture/en.vtt`;
+  const { caption, commands, notice, panel, press, until } = await playingAss(
+    () =>
+      vi.mocked(fetch).mock.calls.at(-1)![0] === url
+        ? new Response("no", { status: 500 })
+        : undefined,
+    undefined,
+    {
+      status: "listed",
+      eligible: [{ language: "en", format: "vtt", url }],
+      ineligible: 0,
+    },
+  );
+  await until(1.5);
+  press("green");
+  while (focused() !== "Anglais · fichier externe") press("up");
+  press("ok");
+  await until(12);
+  // The viewer is reading the failure: nothing moves under the focus.
+  expect(panel()).toContain("changement impossible");
+  expect(focused()).toBe("Réessayer");
+  expect(commands()).toEqual(SHOW_FR);
+  press("back");
+  press("back");
+  await until(13);
+  expect(commands()).toEqual([...SHOW_FR, HIDE]);
+  expect(caption().textContent).toBe("L3");
+  expect(notice()).toContain(
+    "Anglais · fichier externe : changement impossible",
+  );
+  press("green");
+  expect(focused()).toBe("Réessayer");
+  expect(panel()).toContain("changement impossible");
+});
+
+test("a TV that refuses to hand over or take back is not asked again unasked", async () => {
+  let refuses = (body: Record<string, unknown>) => body.enable === false;
+  const first = await playingAss(
+    undefined,
+    undefined,
+    undefined,
+    (body) => !refuses(body),
+  );
+  await first.until(30);
+  // One attempt, then the track the TV was showing is confirmed again.
+  expect(first.commands()).toEqual([...SHOW_FR, HIDE, ...SHOW_FR]);
+  fixture.app.stack.pop();
+
+  refuses = () => false;
+  const { caption, commands, seeked, until } = await playingAss(
+    (sent) =>
+      sent === 4
+        ? new Promise((done) => setTimeout(() => done(undefined), 8000))
+        : undefined,
+    undefined,
+    undefined,
+    (body) => !refuses(body),
+  );
+  await until(9);
+  expect(commands()).toEqual([...SHOW_FR, HIDE]);
+  refuses = ({ enable }) => enable === true;
+  seeked(500);
+  await until(513);
+  // One attempt, then the text is confirmed off, twice.
+  expect(commands().slice(3)).toEqual([SHOW_FR[0], HIDE, HIDE]);
+  expect(caption().textContent).toBe("L128");
 });
 
 test("an eligible external file stays ahead of TV-drawn embedded text", async () => {

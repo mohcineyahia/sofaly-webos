@@ -65,14 +65,22 @@ export const picture = (size: number) =>
 export const ASS_FR = 2;
 const TRACKS = [track(1, "S_TEXT/UTF8", "eng"), track(2, "S_TEXT/ASS", "fre")];
 
-/** An MKV whose French ASS lines are each in their own cluster, with the index last. */
-export function mkvFile(lines: Line[], tracks = TRACKS) {
+/**
+ * An MKV whose French ASS lines are each in their own cluster, with the index last. `extra` goes
+ * before the first cluster.
+ */
+export function mkvFile(
+  lines: Line[],
+  tracks = TRACKS,
+  ...extra: Uint8Array[]
+) {
   const position = Buffer.alloc(4);
   const seekHead = () =>
     el(0x114d9b74, el(0x4dbb, el(0x53ab, 0x1c53bb6b), el(0x53ac, position)));
   const before = [
     el(0x1549a966, el(0x2ad7b1, 1_000_000)),
     el(0x1654ae6b, ...tracks),
+    ...extra,
   ];
   let at = Buffer.concat([seekHead(), ...before]).length;
   const clusters: Uint8Array[] = [];

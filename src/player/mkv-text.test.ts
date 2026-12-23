@@ -109,21 +109,35 @@ test("a whole episode takes a few spaced requests, one at a time", async () => {
   expect(stopped).not.toHaveBeenCalled();
 });
 
-test("one stretch stays below 128 MiB, whatever the video weighs", async () => {
-  const at = (i: number) =>
-    el(
-      0xbb,
-      el(0xb3, i * 10_000),
-      el(0xb7, el(0xf7, 2), el(0xf1, i * 50_000_000)),
-    );
-  const file = Buffer.concat([
-    el(0x1a45dfa3),
-    el(
-      0x18538067,
+/** The start of an MKV whose video would follow its index, with listed places so many bytes apart. */
+function heavyFile(places: number, apart: number, sized = true) {
+  const parts = (from: number) =>
+    Buffer.concat([
       el(0x1654ae6b, track(2, "S_TEXT/ASS", "fre")),
-      el(0x1c53bb6b, ...Array.from({ length: 30 }, (_, i) => at(i + 1))),
-    ),
+      el(
+        0x1c53bb6b,
+        ...Array.from({ length: places }, (_, i) => {
+          const position = Buffer.alloc(6);
+          position.writeUIntBE(from + i * apart, 0, 6);
+          return el(
+            0xbb,
+            el(0xb3, i * 10_000),
+            el(0xb7, el(0xf7, 2), el(0xf1, position)),
+          );
+        }),
+      ),
+    ]);
+  const body = parts(parts(0).length);
+  return Buffer.concat([
+    el(0x1a45dfa3),
+    sized
+      ? el(0x18538067, body)
+      : Buffer.concat([Buffer.from("1853806701ffffffffffffff", "hex"), body]),
   ]);
+}
+
+test("one stretch stays below 128 MiB, whatever the video weighs", async () => {
+  const file = heavyFile(30, 50_000_000);
   const request = serveMkv(file, (sent) =>
     sent === 2 ? new Promise(() => {}) : undefined,
   );
@@ -248,6 +262,116 @@ test("lines the index does not name are read too", async () => {
   await vi.advanceTimersByTimeAsync(5000);
   expect(texts(reader.cues)).toEqual(texts(every(10, 30)));
   expect(reader.detail).toContain("lignes 30/6");
+});
+
+test.each([
+  ["", []],
+  [
+    ", after fonts and tags",
+    [
+      el(0x1941a469, new Uint8Array(600_000)),
+      el(0x1254c367, new Uint8Array(50)),
+    ],
+  ],
+])(
+  "lines before the first place the index names are read too%s",
+  async (_name, extra) => {
+    const lines = every(10, 6).map((l, i) => ({ ...l, listed: i > 1 }));
+    serveMkv(mkvFile(lines, undefined, ...extra));
+    const { open, reader, stopped } = player();
+    open();
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(texts(reader.cues)).toEqual(texts(lines));
+    expect(reader.ready).toBe(true);
+    expect(stopped).not.toHaveBeenCalled();
+  },
+);
+
+test("fonts and tags before the video do not stop a fully listed file", async () => {
+  const request = serveMkv(
+    mkvFile(
+      every(10, 6),
+      undefined,
+      el(0x1941a469, new Uint8Array(600_000)),
+      el(0x1254c367, new Uint8Array(50)),
+    ),
+  );
+  const { open, reader, stopped } = player();
+  open();
+  await vi.advanceTimersByTimeAsync(8000);
+  expect(texts(reader.cues)).toEqual(texts(every(10, 6)));
+  expect(stopped).not.toHaveBeenCalled();
+  // The fonts themselves are not downloaded.
+  const { Range } = request.mock.calls[2][1].headers as Record<string, string>;
+  expect(Number(/\d+/.exec(Range)![0])).toBeGreaterThan(600_000);
+});
+
+test("a stretch that cannot stay below 128 MiB is left to the TV", async () => {
+  // Two places 200 MB apart: known before anything is asked.
+  const apart = serveMkv(heavyFile(2, 200_000_000));
+  const first = player();
+  first.open(0, [{ language: "fr" }]);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(apart).toHaveBeenCalledOnce();
+  expect(first.reader.detail).toContain("arrêt index inutilisable");
+
+  // The last place of a file of unknown length: the limit is found on the way.
+  const zeros = new Uint8Array(8 * 1024 * 1024);
+  let given = 0;
+  const endless = serveMkv(heavyFile(1, 0, false), (request) => {
+    if (request !== 2) return undefined;
+    const start = Buffer.concat([
+      el(0x1f43b675, el(0xe7, 0)),
+      Buffer.from("ec0100000fffffffff", "hex"),
+    ]);
+    return new Response(
+      new ReadableStream({
+        pull(stream) {
+          stream.enqueue(given ? zeros : new Uint8Array(start));
+          given += zeros.length;
+        },
+      }),
+      { status: 206 },
+    );
+  });
+  const second = player();
+  second.open(0, [{ language: "fr" }]);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(endless).toHaveBeenCalledTimes(2);
+  expect(second.stopped).toHaveBeenCalledExactlyOnceWith(true);
+  expect(second.reader.detail).toContain("arrêt index inutilisable");
+  expect(given).toBeLessThan(160 * 1024 * 1024);
+});
+
+test("asking again after a cut index or lines without duration starts from what is sound", async () => {
+  const request = serveMkv(mkvFile(every(10, 60, { video: 70_000 })), (sent) =>
+    sent === 2
+      ? new Response(
+          new Uint8Array(el(0x1c53bb6b, "cut short").subarray(0, 9)),
+          {
+            status: 206,
+          },
+        )
+      : undefined,
+  );
+  const { open, reader, stopped } = player();
+  open();
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(stopped).toHaveBeenCalledOnce();
+  expect(reader.detail).toContain("arrêt index inutilisable");
+  open();
+  await vi.advanceTimersByTimeAsync(8000);
+  expect(request).toHaveBeenCalledTimes(4);
+  expect(reader.ready).toBe(true);
+
+  serveMkv(mkvFile([{ start: 1, text: "L", lasts: null }]));
+  const other = player();
+  for (const times of [1, 2]) {
+    other.open();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(other.stopped).toHaveBeenCalledTimes(times);
+    expect(other.reader.ready).toBe(false);
+  }
 });
 
 test("a track chosen while text is being decoded gets no line from the previous one", async () => {
