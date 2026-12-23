@@ -692,8 +692,49 @@ test("the subtitle probe reports only allowlisted names, never values or other k
 test.each([
   ["a missing field", {}, "absent"],
   ["an empty list", { subtitles: [] }, "liste vide"],
-  ["a null field", { subtitles: null }, "hors liste"],
-  ["a text field", { subtitles: "Private.srt" }, "hors liste"],
+  ["a null field", { subtitles: null }, "hors liste (null)"],
+  ["an empty text field", { subtitles: " " }, "hors liste (texte vide)"],
+  ["a false field", { subtitles: false }, "hors liste (booléen)"],
+  ["a number field", { subtitles: 77 }, "hors liste (nombre)"],
+  ["an empty object", { subtitles: {} }, "hors liste (objet vide)"],
+  [
+    "a text field that is not an address",
+    { subtitles: "Private.srt" },
+    "hors liste (texte), entrées 1 (texte 1) [aucun] · refus référence 1, langue 1, format 1, adresse 1",
+  ],
+  [
+    "a text field that is an address",
+    { subtitles: "https://s.example.invalid/p.srt" },
+    "hors liste (texte), entrées 1 (texte 1) [aucun] · refus référence 1, langue 1, format 1, adresse 0",
+  ],
+  [
+    "an empty list encoded as text",
+    { subtitles: "[]" },
+    "hors liste (texte JSON liste vide)",
+  ],
+  [
+    "a list encoded as text",
+    { subtitles: '[{"lang":"fre","file":"Private.srt","Private Key":1}]' },
+    "hors liste (texte JSON liste), entrées 1 [lang, file] +1 autres · refus référence 1, langue 1, format 1, adresse 1",
+  ],
+  [
+    "one entry that is not in a list",
+    {
+      subtitles: { index: 0, language: "fre", tags: { title: "Private" } },
+    },
+    "hors liste (objet entrée unique), entrées 1 [index, language, tags] · refus référence 1, langue 0, format 1, adresse 1",
+  ],
+  [
+    "entries keyed by private names",
+    {
+      subtitles: {
+        fre: { url: "https://s.example.invalid/p.srt", format: "srt" },
+        "Private Key": [{ file: "Private.srt" }],
+        private: "https://s.example.invalid/q.srt",
+      },
+    },
+    "hors liste (objet à clés nommées), entrées 3 (texte 1) [format, url, file] · refus référence 3, langue 3, format 2, adresse 1",
+  ],
   [
     "an inventory of embedded tracks",
     {
@@ -721,7 +762,7 @@ test.each([
   [
     "a list encoded as an index-keyed object",
     { subtitles: { "1": { lang: "fr", file: "Private.srt" } } },
-    "hors liste, entrées 1 [lang, file] · refus référence 1, langue 1, format 1, adresse 1",
+    "hors liste (objet indexé), entrées 1 [lang, file] · refus référence 1, langue 1, format 1, adresse 1",
   ],
 ])("the subtitle probe describes %s without its values", (_name, row, text) => {
   const line = formatSubtitleProbe(subtitleProbe(row, undefined, "15"));
@@ -742,6 +783,8 @@ test("movie details and duplicate episode rows carry a merged subtitle probe", (
       episodes: {
         "1": [
           { id: "40", season: 1, subtitles: [] },
+          { id: "40", season: 1, subtitles: null },
+          { id: "40", season: 1, subtitles: false },
           {
             id: "40",
             season: 1,
@@ -759,7 +802,7 @@ test("movie details and duplicate episode rows carry a merged subtitle probe", (
     others: 3,
     subtitles: {
       list: true,
-      notList: false,
+      forms: ["null", "booléen"],
       entries: 2,
       texts: 0,
       keys: ["index", "stream_id", "lang"],

@@ -458,9 +458,10 @@ const ENTRY_KEYS = [
 
 /** Diagnostic only: the structure of the item's `subtitles` fields, all pooled. */
 export interface SubtitleListProbe {
-  /** Whether a field held a list, and whether one held anything else. */
+  /** Whether a field held a list. */
   list: boolean;
-  notList: boolean;
+  /** The exact type of each field that held anything else, never its content. */
+  forms: string[];
   entries: number;
   /** Entries that are plain text instead of an object. */
   texts: number;
@@ -490,19 +491,58 @@ function probeHolder(holder: unknown) {
   return { found, others: Object.keys(holder).length - found.length };
 }
 
+/** Types a `subtitles` value that is not a list, with the entries it may hold. */
+function describeForm(value: unknown): { form: string; rows: unknown[] } {
+  if (value === null) return { form: "null", rows: [] };
+  if (typeof value === "string") {
+    if (!value.trim()) return { form: "texte vide", rows: [] };
+    let decoded: unknown;
+    try {
+      decoded = JSON.parse(value);
+    } catch {
+      return { form: "texte", rows: [value] };
+    }
+    if (typeof decoded === "string") return { form: "texte", rows: [decoded] };
+    const inner = Array.isArray(decoded)
+      ? { form: decoded.length ? "liste" : "liste vide", rows: decoded }
+      : describeForm(decoded);
+    return { form: `texte JSON ${inner.form}`, rows: inner.rows };
+  }
+  if (!isObject(value)) {
+    return { form: typeof value === "number" ? "nombre" : "booléen", rows: [] };
+  }
+  // PHP may encode a list as an index-keyed object: not accepted, but worth describing.
+  const indexed = toRows(value);
+  if (indexed) return { form: "objet indexé", rows: indexed };
+  if (!Object.keys(value).length) return { form: "objet vide", rows: [] };
+  // A known entry name holding a plain value means the object is itself one entry.
+  const single = ENTRY_KEYS.some(
+    (key) =>
+      Object.hasOwn(value, key) &&
+      (value[key] === null || typeof value[key] !== "object"),
+  );
+  return single
+    ? { form: "objet entrée unique", rows: [value] }
+    : {
+        form: "objet à clés nommées",
+        rows: Object.values(value).flatMap((item) => toRows(item) ?? [item]),
+      };
+}
+
 function probeList(holder: unknown, itemId: Ref): SubtitleListProbe {
   const present = isObject(holder) && Object.hasOwn(holder, "subtitles");
   const value = present ? holder.subtitles : undefined;
-  // PHP may encode a list as an index-keyed object: not accepted, but worth describing.
-  const rows = toRows(value) ?? [];
+  const list = Array.isArray(value);
+  const other = present && !list ? describeForm(value) : null;
+  const rows: unknown[] = list ? value : (other?.rows ?? []);
   const objects = rows.filter(isObject);
   // A plain text entry could itself be an address, so it is checked as one.
   const checks = rows.map((entry) =>
     checkTextEntry(typeof entry === "string" ? { url: entry } : entry, itemId),
   );
   return {
-    list: Array.isArray(value),
-    notList: present && !Array.isArray(value),
+    list,
+    forms: other ? [other.form] : [],
     entries: rows.length,
     texts: rows.filter((entry) => typeof entry === "string").length,
     keys: ENTRY_KEYS.filter((key) =>
@@ -531,7 +571,7 @@ function mergeLists(
 ): SubtitleListProbe {
   return {
     list: a.list || b.list,
-    notList: a.notList || b.notList,
+    forms: [...new Set([...a.forms, ...b.forms])],
     entries: a.entries + b.entries,
     texts: a.texts + b.texts,
     keys: ENTRY_KEYS.filter(
@@ -583,9 +623,9 @@ export function mergeSubtitleProbes(
 }
 
 function formatList(probe: SubtitleListProbe) {
-  const { entries, texts, keys, others, refused } = probe;
+  const { forms, entries, texts, keys, others, refused } = probe;
   const found = [
-    ...(probe.notList ? ["hors liste"] : []),
+    ...(forms.length ? [`hors liste (${forms.join(", ")})`] : []),
     ...(entries ? [`entrées ${entries}`] : probe.list ? ["liste vide"] : []),
   ];
   if (!found.length) return "absent";
