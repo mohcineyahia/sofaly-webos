@@ -92,6 +92,8 @@ export function requestAudio(video: HTMLVideoElement, target: AudioTrack) {
 export type SubtitleChoice =
   | { kind: "embedded"; track: TextTrack }
   | { kind: "native"; track: NativeTextTrack }
+  /** The same embedded track as "native", read and drawn by Sofaly instead of the TV. */
+  | { kind: "mkv"; track: NativeTextTrack }
   | { kind: "external"; source: TextSource };
 
 export interface Cue {

@@ -73,6 +73,8 @@ Investigate `HTMLMediaElement.audioTracks` and native `textTracks` on the C5 in 
 
 Honor **Off**. Otherwise, match the requested subtitle language first and prefer usable embedded text in that language. If none qualifies, the only fallback is to automatically select an eligible external file already available in that language for the same title and cut (L1, L2 and C2). Identify the source and show one synchronized layer that the viewer can select, adjust and turn off. Never download subtitles or use a third-party subtitle service.
 
+On the C5, embedded subtitles of MKV files do not reach `textTracks`; the TV pipeline draws them, without offset. It omits lines of embedded ASS. For ASS and SSA only (owner decision, M4.1), Sofaly therefore reads the text from the playing MKV itself: small ranged requests on the same stream address, one at a time and spaced out, a little ahead of playback, located with the file's own index. It draws plain text in the same layer as external files, with the offset. The account may allow only one connection, so the first refusal or unexpected answer, or a video that freezes, ends the reading, and the TV draws the track again with a notice. This is not a download from another source: no other address is used. Details and limits are in [TV capabilities](TV_CAPABILITIES.md).
+
 ## TV constraints
 
 - Every essential interaction must work with the remote, with visible focus and predictable spatial navigation.
@@ -109,6 +111,7 @@ M0 to M3 are complete. M2 provides the typed client in `src/api/`, the account a
 | --- | --- |
 | webOS cannot play certain audio codecs, such as DTS or TrueHD, or expose MKV audio tracks | Investigate in M1. If direct playback cannot meet the goal, report the limitation. An FFmpeg relay on a PC or NAS converting to HLS and WebVTT remains outside v1. |
 | No known eligible subtitle source in the requested language | Keep subtitles off without changing audio or saved preferences. Tell the viewer why: the language is missing, the file is unsuitable or availability is unknown. Offer Retry if availability is unverified (L2). |
+| The provider refuses a second connection, or interrupts the video, while Sofaly reads embedded ASS text | Never repeat a refused request. Return the track to the TV and say that lines may be missing. If playback itself suffers on the C5, remove the reading and document the TV's limit. |
 | Developer Mode may expire | Use the actual counter and start with manual renewal. Do not assume automation is supported or permitted. Keep manual recovery available (V2). |
 | Large catalogs are slow | Use local caching, pagination and on-demand loading. |
 

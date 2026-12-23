@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { TextSources } from "../api/catalog";
+import { mkvFile, serveMkv } from "../player/mkv-fixture";
 import { type AudioTrack } from "../player/tracks";
 import { saveLanguages, type Languages } from "../store/languages";
 import { detailFixture, testLayer } from "./detail-fixture";
@@ -111,7 +112,13 @@ function mounted(
 
 const focused = () => document.activeElement?.textContent;
 
-function stubPalm(hold = false) {
+function stubPalm(
+  hold = false,
+  subtitleTrackInfo: Record<string, string>[] = [
+    { language: "eng" },
+    { language: "fre", codec: "srt", private_title: "x" },
+  ],
+) {
   const sent: {
     uri: string;
     body: Record<string, unknown>;
@@ -133,14 +140,7 @@ function stubPalm(hold = false) {
         const reply = uri.endsWith("/subscribe")
           ? {
               sourceInfo: {
-                programInfo: [
-                  {
-                    subtitleTrackInfo: [
-                      { language: "eng" },
-                      { language: "fre", codec: "srt", private_title: "x" },
-                    ],
-                  },
-                ],
+                programInfo: [{ subtitleTrackInfo }],
               },
             }
           : { returnValue: true };
@@ -225,6 +225,193 @@ test("embedded text hidden from the web falls back to the TV pipeline without of
   await vi.advanceTimersByTimeAsync(0);
   expect(sent.at(-1)?.body).toEqual({ mediaId: "_media", enable: false });
   expect(panel()).toContain("Sous-titres désactivés");
+});
+
+/** An MKV with a French ASS line every 4 s, on a TV that only calls its tracks "text". */
+async function playingAss(
+  ...answer: Parameters<typeof serveMkv> extends [unknown, ...infer Rest]
+    ? Rest
+    : never
+) {
+  const sent = stubPalm(false, [
+    { language: "en", type: "text" },
+    { language: "fr", type: "text" },
+  ]);
+  const view = mounted([track("fr", "FR", true)], {
+    audio: "fr",
+    subtitles: "fr",
+  });
+  const lines = Array.from({ length: 200 }, (_, i) => ({
+    start: i * 4,
+    text: `{\\an8}L${i}`,
+    video: 200_000,
+  }));
+  const request = serveMkv(mkvFile(lines), ...answer);
+  const { video } = view;
+  let frozen = false;
+  setInterval(() => {
+    if (video.paused || video.seeking || frozen) return;
+    video.currentTime += 0.25;
+    video.dispatchEvent(new Event("timeupdate"));
+  }, 250);
+  await vi.advanceTimersByTimeAsync(50);
+  Object.assign(video, { mediaId: "_media" });
+  await vi.advanceTimersByTimeAsync(800);
+  return {
+    ...view,
+    request,
+    freeze: (value = true) => void (frozen = value),
+    commands: () => sent.slice(2).map(({ body }) => body),
+    notice: () =>
+      view.screen.element.querySelector(".player-notice")!.textContent,
+    panel: () => document.querySelector(".player-panel")!.textContent,
+    /** Advances until the clock shows a moment, in seconds. */
+    until: async (time: number) => {
+      while (video.currentTime < time) await vi.advanceTimersByTimeAsync(250);
+    },
+  };
+}
+
+const SHOW_FR = [
+  { mediaId: "_media", enable: true },
+  { mediaId: "_media", type: "text", index: 1 },
+];
+const HIDE = { mediaId: "_media", enable: false };
+
+test("Sofaly takes over an ASS track from the TV once its lines are known", async () => {
+  const { caption, commands, panel, press, request, seeked, until, video } =
+    await playingAss();
+  expect(commands()).toEqual(SHOW_FR);
+  expect(request).not.toHaveBeenCalled();
+  await until(9);
+  expect(commands()).toEqual([...SHOW_FR, HIDE]);
+  expect(caption().textContent).toBe("L2");
+  await until(10.5);
+  expect(caption().hidden).toBe(true);
+
+  press("green");
+  expect(focused()).toBe("Français · intégré (Sofaly)");
+  expect(panel()).toContain("Anglais · intégré (TV)");
+  expect(panel()).not.toContain("Français · intégré (TV)");
+  expect(panel()).toMatch(/texte MKV ASS lu par Sofaly · .*lignes \d+\/200/);
+  press("ok");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(commands()).toHaveLength(3);
+  press("back");
+
+  press("yellow");
+  for (let i = 0; i < 10; i++) press("right");
+  expect(panel()).toContain("+1,0 s");
+  await until(12.5);
+  expect(caption().hidden).toBe(true);
+  await until(13.25);
+  expect(caption().textContent).toBe("L3");
+  press("back");
+
+  // A jump must not make the TV draw its own text again.
+  press("left");
+  press("left");
+  press("left");
+  expect(focused()).toBe("+10 s");
+  press("ok");
+  seeked(video.currentTime);
+  await vi.advanceTimersByTimeAsync(2500);
+  expect(caption().textContent).toBe("L6");
+  expect(commands()).toHaveLength(3);
+
+  press("green");
+  press("up");
+  press("up");
+  expect(focused()).toBe("Désactiver");
+  press("ok");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(caption().hidden).toBe(true);
+  const requests = request.mock.calls.length;
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(request).toHaveBeenCalledTimes(requests);
+});
+
+test("a refusal gives the track back to the TV, says so, and only a press reads again", async () => {
+  const { caption, commands, notice, panel, press, request, until } =
+    await playingAss((sent) =>
+      sent === 10 ? new Response("no", { status: 403 }) : undefined,
+    );
+  await until(5);
+  expect(commands()).toEqual([...SHOW_FR, HIDE]);
+  expect(caption().textContent).toBe("L1");
+  await until(14);
+  expect(request).toHaveBeenCalledTimes(10);
+  expect(commands()).toEqual([...SHOW_FR, HIDE, ...SHOW_FR]);
+  expect(caption().hidden).toBe(true);
+  expect(notice()).toContain(
+    "Français · intégré (TV) : lecture par Sofaly arrêtée. La TV affiche cette piste",
+  );
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(notice()).toBe("");
+  expect(request).toHaveBeenCalledTimes(10);
+
+  press("green");
+  expect(panel()).toContain("lecture par Sofaly arrêtée");
+  expect(panel()).toContain("arrêt refus 4xx");
+  expect(focused()).toBe("Réessayer");
+  press("ok");
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(request.mock.calls.length).toBeGreaterThan(10);
+  expect(commands().at(-1)).toEqual(HIDE);
+  expect(focused()).toBe("Français · intégré (Sofaly)");
+});
+
+test("a first refusal leaves the TV drawing the track it already shows", async () => {
+  const { commands, notice, request, until } = await playingAss(
+    () => new Response("no", { status: 403 }),
+  );
+  await until(8);
+  expect(request).toHaveBeenCalledOnce();
+  expect(commands()).toEqual(SHOW_FR);
+  expect(notice()).toContain("lecture par Sofaly arrêtée");
+});
+
+test("after the video stops, playback resumes with the TV's text and no extra reading", async () => {
+  const { commands, freeze, press, request, until } = await playingAss();
+  await until(9);
+  expect(commands()).toEqual([...SHOW_FR, HIDE]);
+  freeze();
+  await vi.advanceTimersByTimeAsync(4000);
+  // The video fails before the reader itself notices that it is frozen.
+  document.querySelector("video")!.dispatchEvent(new Event("error"));
+  const requests = request.mock.calls.length;
+  expect(focused()).toBe("Réessayer");
+  const before = commands().length;
+  press("ok");
+  const video = document.querySelector("video")!;
+  stubMedia(video, [track("fr", "FR", true)]);
+  video.dispatchEvent(new Event("loadedmetadata"));
+  await vi.advanceTimersByTimeAsync(50);
+  Object.assign(video, { mediaId: "_media" });
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(commands().slice(before)).toEqual(expect.arrayContaining(SHOW_FR));
+  expect(request).toHaveBeenCalledTimes(requests);
+  expect(document.querySelector(".player-notice")?.textContent).toContain(
+    "lecture par Sofaly arrêtée",
+  );
+});
+
+test("a jump that never lands brings the TV's text back once it is retried", async () => {
+  const { commands, press, request, seeked, until, video } = await playingAss();
+  await until(9);
+  press("ok");
+  press("right");
+  press("ok");
+  Object.defineProperty(video, "seeking", { configurable: true, value: true });
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(focused()).toBe("Réessayer");
+  const requests = request.mock.calls.length;
+  press("ok");
+  Object.defineProperty(video, "seeking", { configurable: true, value: false });
+  seeked(19);
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(commands().slice(3, 5)).toEqual(SHOW_FR);
+  expect(request).toHaveBeenCalledTimes(requests);
 });
 
 test("an eligible external file stays ahead of TV-drawn embedded text", async () => {
