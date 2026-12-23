@@ -32,6 +32,7 @@ import {
 } from "../player/native-text";
 import { LANGUAGES, readLanguages } from "../store/languages";
 import type { App } from "./app";
+import { toKey } from "./keys";
 import { action, FocusList, followFocus, type Screen } from "./stack";
 
 interface Playable {
@@ -67,6 +68,8 @@ const SCRUB_IDLE_MS = 600;
 const SCRUB_RETRY_MS = 200;
 /** Presses closer than this count as one held key when the TV does not flag repeats. */
 const HOLD_GAP_MS = 150;
+/** A held arrow with no keyup after this long counts as released. */
+const HOLD_MAX_MS = 1_500;
 const CHROME_HIDE_MS = 5_000;
 
 function scrubStep(heldMs: number) {
@@ -195,6 +198,8 @@ export function playback(
   progress.tabIndex = -1;
   progress.setAttribute("role", "slider");
   progress.setAttribute("aria-label", "Position");
+  progress.setAttribute("aria-valuemin", "0");
+  progress.setAttribute("aria-valuemax", "100");
   const track = document.createElement("div");
   track.className = "player-progress-track";
   const fill = document.createElement("div");
@@ -212,7 +217,8 @@ export function playback(
   scrubDelta.className = "player-scrub-delta";
   scrubLabel.append(scrubTime, scrubDelta);
   head.append(thumb, scrubLabel);
-  track.append(ghost, fill);
+  // The preview paints above the played fill so a jump back stays visible.
+  track.append(fill, ghost);
   progress.append(track, head);
   timeline.append(elapsed, progress, remaining);
   const row = document.createElement("div");
@@ -292,9 +298,26 @@ export function playback(
   let hideTimer: ReturnType<typeof setTimeout> | undefined;
   /** A jump being prepared: presses move the target, one seek follows when they stop. */
   let scrub:
-    | { origin: number; target: number; heldSince: number; last: number }
+    | {
+        origin: number;
+        target: number;
+        direction: -1 | 1;
+        heldSince: number;
+        last: number;
+      }
     | undefined;
   let scrubTimer: ReturnType<typeof setTimeout> | undefined;
+  // Where the TV reports key releases, a held arrow seeks only once it is let go, however
+  // late its first repeat comes; without keyup the idle delay alone decides.
+  let keyupSeen = false;
+  let arrowDown = false;
+  const doc = element.ownerDocument;
+  const onKeyup = (event: KeyboardEvent) => {
+    keyupSeen = true;
+    const key = toKey(event);
+    if (key === "left" || key === "right") arrowDown = false;
+  };
+  doc.addEventListener("keyup", onKeyup);
 
   function showOpening(text: string, buttons: HTMLButtonElement[], index = 0) {
     overlay.hidden = false;
@@ -413,7 +436,11 @@ export function playback(
     if (!video.paused) {
       resumeAttempt++;
       video.pause();
-    } else resumeVideo();
+    } else {
+      resumeVideo();
+      // Resuming by pointer skips handleKey; the controls still fade out later.
+      scheduleHide();
+    }
   }
 
   function resumeVideo() {
@@ -451,6 +478,10 @@ export function playback(
       total > 0 ? Math.min(1, Math.max(0, time / total)) : 0;
     elapsed.textContent = clock(now);
     remaining.textContent = total > 0 ? `−${clock(total - now)}` : "";
+    progress.setAttribute(
+      "aria-valuenow",
+      String(Math.round(ratio(shown) * 100)),
+    );
     progress.setAttribute("aria-valuetext", clock(shown));
     fill.style.transform = `scaleX(${ratio(now)})`;
     head.style.transform = `translateX(${ratio(shown) * 100}%)`;
@@ -497,15 +528,21 @@ export function playback(
       updateNotice();
       return;
     }
-    const held = scrub && (repeat || now - scrub.last < HOLD_GAP_MS);
-    if (!scrub) scrub = { origin, target: origin, heldSince: now, last: now };
+    const held =
+      scrub?.direction === direction &&
+      (repeat || now - scrub.last < HOLD_GAP_MS);
+    if (!scrub)
+      scrub = { origin, target: origin, direction, heldSince: now, last: now };
+    // A turn the other way starts a fresh hold at the base step.
     else if (!held) scrub.heldSince = now;
+    scrub.direction = direction;
     const step = held ? scrubStep(now - scrub.heldSince) : JUMP_SECONDS;
     scrub.target = Math.min(
       range.end,
       Math.max(range.start, scrub.target + direction * step),
     );
     scrub.last = now;
+    arrowDown = true;
     if (bar.hidden || !onTimeline) showChrome("timeline");
     else scheduleHide();
     updateClock();
@@ -514,7 +551,7 @@ export function playback(
   }
 
   /** Seeks to the pending target, once any seek still in flight has landed. */
-  function commitScrub() {
+  function commitScrub(now = false) {
     clearTimeout(scrubTimer);
     scrubTimer = undefined;
     if (!scrub || disposed) return;
@@ -522,14 +559,33 @@ export function playback(
       cancelScrub();
       return;
     }
-    if (video.seeking || seekTarget !== undefined) {
-      scrubTimer = setTimeout(commitScrub, SCRUB_RETRY_MS);
+    const waiting =
+      !now && keyupSeen && arrowDown && Date.now() - scrub.last < HOLD_MAX_MS;
+    if (waiting || video.seeking || seekTarget !== undefined) {
+      scrubTimer = setTimeout(() => commitScrub(now), SCRUB_RETRY_MS);
       return;
     }
-    const { target } = scrub;
+    const { origin, target } = scrub;
     scrub = undefined;
-    if (target === video.currentTime) updateClock();
-    else seekTo(target);
+    // Presses that cancel each other out leave playback where it is.
+    if (Math.abs(target - origin) < 0.5) {
+      updateClock();
+      return;
+    }
+    // The reachable range may have changed since the presses.
+    const ranges = video.seekable;
+    if (!ranges.length) {
+      playbackNote = "Le saut n’est pas disponible pour cette vidéo.";
+      updateNotice();
+      updateClock();
+      return;
+    }
+    seekTo(
+      Math.min(
+        ranges.end(ranges.length - 1),
+        Math.max(ranges.start(0), target),
+      ),
+    );
   }
 
   function cancelScrub() {
@@ -1470,7 +1526,7 @@ export function playback(
         return true;
       }
       if (key === "ok" && onTimeline) {
-        if (scrub) commitScrub();
+        if (scrub) commitScrub(true);
         else togglePause();
         return true;
       }
@@ -1487,6 +1543,7 @@ export function playback(
       clearWatchdog();
       clearTimeout(hideTimer);
       clearTimeout(scrubTimer);
+      doc.removeEventListener("keyup", onKeyup);
       inventory.abort();
       reader?.close();
       native?.dispose();
@@ -1563,9 +1620,19 @@ export function playback(
         : "La vidéo n’est pas accessible.",
     );
   });
-  video.addEventListener("ended", () =>
-    fail("Lecture terminée.", () => restart(), true),
-  );
+  video.addEventListener("ended", () => {
+    // A jump back asked for just before the end plays from there instead of ending.
+    if (scrub && scrub.target < video.currentTime - 1) {
+      const { target } = scrub;
+      clearTimeout(scrubTimer);
+      scrubTimer = undefined;
+      scrub = undefined;
+      seekTo(target);
+      resumeVideo();
+      return;
+    }
+    fail("Lecture terminée.", () => restart(), true);
+  });
 
   return screen;
 }

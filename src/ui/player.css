@@ -99,7 +99,12 @@
   left: 0;
   right: 0;
   padding: var(--layout-margin) var(--layout-inline) var(--space-6);
-  background: linear-gradient(rgb(var(--scrim) / 80%), rgb(var(--scrim) / 0%));
+  /* Dark across the title line, fading only through the padding below it. */
+  background: linear-gradient(
+    rgb(var(--scrim) / 84%),
+    rgb(var(--scrim) / 74%) 50%,
+    rgb(var(--scrim) / 0%)
+  );
 }
 
 .player-title {

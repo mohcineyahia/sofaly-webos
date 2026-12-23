@@ -928,6 +928,66 @@ test("Left and Right on the video prepare one jump that seeks when presses stop"
   expect(document.activeElement).toBe(video);
 });
 
+test("a turn the other way restarts at the base step, and presses that cancel out never seek", async () => {
+  const { screen, video, press, seeked } = mounted([track("fr", "FR", true)]);
+  Object.defineProperty(video, "seekable", {
+    get: () => ({ length: 1, start: () => 0, end: () => 7200 }),
+  });
+  await vi.advanceTimersByTimeAsync(50);
+  const progress = screen.element.querySelector(".player-progress")!;
+  const label = () =>
+    screen.element.querySelector(".player-scrub")?.textContent;
+  press("right");
+  for (let i = 0; i < 20; i++) {
+    await vi.advanceTimersByTimeAsync(100);
+    press("right", true);
+  }
+  expect(label()).toBe("5:30+5:30");
+  expect(progress.getAttribute("aria-valuenow")).toBe("5");
+  await vi.advanceTimersByTimeAsync(100);
+  press("left");
+  expect(label()).toBe("5:20+5:20");
+  press("ok");
+  expect(video.currentTime).toBe(320);
+  seeked(320);
+  // Playback moves on while Right then Left bring the target back to its start.
+  press("right");
+  video.currentTime = 321;
+  await vi.advanceTimersByTimeAsync(300);
+  press("left");
+  await vi.advanceTimersByTimeAsync(600);
+  expect(video.currentTime).toBe(321);
+});
+
+test("where the TV sends keyup, a held arrow seeks once on release even with a late first repeat", async () => {
+  const { video, press } = mounted([track("fr", "FR", true)]);
+  await vi.advanceTimersByTimeAsync(50);
+  const keyup = (key: string) =>
+    document.dispatchEvent(new KeyboardEvent("keyup", { key }));
+  keyup("Enter");
+  press("right");
+  await vi.advanceTimersByTimeAsync(700);
+  expect(video.currentTime).toBe(0);
+  press("right", true);
+  await vi.advanceTimersByTimeAsync(700);
+  expect(video.currentTime).toBe(0);
+  keyup("ArrowRight");
+  await vi.advanceTimersByTimeAsync(200);
+  expect(video.currentTime).toBe(20);
+});
+
+test("a jump back asked for just before the end plays from there instead of ending", async () => {
+  const { video, press } = mounted([track("fr", "FR", true)]);
+  await vi.advanceTimersByTimeAsync(50);
+  video.currentTime = 119.8;
+  press("left");
+  video.currentTime = 120;
+  video.dispatchEvent(new Event("ended"));
+  expect(video.currentTime).toBe(109.8);
+  expect(video.paused).toBe(false);
+  expect(document.body.textContent).not.toContain("Revoir");
+});
+
 test("the controls hide after 5 s of playback but stay while paused", async () => {
   const { screen, video, press } = mounted([track("fr", "FR", true)]);
   await vi.advanceTimersByTimeAsync(50);
@@ -949,6 +1009,10 @@ test("the controls hide after 5 s of playback but stay while paused", async () =
   await vi.advanceTimersByTimeAsync(10_000);
   expect(chrome.hidden).toBe(false);
   expect(focused()).toBe("Reprendre");
+  // Resuming with a pointer click still lets the controls fade out.
+  (document.activeElement as HTMLElement).click();
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(chrome.hidden).toBe(true);
 });
 
 test("multiple main tracks with no matching language wait for an explicit choice", async () => {

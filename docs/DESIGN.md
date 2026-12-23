@@ -76,7 +76,7 @@ Sofaly bundles **Geist** (variable, Latin subset, SIL Open Font License), inline
 ## Player
 
 - The video owns the screen. OK, Blue or a colour key brings up the chrome: the title over a top scrim, then sober Pause, Audio, Subtitles and Timing pills above a slim timeline (elapsed, track, remaining) over a bottom scrim. The chrome paints under captions and notices, and its bottom block stays below the caption line.
-- Left/Right on the bare video or the timeline move a jump target by 10 s per press; a held key speeds up (30 s, then 60 s per repeat). A label above the playhead shows the target time and the distance while the buttons step aside, and one seek follows 600 ms after the presses stop, or at once on OK. Back first drops a pending target, then hides the chrome.
+- Left/Right on the bare video or the timeline move a jump target by 10 s per press; a held key speeds up (30 s, then 60 s per repeat) and a turn the other way starts again at 10 s. A label above the playhead shows the target time and the distance while the buttons step aside, and a lighter preview segment spans from the position to the target in both directions. One seek follows 600 ms after the presses stop (after the key release where the TV reports it), or at once on OK. Back first drops a pending target, then hides the chrome.
 - While the video plays, the chrome hides after 5 s without a press; paused, it stays. It fades in (opacity only).
 - The progress fill is terracotta; the focused timeline thickens and rings its cream playhead in gold.
 
