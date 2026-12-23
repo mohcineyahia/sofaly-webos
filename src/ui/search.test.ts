@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { expect, test, vi } from "vitest";
+import type { Movie } from "../api/catalog";
 import { detailFixture, expectFocus } from "./detail-fixture";
 import { home } from "./home";
 import { movieDetail } from "./movie";
@@ -129,6 +130,49 @@ test.each([false, true])(
     }
   },
 );
+
+test("native focus on a passed result redraws the row so the poster shows", async () => {
+  const { app, fake } = await detailFixture();
+  const press = app.stack.handleKey.bind(app.stack);
+  try {
+    fake.override("get_vod_streams", {
+      body: [film, { ...film, stream_id: 16, name: "|FR| Éclipse totale" }],
+    });
+    fake.override("get_series", { body: [] });
+    app.stack.push(
+      home(app, {
+        openSection: (owner, kind) =>
+          section(owner, kind, {
+            open: (title: Title) => movieDetail(owner, title as Movie),
+          }),
+      }),
+    );
+    await expectFocus("Voir la fiche");
+    press("left");
+    press("down");
+    press("ok");
+    await expectFocus("Tout");
+    press("up");
+    press("up");
+    press("up");
+    expect(focused()).toBe("Recherche");
+    press("ok");
+    press("ok");
+    typePrefix("l", "i", "p", "Terminé");
+    press("down");
+    press("right");
+    expect(position()).toBe("2 sur 2");
+    const passed = document.querySelector<HTMLElement>(
+      '.search .tile[data-index="0"]',
+    )!;
+    expect(passed.classList.contains("is-past")).toBe(true);
+    passed.focus();
+    expect(passed.classList.contains("is-past")).toBe(false);
+    expect(position()).toBe("1 sur 2");
+  } finally {
+    await fake.close();
+  }
+});
 
 test("a failed retry removes the final ambiguous title from Search and the section", async () => {
   const { app, fake } = await detailFixture();

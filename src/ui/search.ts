@@ -98,7 +98,12 @@ export function search(
     else if (target === retry) zone = "retry";
     else if (row && target.dataset.index) {
       zone = "results";
-      row.index = Number(target.dataset.index);
+      const at = Number(target.dataset.index);
+      // Redraw so the newly focused poster is not left faded or off its slot.
+      if (row.index !== at) {
+        row.index = at;
+        row.focus();
+      }
       followResult();
     }
   });

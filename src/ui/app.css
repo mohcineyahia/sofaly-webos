@@ -189,14 +189,17 @@
   position: relative;
 }
 
-/* A fixed header height keeps the results row in place while the status wraps. */
+/*
+ * The header keeps the results row in place while the status wraps; it only grows when
+ * Retry and a two-line status are shown together.
+ */
 .search-header {
   flex: none;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-2);
-  height: 360px;
+  min-height: 360px;
   box-sizing: border-box;
   padding: var(--space-3) var(--safe-x) 0 var(--content-x);
 }
