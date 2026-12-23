@@ -30,14 +30,16 @@ import {
 } from "../player/native-text";
 import { LANGUAGES, readLanguages } from "../store/languages";
 import type { App } from "./app";
+import type { PlaybackTest, PlaybackWatch } from "./mkv-test";
 import { action, FocusList, followFocus, type Screen } from "./stack";
 
-interface Playable {
+export interface Playable {
   title: string;
   type: "movie" | "series";
   id: Ref;
   extension: string;
   textSources: TextSources;
+  mkvTest?: PlaybackTest;
 }
 
 type Channel = "audio" | "subtitles";
@@ -174,6 +176,7 @@ export function playback(
   let viewerSelectedText = false;
   let captionSuspended = false;
   let unrequestedSeeks = 0;
+  let testWatch: PlaybackWatch | undefined;
 
   /** After a viewer's seek the TV may hide its text: turn it back on once. */
   function reapplyNative() {
@@ -223,6 +226,8 @@ export function playback(
     if (disposed || phase === "terminal") return;
     phase = "terminal";
     clearWatchdog();
+    // A closed connection may also look like an end, long before the real one.
+    testWatch?.stopped(ended && !(video.duration - video.currentTime > 5));
     retire("audio");
     retire("subtitles");
     const active = panel;
@@ -281,6 +286,7 @@ export function playback(
 
   function togglePause() {
     if (!video.paused) {
+      testWatch?.disturb();
       resumeAttempt++;
       video.pause();
     } else resumeVideo();
@@ -328,6 +334,7 @@ export function playback(
   }
 
   function seekTo(target: number) {
+    testWatch?.disturb();
     playbackNote = "";
     updateNotice();
     seekTarget = target;
@@ -869,7 +876,9 @@ export function playback(
         : "";
       diagnostic.textContent = `${trackDiagnostic(video, item.textSources)} · conteneur ${/^[a-z0-9]{1,5}$/.test(item.extension) ? item.extension : "?"} · natif ${native?.status ?? "inactif"}${nativeLanguages}${native?.detail ? ` · ${native.detail}` : ""} · sauts non demandés ${unrequestedSeeks}`;
     };
+    const testLine = document.createElement("p");
     content.append(heading, info, diagnostic, buttons);
+    if (name === "subtitles" && item.mkvTest) diagnostic.after(testLine);
     layer.append(content);
     const list = new FocusList([]);
     type TrackOption =
@@ -880,6 +889,7 @@ export function playback(
       | "off"
       | "preferred"
       | "native-retry"
+      | "mkv-test"
       | "back";
     const trackOptions = new WeakMap<HTMLElement, TrackOption>();
     const trackOption = (button: HTMLButtonElement, key: TrackOption) => {
@@ -989,6 +999,19 @@ export function playback(
                 refresh(true);
               }),
               "native-retry",
+            ),
+          );
+        const test = item.mkvTest;
+        testLine.textContent = test?.line ?? "";
+        if (test?.ready && !video.paused)
+          next.push(
+            trackOption(
+              action("Test MKV : lire pendant la lecture", () => {
+                testWatch = test.start(video, () => {
+                  if (panel?.name === "subtitles") panel.refresh();
+                });
+              }),
+              "mkv-test",
             ),
           );
       } else if (subtitles?.kind === "native") {
@@ -1123,6 +1146,7 @@ export function playback(
     },
     dispose() {
       disposed = true;
+      testWatch?.dispose();
       clearWatchdog();
       inventory.abort();
       native?.dispose();

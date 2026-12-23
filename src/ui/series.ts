@@ -8,7 +8,8 @@ import {
 import { XtreamError } from "../api/errors";
 import type { App } from "./app";
 import { detailRequest, detailView } from "./detail";
-import { playback } from "./playback";
+import { mkvTest } from "./mkv-test";
+import { playback, type Playable } from "./playback";
 import { FocusList, action, type Screen } from "./stack";
 
 function seasonLabel(season: Season) {
@@ -66,11 +67,33 @@ export function seriesDetail(app: App, series: Series): Screen {
     return !!details && view.summary.scrollHeight > view.summary.clientHeight;
   }
 
+  function playable(season: Season, episode: Episode): Playable | null {
+    return episode.extension
+      ? {
+          title: `${view.heading.textContent} — ${seasonLabel(season)} — ${episodeLabel(episode)}`,
+          type: "series",
+          id: episode.id,
+          extension: episode.extension,
+          textSources: episode.textSources,
+        }
+      : null;
+  }
+
+  function testable() {
+    const season = applied === null ? undefined : details?.seasons[applied];
+    const episode = season?.episodes?.[episodes.index];
+    const item = season && episode && playable(season, episode);
+    return item?.extension.toLowerCase() === "mkv" ? item : null;
+  }
+
   function updateSummaryCue() {
-    summaryCue.hidden = !readingSummary && (inEpisodes || !summaryOverflows());
+    const hint = inEpisodes
+      ? testable() && "Bleu : test MKV"
+      : summaryOverflows() && "Haut : lire le résumé";
+    summaryCue.hidden = !readingSummary && !hint;
     summaryCue.textContent = readingSummary
       ? "Haut / Bas : défiler · OK ou Retour : quitter le résumé"
-      : "Haut : lire le résumé";
+      : hint || "";
   }
 
   function focusSeason() {
@@ -101,7 +124,8 @@ export function seriesDetail(app: App, series: Series): Screen {
         episodes.index = rank;
         episodeVisits.set(season.number, episode.id);
         episodes.focus();
-        if (!episode.extension) {
+        const item = playable(season, episode);
+        if (!item) {
           view.status.set({
             kind: "notice",
             message: "Le format de cet épisode est inconnu.",
@@ -109,15 +133,7 @@ export function seriesDetail(app: App, series: Series): Screen {
           return;
         }
         view.status.set(null);
-        app.stack.push(
-          playback(app, {
-            title: `${view.heading.textContent} — ${seasonLabel(season)} — ${episodeLabel(episode)}`,
-            type: "series",
-            id: episode.id,
-            extension: episode.extension,
-            textSources: episode.textSources,
-          }),
-        );
+        app.stack.push(playback(app, item));
       }),
     );
     const lastVisited = episodeVisits.get(season.number);
@@ -206,6 +222,11 @@ export function seriesDetail(app: App, series: Series): Screen {
         return false;
       }
       if (inEpisodes) {
+        const item = key === "blue" && testable();
+        if (item) {
+          app.stack.push(mkvTest(app, item));
+          return true;
+        }
         if (key === "back" || (key === "up" && episodes.index === 0)) {
           focusSeason();
           return true;
@@ -218,6 +239,7 @@ export function seriesDetail(app: App, series: Series): Screen {
           if (moved && appliedSeason && episode) {
             episodeVisits.set(appliedSeason.number, episode.id);
             view.status.set(null);
+            updateSummaryCue();
           }
           return moved;
         }
