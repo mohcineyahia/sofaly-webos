@@ -175,16 +175,67 @@
   min-width: 0;
 }
 
-.search,
-.search-results {
+/* Search (R2): the query and its status above one row of result posters and a footer. */
+
+.search {
+  display: flex;
+  flex-direction: column;
+  padding: var(--layout-margin) 0 0;
+  overflow: hidden;
+  overflow: clip;
+}
+
+.search > :not(.ambient) {
+  position: relative;
+}
+
+/* A fixed header height keeps the results row in place while the status wraps. */
+.search-header {
+  flex: none;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-2);
+  height: 360px;
+  box-sizing: border-box;
+  padding: var(--space-3) var(--safe-x) 0 var(--content-x);
 }
 
-.search button {
-  max-width: 100%;
+.search-field {
+  justify-content: flex-start;
+  width: 960px;
+  margin-top: var(--space-1);
+  font-weight: 500;
+}
+
+.search-field.is-empty:not(:focus) {
+  color: var(--color-text-muted);
+}
+
+.search-header > [hidden] {
+  display: none;
+}
+
+.search-results {
+  flex: none;
+  height: 450px;
+}
+
+.search-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  height: var(--layout-footer);
+  padding: 0 var(--safe-x) 0 var(--content-x);
+}
+
+.search-footer[hidden] {
+  display: none;
+}
+
+.search-footer .caption {
+  flex: none;
 }
 
 /* Long labels truncate inside the control, so its focus ring is never clipped. */

@@ -18,6 +18,10 @@ function typePrefix(...labels: string[]) {
 }
 
 const focused = () => document.activeElement?.textContent;
+const focusedTitle = () =>
+  document.activeElement?.querySelector(".tile-label")?.textContent;
+const position = () =>
+  document.querySelector(".search-footer .caption")?.textContent;
 const status = () =>
   document.querySelector(".search .status-message")?.textContent;
 
@@ -70,8 +74,8 @@ test.each([false, true])(
       );
       press("left");
       for (const [result, detail, oppositeAction] of [
-        ["Film : |FR| Éclipse boréale", "Lire", "get_series"],
-        ["Série : |EN| Éclipse australe", "Bonus", "get_vod_streams"],
+        ["FR Éclipse boréale", "Lire", "get_series"],
+        ["EN Éclipse australe", "Bonus", "get_vod_streams"],
       ]) {
         const oppositeReads = fake.received(oppositeAction);
         // The Home menu leads to Films, then Séries.
@@ -102,14 +106,15 @@ test.each([false, true])(
           document.activeElement?.querySelector(".label-clip")?.textContent,
         ).toBe("lip");
         press("down");
-        expect(focused()).toBe(result);
-        expect(status()).toContain("1–1 / 1");
+        expect(focusedTitle()).toBe(result);
+        expect(status()).toContain("1 titre trouvé.");
+        expect(position()).toBe("1 sur 1");
         if (categoryOnly)
           expect(status()).toContain("liste complète non confirmée");
         press("ok");
         await expectFocus(detail);
         press("back");
-        expect(focused()).toBe(result);
+        expect(focusedTitle()).toBe(result);
         press("back");
         expect(focused()).toBe("Recherche");
         press("back");
@@ -150,8 +155,11 @@ test("a failed retry removes the final ambiguous title from Search and the secti
     press("ok");
     press("ok");
     typePrefix("s", "Terminé");
+    // Retry sits under the status, above the results.
     press("down");
-    expect(focused()).toBe("Série : Série A");
+    expect(focused()).toBe("Réessayer le chargement");
+    press("down");
+    expect(focusedTitle()).toBe("Série A");
 
     fake.override("get_series", (id) => ({
       body:
@@ -162,13 +170,13 @@ test("a failed retry removes the final ambiguous title from Search and the secti
               { series_id: "2", name: "Série B" },
             ],
     }));
-    press("down");
+    press("up");
     press("ok");
     await vi.waitFor(() =>
       expect(status()).toBe("Le catalogue est indisponible."),
     );
     expect(document.querySelector(".search")?.textContent).not.toContain(
-      "Série : Série A",
+      "Série A",
     );
     press("back");
     expect(focused()).toBe("Recherche");
@@ -182,7 +190,7 @@ test("a failed retry removes the final ambiguous title from Search and the secti
 });
 
 test.each([false, true])(
-  "a retry preserves a result moved to another page while detail is open (%s)",
+  "a retry preserves a result moved along the row while detail is open (%s)",
   async (openDetail) => {
     const { app, fake } = await detailFixture();
     const press = app.stack.handleKey.bind(app.stack);
@@ -212,7 +220,8 @@ test.each([false, true])(
       press("ok");
       typePrefix("s", "Terminé");
       press("down");
-      expect(focused()).toBe("Série : Série A");
+      press("down");
+      expect(focusedTitle()).toBe("Série A");
       fake.override("get_series", {
         delayMs: 200,
         body: [
@@ -223,19 +232,20 @@ test.each([false, true])(
           category,
         ],
       });
-      press("down");
-      press("ok");
       press("up");
+      press("ok");
+      press("down");
       if (openDetail) {
         press("ok");
         await expectFocus("Bonus");
       }
-      await vi.waitFor(() => expect(status()).toContain("7–8 / 8"));
+      await vi.waitFor(() => expect(status()).toContain("8 titres trouvés."));
+      expect(position()).toBe("8 sur 8");
       if (openDetail) {
         expect(focused()).toBe("Bonus");
         press("back");
       }
-      expect(focused()).toBe("Série : Série A");
+      expect(focusedTitle()).toBe("Série A");
       press("back");
       expect(focused()).toBe("Recherche");
       press("right");
@@ -250,7 +260,15 @@ test.each([false, true])(
       expect(status()).not.toContain("n’ont pas pu être actualisées");
       press("ok");
       typePrefix("s", "Terminé");
-      expect(status()).toContain("1–6 / 8");
+      expect(status()).toContain("8 titres trouvés.");
+      expect(position()).toBe("1 sur 8");
+      press("down");
+      expect(press("left")).toBe(false);
+      expect(press("right")).toBe(true);
+      expect(position()).toBe("2 sur 8");
+      expect(focusedTitle()).toBe(
+        document.querySelector(".search-footer .footer-title")?.textContent,
+      );
     } finally {
       await fake.close();
     }
