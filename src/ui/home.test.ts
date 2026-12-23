@@ -412,12 +412,93 @@ test("a failed section leaves the other's rows with a retry, and Retry restores 
   expect(document.querySelector(".home-notice")?.textContent).toContain(
     "Séries",
   );
+  // Retry keeps the rows on screen and their places.
+  press("down", "right", "right", "up");
   loads.series = async () => SERIES;
   press("ok");
+  expect(headings()).toContain("FR DrameFilms");
   await vi.waitFor(() => expect(headings()).toContain("PolicierSéries"));
+  expect(focused().textContent).toBe("Film 3");
   expect(library.load).toHaveBeenLastCalledWith(
     "series",
     expect.objectContaining({ refresh: true }),
+  );
+});
+
+test("a reload interrupted by another screen keeps the rows and their places", async () => {
+  loads.series = async () => ({ ...SERIES, savedAt: NOW - 25 * 3_600_000 });
+  const openAccount = vi.fn(() => child("Compte"));
+  const press = await start({ openAccount });
+  press("down", "right", "right");
+  expect(focused().textContent).toBe("Film 3");
+  // Returning reloads the stale list quietly; another screen's request interrupts it.
+  let interrupt = true;
+  loads.movies = async () => {
+    if (!interrupt) return MOVIES;
+    interrupt = false;
+    throw new XtreamError("canceled");
+  };
+  loads.series = async () => SERIES;
+  library.load.mockClear();
+  app.stack.push(openAccount());
+  press("back");
+  await vi.waitFor(() => expect(library.load).toHaveBeenCalledTimes(4));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(headings()).toContain("PolicierSéries");
+  expect(focused().textContent).toBe("Film 3");
+});
+
+test("a refusal ends the session at once and stops the other request", async () => {
+  let other: AbortSignal | undefined;
+  loads.movies = (options) => {
+    other = options?.signal;
+    return new Promise(() => {});
+  };
+  loads.series = async () => {
+    throw new XtreamError("refused");
+  };
+  app.stack.push(home(app, { now: () => NOW }));
+  await vi.waitFor(() => expect(app.sessionRefused).toHaveBeenCalledOnce());
+  expect(other?.aborted).toBe(true);
+});
+
+test("categories left out of an arrived list earn the notice and Retry", async () => {
+  loads.movies = async () => ({
+    ...MOVIES,
+    categoryError: new XtreamError("unavailable"),
+  });
+  await start();
+  expect(headings()).toContain("FR DrameFilms");
+  expect(document.querySelector(".home-notice")?.textContent).toContain(
+    "Films : certaines catégories n’ont pas pu être chargées.",
+  );
+});
+
+test("the All row's Tout voir opens the section on All", async () => {
+  loads.series = async () => ({ ...SERIES, categories: null });
+  const openSection = vi.fn((_app: App, kind: string) => child(kind));
+  const press = await start({ openSection });
+  expect(headings()).toEqual([
+    "FR DrameFilms",
+    "Toutes les séries",
+    "ThrillerFilms",
+  ]);
+  press("down", "down", "right", "right", "right");
+  expect(focused().textContent).toBe("Tout voir3 titres");
+  press("ok");
+  expect(openSection).toHaveBeenCalledWith(app, "series", null);
+});
+
+test("the hero shows the list poster while its details load", async () => {
+  const library = app.library;
+  app.library = (() => ({
+    ...library(),
+    movieDetails: () => new Promise(() => {}),
+    seriesDetails: () => new Promise(() => {}),
+  })) as unknown as App["library"];
+  await start();
+  expect(document.querySelector(".hero-poster")?.getAttribute("src")).toMatch(
+    /^https:\/\/art\.invalid\/(movie|series)-\d+\.jpg$/,
   );
 });
 

@@ -24,6 +24,7 @@ afterAll(() => fake.close());
 async function open(
   account: keyof typeof FAKE_ACCOUNTS,
   onOpen?: (title: Title) => void,
+  category?: string | null,
 ) {
   const storage = new MemoryStorage();
   await replaceAccount(
@@ -46,6 +47,7 @@ async function open(
       onOpen?.(title);
       return testLayer(`Fiche : ${title.name ?? ""}`);
     },
+    category,
   });
   app.stack.push(screen);
   return { app, screen };
@@ -84,6 +86,14 @@ test("loading focuses Cancel, then All with the coverage stated", async () => {
   // Right from the menu restores the last focused poster.
   press(app, "right");
   expect(focused().dataset.index).toBe("1");
+});
+
+test("Home's All row opens All with focus on its first poster", async () => {
+  const { app } = await open("large", undefined, null);
+  await vi.waitFor(() => expect(focused().dataset.index).toBe("0"));
+  press(app, "back");
+  expect(focused().textContent).toBe("Tout");
+  expect(focused().getAttribute("aria-pressed")).toBe("true");
 });
 
 test("OK on a category applies it and focuses its first poster; Back returns one level at a time", async () => {

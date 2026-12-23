@@ -132,6 +132,8 @@ export class Hero {
   private picks: HeroPick[] = [];
   private index = 0;
   private front = 0;
+  /** Set once the current pick's backdrop is up, so a late poster stays hidden. */
+  private backdropShown = false;
   private timer: ReturnType<typeof setInterval> | undefined;
 
   constructor(private readonly options: HeroOptions) {
@@ -256,6 +258,8 @@ export class Hero {
     }
     this.wash.show(pick.title.poster);
     this.hideArt();
+    // The list poster stands in while the details load; a loaded backdrop replaces it.
+    this.showPoster(pick);
     void this.info(pick).then((info) => {
       if (!this.showing(pick)) return;
       if (info) {
@@ -299,6 +303,7 @@ export class Hero {
   private hideArt() {
     this.backdrops.forEach((image) => image.classList.remove("is-shown"));
     this.poster.classList.remove("is-shown");
+    this.backdropShown = false;
   }
 
   /** Whether `pick` is still the title in front (picks are replaced on refresh). */
@@ -308,21 +313,18 @@ export class Hero {
 
   private showArt(pick: HeroPick, backdrop: string | null) {
     const address = safeArtwork(backdrop);
-    if (!address) {
-      this.showPoster(pick);
-      return;
-    }
+    // Without a backdrop, or when it fails to load, the poster already shown stays.
+    if (!address) return;
     const image = this.backdrops[1 - this.front];
     image.onload = () => {
       if (!this.showing(pick)) return;
       image.classList.add("is-shown");
       this.backdrops[this.front].classList.remove("is-shown");
       this.front = 1 - this.front;
+      this.backdropShown = true;
+      this.poster.classList.remove("is-shown");
     };
-    // A backdrop that fails to load falls back to the poster treatment.
-    image.onerror = () => {
-      if (this.showing(pick)) this.showPoster(pick);
-    };
+    image.onerror = null;
     image.src = address;
   }
 
@@ -330,7 +332,8 @@ export class Hero {
     const poster = safeArtwork(pick.title.poster);
     if (!poster) return;
     this.poster.onload = () => {
-      if (this.showing(pick)) this.poster.classList.add("is-shown");
+      if (this.showing(pick) && !this.backdropShown)
+        this.poster.classList.add("is-shown");
     };
     this.poster.src = poster;
   }

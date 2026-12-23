@@ -27,9 +27,10 @@ export interface SectionOptions {
   open?: (title: Title) => Screen;
   /**
    * Category to open on, with focus on its first poster (Home's "Tout voir"). All is
-   * applied instead when the category is missing or empty.
+   * applied instead when the category is missing or empty; null asks for All itself,
+   * still with focus on its first poster.
    */
-  category?: Ref;
+  category?: Ref | null;
   /** Menu destinations; an entry without one is left out of the menu. */
   openSection?: (app: App, kind: Kind) => Screen;
   openAccount?: (app: App) => Screen;
@@ -263,10 +264,13 @@ export function section(
       const wanted =
         options.category === undefined
           ? -1
-          : categories.findIndex((item) => item?.id === options.category);
+          : options.category === null
+            ? 0
+            : categories.findIndex((item) => item?.id === options.category);
       if (
-        wanted > 0 &&
-        app.library().titlesIn(result, categories[wanted]!.id).length > 0
+        wanted === 0 ||
+        (wanted > 0 &&
+          app.library().titlesIn(result, categories[wanted]!.id).length > 0)
       )
         apply(wanted, true);
       else apply(0, false);

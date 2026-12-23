@@ -76,7 +76,7 @@ function openTitle(app: App, kind: Section, title: Movie | Series): Screen {
     : seriesDetail(app, title as Series);
 }
 
-function openSection(app: App, kind: Section, category?: Ref): Screen {
+function openSection(app: App, kind: Section, category?: Ref | null): Screen {
   return section(app, kind, {
     open: (title) => openTitle(app, kind, title),
     category,

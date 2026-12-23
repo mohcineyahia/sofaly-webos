@@ -25,8 +25,11 @@ export interface PersonalRow {
  * destination opens a short placeholder that names the entry.
  */
 export interface HomeOptions {
-  /** Opens a section, on one of its categories for a row's "Tout voir". */
-  openSection?: (app: App, section: Section, category?: Ref) => Screen;
+  /**
+   * Opens a section, on one of its categories for a row's "Tout voir", or on All with
+   * the first poster focused when `category` is null.
+   */
+  openSection?: (app: App, section: Section, category?: Ref | null) => Screen;
   openAccount?: (app: App) => Screen;
   openLanguages?: (app: App) => Screen;
   /** Builds the detail screen of a title; without it OK on a poster does nothing. */
@@ -159,7 +162,7 @@ export function home(app: App, options: HomeOptions = {}): Screen {
   });
 
   const open = (next: Screen) => app.stack.push(next);
-  const openSection = (kind: Kind, category?: Ref) =>
+  const openSection = (kind: Kind, category?: Ref | null) =>
     open(
       options.openSection?.(app, kind, category) ??
         placeholder(app, SECTION_NAMES[kind]),
@@ -181,7 +184,9 @@ export function home(app: App, options: HomeOptions = {}): Screen {
   element.append(hero.stage, column, rail.element);
 
   const shelves: Partial<Record<Kind, Shelf<Kind>>> = {};
-  let failed: { kind: Kind; error: XtreamError } | null = null;
+  // A section that failed, or whose shelf arrived without some categories (`partial`).
+  let failed: { kind: Kind; error: XtreamError; partial: boolean } | null =
+    null;
   let lines: Line[] = [];
   let tops: number[] = [];
   let line = 0;
@@ -217,7 +222,7 @@ export function home(app: App, options: HomeOptions = {}): Screen {
   const screen: Screen = {
     element,
     show() {
-      if (!started || (interrupted && !loading)) {
+      if (!started || (interrupted && !loading && !hasRows())) {
         started = true;
         interrupted = false;
         void load(false);
@@ -226,7 +231,12 @@ export function home(app: App, options: HomeOptions = {}): Screen {
       if (options.personal && Object.keys(shelves).length > 0) build();
       if (zone === "menu") rail.focus();
       else focusLine();
-      if (!loading && stale()) void load(true, true);
+      // Rows on screen stay, each in its place, while their lists load again.
+      if (!loading && (interrupted || stale())) {
+        const refresh = stale();
+        interrupted = false;
+        void load(refresh, true);
+      }
     },
     handleKey,
     dispose() {
@@ -241,6 +251,10 @@ export function home(app: App, options: HomeOptions = {}): Screen {
       const age = now() - shelf.savedAt;
       return !(age >= 0 && age < FRESH_MS);
     });
+  }
+
+  function hasRows(): boolean {
+    return lines.some((item) => item.row);
   }
 
   /**
@@ -263,11 +277,26 @@ export function home(app: App, options: HomeOptions = {}): Screen {
       setLines([leadLine("status", status.element, () => status.focus())]);
       if (app.stack.isTop(screen) && zone === "content") focusLine();
     }
-    const results = await Promise.allSettled(
-      KINDS.map((kind) =>
-        app.library().load(kind, { signal: controller.signal, refresh }),
-      ),
+    // A refusal ends the session as soon as it arrives, stopping the other request.
+    const requests = KINDS.map((kind) =>
+      app
+        .library()
+        .load(kind, { signal: controller.signal, refresh })
+        .catch((error: unknown) => {
+          if (
+            error instanceof XtreamError &&
+            error.kind === "refused" &&
+            !controller.signal.aborted &&
+            app.stack.contains(screen)
+          ) {
+            controller.abort();
+            loading = null;
+            app.sessionRefused();
+          }
+          throw error;
+        }),
     );
+    const results = await Promise.allSettled(requests);
     if (controller.signal.aborted || !app.stack.contains(screen)) return;
     loading = null;
     const errors = results.map((result) =>
@@ -277,10 +306,6 @@ export function home(app: App, options: HomeOptions = {}): Screen {
           : new XtreamError("invalid")
         : null,
     );
-    if (errors.some((error) => error?.kind === "refused")) {
-      app.sessionRefused();
-      return;
-    }
     if (errors.some((error) => error?.kind === "canceled")) {
       interrupted = true;
       if (app.stack.isTop(screen)) screen.show();
@@ -290,17 +315,28 @@ export function home(app: App, options: HomeOptions = {}): Screen {
       if (result.status === "fulfilled")
         shelves[result.value.kind] = result.value;
     });
-    // A refresh that failed over a kept list still earns the notice and Retry (C4).
+    // A refresh that failed over a kept list, or categories left out of the one that
+    // arrived, still earn the notice and Retry (C4).
     const problems = results.map((result, i) =>
-      result.status === "fulfilled" ? result.value.refreshError : errors[i],
+      result.status === "fulfilled"
+        ? (result.value.refreshError ?? result.value.categoryError ?? null)
+        : errors[i],
     );
     const index = problems.findIndex((error) => error !== null);
     if (Object.keys(shelves).length === 0) {
       showStatus(failureMessage(problems[index]), () => void load(true));
       return;
     }
+    const result = results[index];
     failed =
-      index >= 0 ? { kind: KINDS[index], error: problems[index]! } : null;
+      index >= 0
+        ? {
+            kind: KINDS[index],
+            error: problems[index]!,
+            partial:
+              result.status === "fulfilled" && !result.value.refreshError,
+          }
+        : null;
     build();
   }
 
@@ -340,10 +376,26 @@ export function home(app: App, options: HomeOptions = {}): Screen {
     }
 
     if (failed) {
-      const retry = () => void load(true);
+      // Retry keeps the rows and their places; only the notice shows the wait.
+      const retry = () => {
+        notice.set({
+          kind: "loading",
+          cancel: () => {
+            loading?.abort();
+            loading = null;
+            build();
+          },
+        });
+        notice.focus();
+        void load(true, true);
+      };
       notice.set({
         kind: "error",
-        message: `${SECTION_NAMES[failed.kind]} : ${failureMessage(failed.error)}`,
+        message: `${SECTION_NAMES[failed.kind]} : ${
+          failed.partial
+            ? "certaines catégories n’ont pas pu être chargées."
+            : failureMessage(failed.error)
+        }`,
         retry,
         leave: retry,
       });
@@ -419,7 +471,7 @@ export function home(app: App, options: HomeOptions = {}): Screen {
       open: (title) => openTitle(item.kind, title),
       more: {
         total: item.titles.length,
-        open: () => openSection(item.kind, item.category?.id),
+        open: () => openSection(item.kind, item.category?.id ?? null),
       },
       missing,
     });
