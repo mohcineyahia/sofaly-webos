@@ -106,6 +106,17 @@ test("text stored with zlib or a shared prefix is restored, encryption is not at
   )!;
   expect(await unpackText(Buffer.from(text.slice(4)), prefix)).toBe(text);
 
+  // A few KiB may hold far more: the size limit applies to what comes out.
+  const most = "é".repeat(32 * 1024);
+  expect(await unpackText(deflateSync(most), zlib)).toBe(most);
+  expect(await unpackText(deflateSync(`${most}.`), zlib)).toBeNull();
+  const bomb = deflateSync(Buffer.alloc(32 * 1024 * 1024));
+  expect(bomb.length).toBeLessThan(64 * 1024);
+  expect(await unpackText(bomb, zlib)).toBeNull();
+  await expect(
+    unpackText(deflateSync(text).subarray(0, -6), zlib),
+  ).rejects.toThrow();
+
   expect(encoded(el(0x6240, el(0x5033, 1)))).toBeNull();
   expect(encoded(el(0x6240, el(0x5034, el(0x4254, 1))))).toBeNull();
   expect(encoded(el(0x6240), el(0x6240))).toBeNull();

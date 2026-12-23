@@ -439,18 +439,38 @@ export function scanMkv({ unit }: MkvHead, track: number): MkvScan {
   };
 }
 
-/** Undoes the track's storage and decodes the text. */
+/** Chromium inflates all it is given before handing over the first byte: at most 1 MiB for this. */
+const INFLATE_BYTES = 1024;
+
+/** Undoes the track's storage and decodes the text, or returns `null` when it is too large. */
 export async function unpackText(
   data: Uint8Array,
   packing: NonNullable<MkvTrack["packing"]>,
 ) {
-  if (packing.kind === "zlib")
-    return new Response(
-      new Blob([new Uint8Array(data)])
-        .stream()
-        .pipeThrough(new DecompressionStream("deflate")),
-    ).text();
   const decoder = new TextDecoder();
+  if (packing.kind === "zlib") {
+    let at = 0;
+    const inflated = new ReadableStream<Uint8Array<ArrayBuffer>>({
+      pull(stream) {
+        if (at >= data.length) return stream.close();
+        stream.enqueue(data.slice(at, at + INFLATE_BYTES));
+        at += INFLATE_BYTES;
+      },
+    })
+      .pipeThrough(new DecompressionStream("deflate"))
+      .getReader();
+    let text = "";
+    for (let left = LINE_BYTES; ;) {
+      const { done, value } = await inflated.read();
+      if (done) return text + decoder.decode();
+      left -= value.length;
+      if (left < 0) {
+        void inflated.cancel().catch(() => {});
+        return null;
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+  }
   const shared =
     packing.kind === "prefix"
       ? decoder.decode(packing.bytes, { stream: true })

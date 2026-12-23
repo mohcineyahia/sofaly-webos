@@ -342,11 +342,12 @@ export function mkvText(
     packing: NonNullable<MkvTrack["packing"]>,
     signal: AbortSignal,
   ) {
-    let events: string[];
+    const texts: (string | null)[] = [];
     try {
-      events = await Promise.all(
-        lines.map(({ data }) => unpackText(data, packing)),
-      );
+      for (const { data } of lines) {
+        const event = await unpackText(data, packing);
+        texts.push(event === null ? null : assText(event));
+      }
     } catch {
       throw new Halt("contenu inattendu");
     }
@@ -361,13 +362,11 @@ export function mkvText(
       throw new Halt("ligne sans durée");
     slot.read = true;
     lines.forEach(({ start, duration }, i) => {
+      const text = texts[i];
       found++;
-      if (duration === undefined) {
-        undated++;
-        return;
-      }
-      const text = assText(events[i]);
-      if (text && duration > 0)
+      if (text === null) long++;
+      else if (duration === undefined) undated++;
+      else if (text && duration > 0)
         addCue(cues, { start, end: start + duration, text });
     });
     cues.sort((a, b) => a.start - b.start);

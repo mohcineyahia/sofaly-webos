@@ -374,23 +374,32 @@ test("asking again after a cut index or lines without duration starts from what 
   }
 });
 
+const ZLIB = el(0x6d80, el(0x6240, el(0x5034)));
+/** Replaces the browser's zlib, which does not follow the fake timers. */
+const stubInflate = (transform: Transformer<Uint8Array>["transform"]) =>
+  vi.stubGlobal(
+    "DecompressionStream",
+    class extends TransformStream<Uint8Array> {
+      constructor() {
+        super({ transform });
+      }
+    },
+  );
+
 test("a track chosen while text is being decoded gets no line from the previous one", async () => {
   // Only compressed text takes time to decode.
-  const zlib = el(0x6d80, el(0x6240, el(0x5034)));
   serveMkv(
     mkvFile(every(10, 6), [
       track(1, "S_TEXT/ASS", "eng"),
-      track(2, "S_TEXT/ASS", "fre", zlib),
+      track(2, "S_TEXT/ASS", "fre", ZLIB),
     ]),
   );
   const { open, reader } = player();
   const decoded: (() => void)[] = [];
-  const text = vi.spyOn(Response.prototype, "text").mockImplementation(
-    () =>
-      new Promise((done) => {
-        decoded.push(() => done("1,0,D,,0,0,0,,Texte"));
-      }),
-  );
+  stubInflate(async (bytes, out) => {
+    if (!decoded.length) await new Promise<void>((done) => decoded.push(done));
+    out.enqueue(bytes);
+  });
   open(1);
   await vi.advanceTimersByTimeAsync(5000);
   expect(decoded).toHaveLength(1);
@@ -400,11 +409,9 @@ test("a track chosen while text is being decoded gets no line from the previous 
   await vi.advanceTimersByTimeAsync(1000);
   expect(reader.cues).toEqual([]);
   // Nothing was marked as read by the abandoned attempt.
-  text.mockResolvedValue("1,0,D,,0,0,0,,Texte");
   open(1);
   await vi.advanceTimersByTimeAsync(5000);
   expect(reader.cues).toHaveLength(6);
-  text.mockRestore();
 });
 
 test("the offset moves the window that is read", async () => {
@@ -761,6 +768,30 @@ test("the same words on overlapping layers appear once, and huge drawings are sk
     { start: 8, end: 10, text: "Panneau" },
   ]);
   expect(reader.detail).toContain("trop longues 1");
+  reader.close();
+
+  // The same drawing fits in a block once compressed, and still counts for its real size.
+  stubInflate((bytes, out) => {
+    out.enqueue(bytes);
+    if (bytes.includes(0x5c)) out.enqueue(new Uint8Array(64 * 1024));
+  });
+  serveMkv(
+    mkvFile(
+      [
+        { start: 1, text: "Panneau" },
+        { start: 9, text: "{\\p1}m 0 0" },
+        { start: 12, text: "Suite" },
+      ],
+      [track(2, "S_TEXT/ASS", "fre", ZLIB)],
+    ),
+  );
+  const packed = player();
+  packed.open(0, [{ language: "fr" }]);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(texts(packed.reader.cues)).toEqual(["Panneau", "Suite"]);
+  expect(packed.reader.detail).toContain("lignes 3/3");
+  expect(packed.reader.detail).toContain("trop longues 1");
+  expect(packed.stopped).not.toHaveBeenCalled();
 });
 
 test("a line without duration is passed over, a track written that way is left to the TV", async () => {
