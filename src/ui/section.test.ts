@@ -66,24 +66,29 @@ test("loading focuses Cancel, then All with the coverage stated", async () => {
   );
   expect(document.querySelectorAll(".tile")).toHaveLength(12);
 
-  press(app, "down", "down", "down", "right");
+  press(app, "right", "down", "down", "right");
   expect(focused().dataset.index).toBe("13");
   expect(footer()).toContain("Film synthétique 14");
   expect(footer()).toContain("14 sur 3 001");
   // Only the two visible rows are rendered.
   expect(document.querySelectorAll(".tile")).toHaveLength(12);
 
-  expect(press(app, "up", "up", "up")).toEqual([true, true, true]);
+  // Up stops at the first row; Back opens the menu on the applied category.
+  expect(press(app, "up", "up", "up")).toEqual([true, true, false]);
+  expect(press(app, "back")).toEqual([true]);
   expect(focused().textContent).toBe("Tout");
-  // Down from the strip restores the last focused poster.
-  press(app, "down");
+  expect(document.querySelector(".section .rail")?.contains(focused())).toBe(
+    true,
+  );
+  // Right from the menu restores the last focused poster.
+  press(app, "right");
   expect(focused().dataset.index).toBe("1");
 });
 
 test("OK on a category applies it and focuses its first poster; Back returns one level at a time", async () => {
   const { app, screen } = await open("large");
   await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
-  press(app, "right", "right");
+  press(app, "down", "down");
   expect(focused().textContent).toBe("Catégorie 2");
   press(app, "ok");
   expect(focused().dataset.index).toBe("0");
@@ -105,12 +110,12 @@ test("an explicitly empty category keeps focus on the strip and explains", async
   });
   const { app } = await open("a");
   await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
-  press(app, "right", "right", "ok");
+  press(app, "down", "down", "ok");
   expect(focused().textContent).toBe("Vide");
   expect(document.querySelector(".poster-grid")?.textContent).toContain(
     "Aucun titre dans cette catégorie.",
   );
-  expect(press(app, "down")).toEqual([false]);
+  expect(press(app, "right")).toEqual([false]);
 });
 
 test("a recoverable failure offers Retry for the same section", async () => {
@@ -126,7 +131,7 @@ test("a poster opens its detail and Back restores the same poster", async () => 
   const opened = vi.fn();
   const { app } = await open("a", opened);
   await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
-  press(app, "down", "right");
+  press(app, "right", "right");
   // Missing artwork shows the name instead of an image.
   expect(focused().querySelector(".poster-placeholder")?.textContent).toBe(
     "Agent A",
@@ -151,7 +156,7 @@ test("ages are stated in French and unknown dates are not guessed", () => {
 test("each press across page boundaries of the 3,001-title grid answers within 0.2 s", async () => {
   const { app } = await open("large");
   await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
-  press(app, "down");
+  press(app, "right");
   for (let i = 0; i < 20; i++) {
     const start = performance.now();
     press(app, "down");
@@ -170,7 +175,7 @@ test("opening the focused poster keeps the followed column across a short row", 
   });
   const { app } = await open("a");
   await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
-  press(app, "down", "down", "down", "right", "right", "down");
+  press(app, "right", "down", "down", "right", "right", "down");
   expect(focused().dataset.index).toBe("18");
   press(app, "ok", "back", "up");
   expect(focused().dataset.index).toBe("14");
@@ -224,7 +229,7 @@ test("returning after 24 h reloads the list and keeps the focused title and rows
   fake.override("get_vod_streams", { body: titlesList(range(1, 19)) });
   const { app } = await open("a");
   await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
-  press(app, "down", "down", "down", "right");
+  press(app, "right", "down", "down", "right");
   expect(focused().dataset.index).toBe("13");
   const load = vi.spyOn(app.library(), "load");
   try {
@@ -253,7 +258,7 @@ test("a title removed by the reload leaves focus on its old rank and says so", a
   fake.override("get_vod_streams", { body: titlesList(range(1, 19)) });
   const { app } = await open("a");
   await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
-  press(app, "down", "down", "down", "right");
+  press(app, "right", "down", "down", "right");
   try {
     fake.override("get_vod_streams", {
       body: titlesList(range(1, 19).filter((id) => id !== 14)),
@@ -274,7 +279,7 @@ test("a title removed by the reload leaves focus on its old rank and says so", a
 test("a list dated in the future is reloaded on return", async () => {
   const { app } = await open("a");
   await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
-  press(app, "down");
+  press(app, "right");
   const requests = fake.received("get_vod_streams");
   try {
     await returnLater(app, -2);
@@ -302,12 +307,12 @@ test("a category explored during the reload keeps focus", async () => {
   fake.override("get_vod_streams", { body });
   const { app } = await open("a");
   await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
-  press(app, "down");
+  press(app, "right");
   try {
     fake.override("get_vod_streams", { body, delayMs: 300 });
     const requests = fake.received("get_vod_streams");
     await returnLater(app, 25);
-    press(app, "up", "right");
+    press(app, "left", "down");
     expect(focused().textContent).toBe("Drames");
     // The fake server delays the preflight and the request: wait for the request, then its reply.
     await vi.waitFor(() =>
@@ -328,7 +333,7 @@ test("a reload that empties the category still names the removed title", async (
   });
   const { app } = await open("a");
   await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
-  press(app, "right", "ok");
+  press(app, "down", "ok");
   expect(footer()).toContain("Titre 1");
   try {
     fake.override("get_vod_streams", { body: [inCategory(2, "2")] });
@@ -350,7 +355,7 @@ test("an empty list with ignored entries is called incomplete, not empty", async
   });
   const { app } = await open("a");
   await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
-  press(app, "right", "right", "ok");
+  press(app, "down", "down", "ok");
   expect(document.querySelector(".poster-grid")?.textContent).toContain(
     "la liste est incomplète",
   );

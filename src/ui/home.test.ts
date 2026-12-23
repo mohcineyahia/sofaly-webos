@@ -40,11 +40,30 @@ const focused = () => document.activeElement?.textContent;
 test("a fresh visit focuses Movies, and Left/Right chooses a section without wrapping", () => {
   const press = start();
   expect(focused()).toBe("Films");
-  expect(press("left")).toBe(false);
   expect(press("right")).toBe(true);
   expect(focused()).toBe("Séries");
   expect(press("right")).toBe(false);
   expect(press("up")).toBe(false);
+});
+
+test("Left of the first entry opens the menu on Home, and Right leaves it", () => {
+  const openSection = vi.fn((_app: App, section: string) => child(section));
+  const press = start({ openSection });
+  const inMenu = () =>
+    document.querySelector(".rail")?.contains(document.activeElement);
+  expect(press("left")).toBe(true);
+  expect(focused()).toBe("Accueil");
+  expect(document.activeElement?.getAttribute("aria-current")).toBe("page");
+  expect(press("up")).toBe(false);
+  press("down");
+  press("ok");
+  expect(openSection).toHaveBeenCalledWith(app, "movies");
+  press("back");
+  expect(focused()).toBe("Films");
+  expect(inMenu()).toBe(true);
+  expect(press("right")).toBe(true);
+  expect(focused()).toBe("Films");
+  expect(inMenu()).toBe(false);
 });
 
 test("Down enters the secondary row and Up returns to the previously focused section", () => {

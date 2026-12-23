@@ -56,12 +56,15 @@ Sofaly bundles **Geist** (variable, Latin subset, SIL Open Font License), inline
 ## Imagery
 
 - Posters are 2:3 and load lazily (`loading="lazy"`, decoding async); a missing poster leaves a quiet `--color-surface-raised` tile with the title, never a broken image.
+- Provider tags at the start of a name ("|FR|", "[4K]") are shown as a small muted badge before the title (`src/ui/names.ts`), never dropped, so two versions of a title stay distinguishable.
+- Behind a section, the focused poster glows as an ambient light (`src/ui/ambient.ts`): drawn once at 96 x 54 px with a canvas blur, scaled up and cross-faded.
 - Backdrops sit behind content under a scrim built from `--scrim`, strong enough for cream text to stay readable on any artwork.
 - When a title has no backdrop, its poster stands in: blurred once at low resolution (canvas) and scaled up, never with a live CSS `filter: blur()`.
 
 ## Navigation
 
 - Each screen owns its focus; `src/ui/stack.ts` stacks screens and overlays. One Back press closes exactly one layer, and the revealed screen restores its own focus. Back on a root (Home or signed out) is left to the platform.
+- The left menu (`src/ui/rail.ts`) is part of Home, Movies and Series, not a layer. It shows icons at rest and opens into labels while one of its entries has focus (`:focus-within`), so its open state always matches focus. In a section it also lists the categories, All first, with the applied one marked by weight and a terracotta dot. Left from the first column (or Back from the grid) opens it on the applied category; Right leaves it; Back from it leaves the section. Movies and Series replace each other, so Back always returns Home.
 - No browser scrollbars. A list that overflows its box scrolls itself as focus moves (`FocusList.scroller`): just enough to show the focused item and a neighbour past it, never a page at once, and smoothly unless motion is reduced.
 - Poster grids use `moveInGrid` (`src/ui/grid.ts`): no wrap-around, and an edge returns no move, so the screen decides what lies beyond it.
 - OK activates the focused control. Loading shows Cancel, a recoverable error Retry, an unrecoverable one Return (`src/ui/status.ts`).
