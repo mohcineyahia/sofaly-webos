@@ -100,6 +100,26 @@ test("only an overlay keeps the screen below visible, and it stays inert", () =>
   expect(base.layer.element.hasAttribute("inert")).toBe(true);
 });
 
+test("a pushed layer plays its entrance, and only a closed screen replays the one below", () => {
+  const stack = new ScreenStack(root);
+  const base = screen("base");
+  const full = screen("full");
+  const warning = screen("warning", true);
+  stack.push(base.layer);
+  stack.push(full.layer);
+  expect(full.layer.element.classList.contains("is-entering")).toBe(true);
+  full.layer.element.dispatchEvent(new Event("animationend"));
+  expect(full.layer.element.classList.contains("is-entering")).toBe(false);
+
+  stack.push(warning.layer);
+  expect(warning.layer.element.classList.contains("overlay-layer")).toBe(true);
+  stack.pop();
+  // Closing an overlay leaves the screen below in place.
+  expect(full.layer.element.classList.contains("is-returning")).toBe(false);
+  stack.pop();
+  expect(base.layer.element.classList.contains("is-returning")).toBe(true);
+});
+
 test("OK activates the focused control of the top layer", () => {
   const stack = new ScreenStack(root);
   const activated = vi.fn();

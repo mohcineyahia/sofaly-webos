@@ -1,6 +1,21 @@
 import type { Key } from "./keys";
 
 /**
+ * Plays a layer's enter or return animation (transform and opacity only, see tokens.css).
+ * The class is removed when the animation ends so a later visit can play it again.
+ */
+function animate(element: HTMLElement, name: "is-entering" | "is-returning") {
+  element.classList.remove("is-entering", "is-returning");
+  element.classList.add(name);
+  const done = (event: Event) => {
+    if (event.target !== element) return;
+    element.classList.remove(name);
+    element.removeEventListener("animationend", done);
+  };
+  element.addEventListener("animationend", done);
+}
+
+/**
  * One layer of the interface: a full screen, or an overlay such as a warning that keeps
  * the screen below visible. A screen owns its focus and its pending work.
  */
@@ -48,16 +63,20 @@ export class ScreenStack {
 
   push(screen: Screen) {
     this.screens.push(screen);
+    if (screen.overlay) screen.element.classList.add("overlay-layer");
     this.root.append(screen.element);
     this.refresh();
+    animate(screen.element, "is-entering");
     screen.show();
   }
 
   /** Closes the top layer, never the root. Returns whether a layer was closed. */
   pop(): boolean {
     if (this.screens.length <= 1) return false;
+    const covered = !this.top?.overlay;
     this.close(this.screens.length - 1);
     this.refresh();
+    if (covered && this.top) animate(this.top.element, "is-returning");
     this.top?.show();
     return true;
   }
@@ -66,8 +85,10 @@ export class ScreenStack {
   dismiss(screen: Screen): boolean {
     const index = this.screens.indexOf(screen);
     if (index < 1) return false;
+    const covered = this.screens.slice(index).some((layer) => !layer.overlay);
     while (this.screens.length > index) this.close(this.screens.length - 1);
     this.refresh();
+    if (covered && this.top) animate(this.top.element, "is-returning");
     this.top?.show();
     return true;
   }
