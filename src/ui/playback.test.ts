@@ -976,6 +976,24 @@ test("where the TV sends keyup, a held arrow seeks once on release even with a l
   expect(video.currentTime).toBe(20);
 });
 
+test("releasing the other arrow does not end a hold on the pending direction", async () => {
+  const { video, press } = mounted([track("fr", "FR", true)]);
+  await vi.advanceTimersByTimeAsync(50);
+  const keyup = (key: string) =>
+    document.dispatchEvent(new KeyboardEvent("keyup", { key }));
+  keyup("Enter");
+  video.currentTime = 30;
+  press("right");
+  press("left");
+  press("left", true);
+  keyup("ArrowRight");
+  await vi.advanceTimersByTimeAsync(700);
+  expect(video.currentTime).toBe(30);
+  keyup("ArrowLeft");
+  await vi.advanceTimersByTimeAsync(200);
+  expect(video.currentTime).toBe(20);
+});
+
 test("a jump back asked for just before the end plays from there once the presses stop", async () => {
   const { video, press } = mounted([track("fr", "FR", true)]);
   await vi.advanceTimersByTimeAsync(50);

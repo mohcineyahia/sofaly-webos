@@ -273,6 +273,7 @@
 
 .player-chrome.is-scrubbing .player-buttons:not(:focus-within) {
   opacity: 0;
+  pointer-events: none;
 }
 
 .player-buttons:focus-within

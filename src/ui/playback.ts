@@ -310,14 +310,14 @@ export function playback(
   // Where the TV reports key releases, a held arrow seeks only once it is let go, however
   // late its first repeat comes; without keyup the idle delay alone decides.
   let keyupSeen = false;
-  let arrowDown = false;
+  // The arrow behind the latest press, until that same arrow is released.
+  let heldArrow: "left" | "right" | undefined;
   // Playback that ends while a jump is prepared waits for that jump to settle.
   let endedDuringScrub = false;
   const doc = element.ownerDocument;
   const onKeyup = (event: KeyboardEvent) => {
     keyupSeen = true;
-    const key = toKey(event);
-    if (key === "left" || key === "right") arrowDown = false;
+    if (toKey(event) === heldArrow) heldArrow = undefined;
   };
   doc.addEventListener("keyup", onKeyup);
 
@@ -533,7 +533,7 @@ export function playback(
     // Quick presses count as a hold only while the arrow has not been released.
     const held =
       scrub?.direction === direction &&
-      (repeat || (arrowDown && now - scrub.last < HOLD_GAP_MS));
+      (repeat || (heldArrow !== undefined && now - scrub.last < HOLD_GAP_MS));
     if (!scrub)
       scrub = { origin, target: origin, direction, heldSince: now, last: now };
     // A turn the other way starts a fresh hold at the base step.
@@ -545,7 +545,7 @@ export function playback(
       Math.max(range.start, scrub.target + direction * step),
     );
     scrub.last = now;
-    arrowDown = true;
+    heldArrow = direction < 0 ? "left" : "right";
     if (bar.hidden || !onTimeline) showChrome("timeline");
     else scheduleHide();
     updateClock();
@@ -563,7 +563,10 @@ export function playback(
       return;
     }
     const waiting =
-      !now && keyupSeen && arrowDown && Date.now() - scrub.last < HOLD_MAX_MS;
+      !now &&
+      keyupSeen &&
+      heldArrow !== undefined &&
+      Date.now() - scrub.last < HOLD_MAX_MS;
     if (waiting || video.seeking || seekTarget !== undefined) {
       scrubTimer = setTimeout(() => commitScrub(now), SCRUB_RETRY_MS);
       return;
