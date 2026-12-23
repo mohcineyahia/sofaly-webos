@@ -51,7 +51,10 @@ function stubMedia(
         time = value;
       },
     },
-    seekable: { get: () => ({ length: 1, start: () => 0, end: () => 120 }) },
+    seekable: {
+      configurable: true,
+      get: () => ({ length: 1, start: () => 0, end: () => 120 }),
+    },
   });
   const play = vi.spyOn(video, "play").mockImplementation(async () => {
     paused = false;
@@ -189,8 +192,9 @@ test("embedded text hidden from the web falls back to the TV pipeline without of
   await vi.advanceTimersByTimeAsync(2000);
   expect(sent).toHaveLength(reapplied);
   press("ok");
+  press("down");
   press("right");
-  expect(focused()).toBe("+10 s");
+  // OK on the timeline seeks to the prepared target at once.
   press("ok");
   // A TV event delivered while the jump is still seeking must not consume it.
   Object.defineProperty(video, "seeking", { configurable: true, value: true });
@@ -320,10 +324,9 @@ test("Sofaly draws an ASS track without the TV's text ever being turned on", asy
   press("back");
 
   // A jump must not make the TV draw its own text.
-  press("left");
-  press("left");
-  press("left");
-  expect(focused()).toBe("+10 s");
+  press("down");
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Position");
+  press("right");
   press("ok");
   seeked(video.currentTime);
   await vi.advanceTimersByTimeAsync(2500);
@@ -445,7 +448,6 @@ test("after the video stops, playback resumes with the TV's text and no extra re
 test("a jump that never lands brings the TV's text back once it is retried", async () => {
   const { commands, press, request, seeked, until, video } = await playingAss();
   await until(9);
-  press("ok");
   press("right");
   press("ok");
   Object.defineProperty(video, "seeking", { configurable: true, value: true });
@@ -475,7 +477,6 @@ test("a jump that fails while an external file loads also brings the TV's text b
     },
   );
   await until(9);
-  press("ok");
   press("right");
   press("ok");
   Object.defineProperty(video, "seeking", { configurable: true, value: true });
@@ -716,9 +717,8 @@ test("switching to TV-drawn text shows one layer and a seek cannot undo a pendin
   const off = sent.at(-1)!;
   // A viewer's own +10 s while Off is unanswered must not turn the text back on.
   press("back");
-  press("left");
-  press("left");
-  expect(focused()).toBe("+10 s");
+  press("down");
+  press("right");
   press("ok");
   seeked(21);
   await vi.advanceTimersByTimeAsync(1000);
@@ -785,7 +785,6 @@ test("the Subtitles panel shows a title-free track diagnostic", async () => {
   press("ok");
   press("right");
   press("right");
-  press("right");
   expect(focused()).toBe("Sous-titres");
   press("ok");
   const line = document.querySelector(".player-diagnostic");
@@ -840,10 +839,12 @@ test("Resume buffers with a fresh watchdog after a paused seek", async () => {
   await vi.advanceTimersByTimeAsync(50);
   press("ok");
   press("ok");
+  press("down");
   press("right");
   press("ok");
   seeked(10);
-  press("left");
+  press("up");
+  expect(focused()).toBe("Reprendre");
   play.mockImplementationOnce(() => {
     setPaused(false);
     video.dispatchEvent(new Event("waiting"));
@@ -865,8 +866,8 @@ test("OK reveals controls without pausing, skips once and Back unwinds each laye
   press("ok");
   expect(focused()).toBe("Pause");
   expect(pause).not.toHaveBeenCalled();
+  press("down");
   press("right");
-  press("ok");
   press("ok");
   expect(video.currentTime).toBe(10);
   seeked(10);
@@ -884,6 +885,70 @@ test("OK reveals controls without pausing, skips once and Back unwinds each laye
   expect(app.stack.depth).toBe(1);
   expect(focused()).toBe("Lire");
   expect(video.getAttribute("src")).toBeNull();
+});
+
+test("Left and Right on the video prepare one jump that seeks when presses stop", async () => {
+  const { screen, video, press, seeked } = mounted([track("fr", "FR", true)]);
+  Object.defineProperty(video, "seekable", {
+    get: () => ({ length: 1, start: () => 0, end: () => 7200 }),
+  });
+  await vi.advanceTimersByTimeAsync(50);
+  const progress = screen.element.querySelector(".player-progress")!;
+  const label = () =>
+    screen.element.querySelector(".player-scrub")?.textContent;
+  press("right");
+  expect(document.activeElement).toBe(progress);
+  expect(label()).toBe("0:10+0:10");
+  await vi.advanceTimersByTimeAsync(300);
+  press("right");
+  expect(label()).toBe("0:20+0:20");
+  expect(video.currentTime).toBe(0);
+  await vi.advanceTimersByTimeAsync(600);
+  expect(video.currentTime).toBe(20);
+  seeked(20);
+  expect(progress.classList.contains("is-scrubbing")).toBe(false);
+  // A held key moves further the longer it is held, and still seeks only once.
+  press("right");
+  for (let i = 0; i < 20; i++) {
+    await vi.advanceTimersByTimeAsync(100);
+    press("right", true);
+  }
+  expect(label()).toBe("5:50+5:30");
+  expect(video.currentTime).toBe(20);
+  // OK seeks at once; Back first drops a pending target, then hides the controls.
+  press("ok");
+  expect(video.currentTime).toBe(350);
+  seeked(350);
+  press("left");
+  press("back");
+  await vi.advanceTimersByTimeAsync(600);
+  expect(video.currentTime).toBe(350);
+  expect(progress.classList.contains("is-scrubbing")).toBe(false);
+  press("back");
+  expect(document.activeElement).toBe(video);
+});
+
+test("the controls hide after 5 s of playback but stay while paused", async () => {
+  const { screen, video, press } = mounted([track("fr", "FR", true)]);
+  await vi.advanceTimersByTimeAsync(50);
+  const chrome = screen.element.querySelector<HTMLElement>(".player-chrome")!;
+  press("ok");
+  await vi.advanceTimersByTimeAsync(4_000);
+  video.currentTime = 4;
+  video.dispatchEvent(new Event("timeupdate"));
+  press("right");
+  expect(focused()).toBe("Audio");
+  await vi.advanceTimersByTimeAsync(4_999);
+  expect(chrome.hidden).toBe(false);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(chrome.hidden).toBe(true);
+  expect(document.activeElement).toBe(video);
+  press("ok");
+  expect(focused()).toBe("Pause");
+  press("ok");
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(chrome.hidden).toBe(false);
+  expect(focused()).toBe("Reprendre");
 });
 
 test("multiple main tracks with no matching language wait for an explicit choice", async () => {

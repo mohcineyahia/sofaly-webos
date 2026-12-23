@@ -36,8 +36,7 @@
 }
 
 .player-notice,
-.player-caption,
-.player-transport {
+.player-caption {
   position: absolute;
   box-sizing: border-box;
   margin: 0;
@@ -51,6 +50,12 @@
   max-width: 62%;
   padding: var(--space-2);
   font-size: var(--font-caption);
+  transition: transform var(--duration) var(--ease-out);
+}
+
+/* With the chrome shown, a notice steps below the title instead of covering it. */
+.player-chrome-open .player-notice {
+  transform: translateY(72px);
 }
 
 .player-notice:empty {
@@ -76,17 +81,197 @@
   max-width: 56%;
 }
 
-.player-transport {
-  bottom: var(--layout-margin);
-  left: var(--layout-inline);
-  right: var(--layout-inline);
-  padding: var(--space-2);
+/*
+ * The chrome: a title over a top scrim, and a slim timeline above sober buttons over a
+ * bottom scrim. The bottom block stays under the captions' line (bottom: 17%). Scrims are
+ * static gradients; only opacity and transforms animate.
+ */
+.player-chrome {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation: layer-enter var(--duration) linear both;
 }
 
-.player-transport > div {
+.player-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: var(--layout-margin) var(--layout-inline) var(--space-6);
+  background: linear-gradient(rgb(var(--scrim) / 80%), rgb(var(--scrim) / 0%));
+}
+
+.player-title {
+  max-width: 70%;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--font-heading);
+  font-weight: 600;
+  letter-spacing: var(--tracking-title);
+  line-height: 1.2;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.player-transport {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-6) var(--layout-inline) var(--layout-margin);
+  background: linear-gradient(
+    rgb(var(--scrim) / 0%),
+    rgb(var(--scrim) / 62%) 45%,
+    rgb(var(--scrim) / 90%)
+  );
+  pointer-events: auto;
+}
+
+.player-timeline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 44px;
+}
+
+.player-time {
+  flex: none;
+  min-width: 4.6em;
+  color: var(--color-text);
+  font-size: var(--font-body);
+  font-weight: 500;
+}
+
+.player-time:last-child {
+  text-align: right;
+}
+
+.player-progress {
+  position: relative;
+  flex: 1;
+  align-self: stretch;
+}
+
+.player-progress-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 6px;
+  margin-top: -3px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: rgb(244 237 228 / 24%);
+  transition: transform var(--duration) var(--ease-out);
+}
+
+.player-progress-fill,
+.player-progress-ghost {
+  position: absolute;
+  inset: 0;
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.player-progress-fill {
+  background: var(--color-accent);
+}
+
+.player-progress-ghost {
+  background: rgb(244 237 228 / 50%);
+  opacity: 0;
+}
+
+.player-progress-head {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.player-progress-thumb,
+.player-scrub {
+  position: absolute;
+  left: 0;
+  transition:
+    transform var(--duration) var(--ease-out),
+    opacity var(--duration-fast) linear;
+}
+
+/* The playhead: a small cream dot, ringed in gold when the timeline has focus. */
+.player-progress-thumb {
+  top: 50%;
+  width: 28px;
+  height: 28px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--color-text);
+  transform: translate(-50%, -50%) scale(0.5);
+}
+
+/* Above the playhead while a jump is prepared: the target time and how far it moves. */
+.player-scrub {
+  bottom: calc(100% + var(--space-1));
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: 4px var(--space-3);
+  border-radius: var(--radius-pill);
+  background: rgb(var(--scrim) / 88%);
+  color: var(--color-text);
+  font-size: var(--font-lead);
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateX(calc(-50% + var(--shift, 0px))) translateY(8px);
+}
+
+.player-scrub-delta {
+  color: var(--color-text-muted);
+  font-size: var(--font-caption);
+  font-weight: 600;
+}
+
+.player-scrub-delta:empty {
+  display: none;
+}
+
+.player-progress:focus .player-progress-track {
+  transform: scaleY(1.67);
+}
+
+.player-progress:focus .player-progress-thumb {
+  border: 4px solid var(--color-focus);
+  transform: translate(-50%, -50%);
+}
+
+.player-progress.is-scrubbing .player-progress-ghost,
+.player-progress.is-scrubbing .player-scrub {
+  opacity: 1;
+}
+
+.player-progress.is-scrubbing .player-scrub {
+  transform: translateX(calc(-50% + var(--shift, 0px)));
+}
+
+/* While a jump is prepared, the buttons step aside for the target label. */
+.player-buttons {
   display: flex;
   gap: var(--space-2);
-  margin-top: var(--space-1);
+  transition: opacity var(--duration-fast) linear;
+}
+
+.player-chrome.is-scrubbing .player-buttons {
+  opacity: 0;
+}
+
+.player-buttons .action {
+  min-height: 64px;
+  padding: 0 var(--space-4);
 }
 
 .player-panel-layer {
@@ -115,6 +300,11 @@
 
 .player-panel h2 {
   margin: 0;
+}
+
+/* Room for the focused button's ring below the status and diagnostic lines. */
+.player-panel > div {
+  margin-top: var(--space-3);
 }
 
 .player-panel .action[aria-pressed="true"]::before {

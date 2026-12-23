@@ -12,7 +12,7 @@ Audio and subtitles reportedly work on another device. PC simulations can check 
 
 - Sign in with an Xtream server address, username and password.
 - Browse movie categories, poster grids and details; browse series, seasons and episodes.
-- Play and pause. Make one 10-second jump forward or back per accepted press, stopping at the seekable limits. Never scan continuously (U3).
+- Play and pause. Move a jump target 10 s per press, faster while the key is held, stopping at the seekable limits; seek once when the presses stop. Never scan continuously (U3).
 - Select audio and subtitles independently, with an Off option for subtitles.
 - Adjust subtitle timing in steps of 0.1 or 0.5 seconds, bounded from -5 to +5 seconds.
 - Save preferred audio and subtitle languages and resume previously watched content.

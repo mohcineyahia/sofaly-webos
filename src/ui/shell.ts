@@ -165,7 +165,7 @@ export function startShell(container: HTMLElement, options: ShellOptions) {
     }
     const focus = container.ownerDocument.activeElement;
     const top = stack.top;
-    const effective = stack.handleKey(key);
+    const effective = stack.handleKey(key, event.repeat);
     const changed =
       container.ownerDocument.activeElement !== focus || stack.top !== top;
     // OK on an element without an action (a focused title) is consumed but changes nothing.
