@@ -202,7 +202,12 @@ export function home(app: App, options: HomeOptions = {}): Screen {
     if (index < 0) return;
     zone = "content";
     const row = lines[index].row;
-    if (row && target.dataset.index) row.index = Number(target.dataset.index);
+    const at = Number(target.dataset.index);
+    // Redraw so the newly focused poster is not left faded or off its slot.
+    if (row && target.dataset.index && row.index !== at) {
+      row.index = at;
+      row.focus();
+    }
     if (index !== line) {
       line = index;
       layout();
@@ -285,16 +290,17 @@ export function home(app: App, options: HomeOptions = {}): Screen {
       if (result.status === "fulfilled")
         shelves[result.value.kind] = result.value;
     });
-    if (quiet) {
-      build();
-      return;
-    }
-    const index = errors.findIndex((error) => error !== null);
+    // A refresh that failed over a kept list still earns the notice and Retry (C4).
+    const problems = results.map((result, i) =>
+      result.status === "fulfilled" ? result.value.refreshError : errors[i],
+    );
+    const index = problems.findIndex((error) => error !== null);
     if (Object.keys(shelves).length === 0) {
-      showStatus(failureMessage(errors[index]), () => void load(true));
+      showStatus(failureMessage(problems[index]), () => void load(true));
       return;
     }
-    failed = index >= 0 ? { kind: KINDS[index], error: errors[index]! } : null;
+    failed =
+      index >= 0 ? { kind: KINDS[index], error: problems[index]! } : null;
     build();
   }
 
@@ -362,6 +368,7 @@ export function home(app: App, options: HomeOptions = {}): Screen {
             key: `personal:${personal.label}`,
             heading: [document.createTextNode(personal.label)],
             titles: personal.titles.map((item) => item.title),
+            identify: (title) => `${kinds.get(title)}:${title.id}`,
             open: (title) => openTitle(kinds.get(title)!, title),
             missing,
           }),
@@ -386,11 +393,15 @@ export function home(app: App, options: HomeOptions = {}): Screen {
     }
 
     let index = next.findIndex((item) => item.key === previous?.key);
-    const row = index >= 0 ? next[index].row : undefined;
-    if (row && previous?.row) {
-      const id = previous.row.title?.id;
-      const same = id === undefined ? -1 : row.indexOf(id);
-      row.index = same >= 0 ? same : Math.min(previous.row.index, row.size - 1);
+    // Every row that survives keeps its own place, not only the focused one.
+    const before = new Map(
+      lines.flatMap((item) =>
+        item.row ? [[item.key, item.row] as const] : [],
+      ),
+    );
+    for (const item of next) {
+      const old = before.get(item.key);
+      if (item.row && old) item.row.restore(old);
     }
     if (index < 0) index = Math.min(line, next.length - 1);
     setLines(next, index);

@@ -8,8 +8,9 @@ export function titleName(title: Title): string {
 }
 
 /**
- * Titles whose poster failed to load, kept by the screen so a redrawn tile shows the
- * placeholder at once instead of asking for the broken image again.
+ * Poster addresses that failed to load, kept by the screen so a redrawn tile shows the
+ * placeholder at once instead of asking for the broken image again. Keyed by address:
+ * movie and series IDs share one namespace on Home.
  */
 export type MissingArt = Set<string>;
 
@@ -23,7 +24,8 @@ export function posterArt(title: Title, missing: MissingArt): HTMLElement {
     text.textContent = titleName(title);
     return text;
   };
-  if (!title.poster || missing.has(title.id)) {
+  const address = title.poster;
+  if (!address || missing.has(address)) {
     art.append(placeholder());
     return art;
   }
@@ -35,12 +37,12 @@ export function posterArt(title: Title, missing: MissingArt): HTMLElement {
   image.addEventListener(
     "error",
     () => {
-      missing.add(title.id);
+      missing.add(address);
       art.replaceChildren(placeholder());
     },
     { once: true },
   );
-  image.src = title.poster;
+  image.src = address;
   art.append(image);
   return art;
 }

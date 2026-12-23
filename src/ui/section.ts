@@ -500,7 +500,8 @@ export function section(
       );
       position.textContent = shelf ? plural(titles.length, "titre") : "";
     }
-    ambient.show(item && !missing.has(item.id) ? item.poster : null);
+    const art = item?.poster;
+    ambient.show(art && !missing.has(art) ? art : null);
   }
 
   function open(index: number) {

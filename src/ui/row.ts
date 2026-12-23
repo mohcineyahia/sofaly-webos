@@ -12,6 +12,8 @@ export interface RowOptions {
   /** Muted words after the heading, such as the section ("Films"). */
   caption?: string;
   titles: readonly Title[];
+  /** The identity kept across rebuilds; defaults to the ID (one kind per row). */
+  identify?(title: Title): string;
   open(title: Title): void;
   /** A last tile leading to the whole category, with its title count. */
   more?: { total: number; open(): void };
@@ -56,8 +58,20 @@ export class PosterRow {
     return this.options.titles[this.index];
   }
 
-  indexOf(id: string): number {
-    return this.options.titles.findIndex((title) => title.id === id);
+  /** Takes over a previous row's place: the same title when it remains, else the same slot. */
+  restore(previous: PosterRow) {
+    const kept = previous.title && previous.identity(previous.title);
+    const same =
+      kept === undefined
+        ? -1
+        : this.options.titles.findIndex(
+            (title) => this.identity(title) === kept,
+          );
+    this.index = same >= 0 ? same : Math.min(previous.index, this.size - 1);
+  }
+
+  private identity(title: Title): string {
+    return this.options.identify?.(title) ?? title.id;
   }
 
   /** Mounts the tiles near the focus, or drops them while the row is far from view. */

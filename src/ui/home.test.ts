@@ -221,7 +221,14 @@ test("a long row shows thirty posters then Tout voir, keeping only the tiles nea
 
 test("native focus changes (Tab on a PC) update the remembered row and poster", async () => {
   const press = await start();
-  press("down");
+  press("down", "right");
+  // Focusing a passed poster natively redraws the row so it is visible again.
+  const passed = document.querySelector<HTMLElement>(
+    '.home-row .tile[data-index="0"]',
+  )!;
+  expect(passed.classList.contains("is-past")).toBe(true);
+  passed.focus();
+  expect(passed.classList.contains("is-past")).toBe(false);
   document
     .querySelectorAll(".home-row")[1]
     .querySelector<HTMLElement>(".tile")!
@@ -307,6 +314,91 @@ test("the viewer's own rows come first and only when they hold titles", async ()
   });
   expect(headings()[0]).toBe("Reprendre");
   expect(headings()).not.toContain("Favoris");
+});
+
+test("returning to Home keeps every row's place, telling a movie from a series with the same ID", async () => {
+  const openAccount = vi.fn(() => child("Compte"));
+  const press = await start({
+    openAccount,
+    personal: () => [
+      {
+        label: "Reprendre",
+        titles: [
+          { kind: "movies", title: movie(7, []) },
+          { kind: "series", title: series(7, []) },
+        ],
+      },
+    ],
+  });
+  press("down", "down", "right", "right", "up", "right");
+  expect(focused().textContent).toBe("Série 7");
+  app.stack.push(openAccount());
+  press("back");
+  expect(focused().textContent).toBe("Série 7");
+  press("down");
+  expect(focused().textContent).toBe("Film 3");
+});
+
+test("a refresh that fails over the kept list shows the notice, and a later reload clears it", async () => {
+  loads.movies = async () => ({
+    ...MOVIES,
+    savedAt: NOW - 25 * 3_600_000,
+    refreshError: new XtreamError("unavailable"),
+  });
+  const openAccount = vi.fn(() => child("Compte"));
+  const press = await start({ openAccount });
+  expect(headings()).toContain("FR DrameFilms");
+  expect(document.querySelector(".home-notice")?.textContent).toContain(
+    "Films",
+  );
+  // The quiet reload brings the same picks under new names.
+  loads.movies = async () => ({
+    ...MOVIES,
+    titles: {
+      ...MOVIES.titles,
+      items: MOVIES.titles.items.map((title) => ({
+        ...title,
+        name: `Nouveau ${title.id}`,
+      })),
+    },
+  });
+  app.stack.push(openAccount());
+  press("back");
+  await vi.waitFor(() =>
+    expect(document.querySelector(".home-notice")).toBeNull(),
+  );
+  expect(heroTitle()).toMatch(/^(Nouveau|Série) /);
+});
+
+test("a hero backdrop that fails to load falls back to the poster", async () => {
+  const library = app.library;
+  const backdrop = "https://art.invalid/backdrop.jpg";
+  app.library = (() => {
+    const base = library();
+    return {
+      ...base,
+      movieDetails: async (id: string, signal?: AbortSignal) => ({
+        ...(await base.movieDetails(id, signal)),
+        backdrop,
+      }),
+      seriesDetails: async (id: string, signal?: AbortSignal) => ({
+        ...(await base.seriesDetails(id, signal)),
+        backdrop,
+      }),
+    };
+  }) as unknown as App["library"];
+  await start();
+  const image = await vi.waitFor(() => {
+    const found = document.querySelector<HTMLImageElement>(
+      `.hero-backdrop[src="${backdrop}"]`,
+    );
+    expect(found).not.toBeNull();
+    return found!;
+  });
+  image.dispatchEvent(new Event("error"));
+  expect(document.querySelector(".hero-poster")?.getAttribute("src")).toMatch(
+    /^https:\/\/art\.invalid\/(movie|series)-\d+\.jpg$/,
+  );
 });
 
 test("a failed section leaves the other's rows with a retry, and Retry restores it", async () => {

@@ -88,6 +88,20 @@ export interface HeroOptions {
   canAdvance(): boolean;
 }
 
+function sameTitle(a: HeroPick, b: HeroPick): boolean {
+  return a.kind === b.kind && a.title.id === b.title.id;
+}
+
+/** Same title with the same name, poster and category, so nothing to redraw. */
+function samePick(a: HeroPick, b: HeroPick): boolean {
+  return (
+    sameTitle(a, b) &&
+    a.title.name === b.title.name &&
+    a.title.poster === b.title.poster &&
+    a.category === b.category
+  );
+}
+
 function reducedMotion(): boolean {
   return (
     globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false
@@ -166,17 +180,21 @@ export class Hero {
 
   /** Shows a new selection, keeping the same title in front when it is still picked. */
   setPicks(picks: HeroPick[]) {
-    const same =
-      picks.length === this.picks.length &&
-      picks.every(
-        (pick, i) =>
-          pick.kind === this.picks[i].kind &&
-          pick.title.id === this.picks[i].title.id,
-      );
-    if (same) return;
-    const current = this.current?.title.id;
+    const previous = this.picks;
+    const current = this.current;
     this.picks = picks;
-    const kept = picks.findIndex((pick) => pick.title.id === current);
+    if (
+      picks.length === previous.length &&
+      picks.every((pick, i) => sameTitle(pick, previous[i]))
+    ) {
+      // A refresh can bring the same titles with a new name, category or poster.
+      if (picks.some((pick, i) => !samePick(pick, previous[i])))
+        this.show(this.index, false);
+      return;
+    }
+    const kept = current
+      ? picks.findIndex((pick) => sameTitle(pick, current))
+      : -1;
     this.dots.replaceChildren(
       ...picks.map(() => document.createElement("span")),
     );
@@ -239,7 +257,7 @@ export class Hero {
     this.wash.show(pick.title.poster);
     this.hideArt();
     void this.info(pick).then((info) => {
-      if (this.current !== pick) return;
+      if (!this.showing(pick)) return;
       if (info) {
         this.renderMeta(pick, tags, info.facts);
         this.plot.textContent = info.plot ?? "";
@@ -283,23 +301,36 @@ export class Hero {
     this.poster.classList.remove("is-shown");
   }
 
+  /** Whether `pick` is still the title in front (picks are replaced on refresh). */
+  private showing(pick: HeroPick): boolean {
+    return this.current !== undefined && sameTitle(this.current, pick);
+  }
+
   private showArt(pick: HeroPick, backdrop: string | null) {
     const address = safeArtwork(backdrop);
-    if (address) {
-      const image = this.backdrops[1 - this.front];
-      image.onload = () => {
-        if (this.current !== pick) return;
-        image.classList.add("is-shown");
-        this.backdrops[this.front].classList.remove("is-shown");
-        this.front = 1 - this.front;
-      };
-      image.src = address;
+    if (!address) {
+      this.showPoster(pick);
       return;
     }
+    const image = this.backdrops[1 - this.front];
+    image.onload = () => {
+      if (!this.showing(pick)) return;
+      image.classList.add("is-shown");
+      this.backdrops[this.front].classList.remove("is-shown");
+      this.front = 1 - this.front;
+    };
+    // A backdrop that fails to load falls back to the poster treatment.
+    image.onerror = () => {
+      if (this.showing(pick)) this.showPoster(pick);
+    };
+    image.src = address;
+  }
+
+  private showPoster(pick: HeroPick) {
     const poster = safeArtwork(pick.title.poster);
     if (!poster) return;
     this.poster.onload = () => {
-      if (this.current === pick) this.poster.classList.add("is-shown");
+      if (this.showing(pick)) this.poster.classList.add("is-shown");
     };
     this.poster.src = poster;
   }
