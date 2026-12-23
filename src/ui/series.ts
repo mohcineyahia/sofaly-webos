@@ -234,7 +234,10 @@ export function seriesDetail(app: App, series: Series): Screen {
       }
       return false;
     },
-    dispose: () => request.dispose(),
+    dispose() {
+      request.dispose();
+      view.dispose();
+    },
   };
   const request = detailRequest(
     app,

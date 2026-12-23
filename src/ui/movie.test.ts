@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Movie } from "../api/catalog";
+import { detailView } from "./detail";
 import { detailFixture, expectFocus, openFromPoster } from "./detail-fixture";
 import { movieDetail } from "./movie";
 
@@ -72,6 +73,22 @@ test("a poster alone is never stretched into the backdrop", async () => {
   ).toBe(art);
   expect(detail.element.querySelector(".detail-backdrop img")).toBeNull();
   app.stack.handleKey("back");
+});
+
+test("a detail closed before its ambient light settles loads no more artwork", () => {
+  vi.useFakeTimers();
+  const src = vi.spyOn(HTMLImageElement.prototype, "src", "set");
+  try {
+    const view = detailView("Film", "Titre commun");
+    view.artwork("https://art.invalid/poster.jpg");
+    expect(src).toHaveBeenCalledOnce();
+    view.dispose();
+    vi.advanceTimersByTime(500);
+    expect(src).toHaveBeenCalledOnce();
+  } finally {
+    src.mockRestore();
+    vi.useRealTimers();
+  }
 });
 
 test("provider tags in the title read as a badge", async () => {

@@ -95,7 +95,10 @@ export function movieDetail(app: App, movie: Movie): Screen {
       view.summary.scrollTop += key === "down" ? 160 : -160;
       return view.summary.scrollTop !== before;
     },
-    dispose: () => request.dispose(),
+    dispose() {
+      request.dispose();
+      view.dispose();
+    },
   };
   const request = detailRequest(
     app,

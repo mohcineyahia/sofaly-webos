@@ -78,6 +78,8 @@ export function detailView(kind: "Film" | "Série", title: string) {
       image(backdrop, wide, () => ambient.show(cover));
       ambient.show(wide ? null : cover);
     },
+    /** Stops pending artwork work once the screen is gone. */
+    dispose: () => ambient.dispose(),
   };
 }
 

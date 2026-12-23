@@ -10,9 +10,13 @@
   grid-template-rows: minmax(0, 1fr);
   align-items: end;
   column-gap: var(--space-5);
-  padding: var(--space-6) var(--layout-inline);
   overflow: hidden;
   isolation: isolate;
+}
+
+/* More specific than `.screen` (app.css loads later), so the safe area wins. */
+.screen.title-detail {
+  padding: var(--safe-y) var(--safe-x);
 }
 
 .title-detail > .ambient,
