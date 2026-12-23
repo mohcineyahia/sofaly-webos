@@ -135,7 +135,8 @@ export function home(app: App, options: HomeOptions = {}): Screen {
       if (inMenu) {
         if (key === "up" || key === "down")
           return rail.move(key === "up" ? -1 : 1);
-        if (key === "right") {
+        // Right or Back closes the menu (one layer per Back); Home's own Back is the platform's.
+        if (key === "right" || key === "back") {
           enter(row);
           return true;
         }

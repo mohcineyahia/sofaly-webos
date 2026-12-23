@@ -146,7 +146,10 @@ export class Rail {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "rail-category focusable";
-      button.append(...nameContent(text));
+      const label = document.createElement("span");
+      label.className = "label-clip";
+      label.append(...nameContent(text));
+      button.append(label);
       button.addEventListener("click", () => apply(index));
       return button;
     });
@@ -168,9 +171,14 @@ export class Rail {
     return this.categories.indexOf(this.list.current as HTMLButtonElement);
   }
 
+  /** The entry the remembered focus is on, when it is not a category. */
+  get exploredDestination(): Destination | undefined {
+    return this.list.current?.dataset.destination as Destination | undefined;
+  }
+
   /** Whether the remembered entry is the given destination. */
   isOn(destination: Destination): boolean {
-    return this.list.current?.dataset.destination === destination;
+    return this.exploredDestination === destination;
   }
 
   /** Focuses the current place's entry. */

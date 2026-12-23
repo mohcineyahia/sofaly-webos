@@ -522,8 +522,13 @@
   opacity: 1;
 }
 
+/* Closed, only the icon discs take the pointer; the hidden labels and categories do not. */
 .rail > :not(.rail-scrim) {
   position: relative;
+}
+
+.rail-disc,
+.rail:focus-within > :not(.rail-scrim) {
   pointer-events: auto;
 }
 
@@ -651,9 +656,12 @@
 
 .rail-category {
   --focus-radius: var(--radius-pill);
+  display: flex;
+  align-items: center;
   flex: none;
   width: max-content;
   max-width: 400px;
+  box-sizing: border-box;
   padding: 8px 20px;
   border: 0;
   border-radius: var(--radius-pill);
@@ -663,8 +671,6 @@
   font-size: var(--font-body);
   text-align: left;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   transition:
     transform var(--duration) var(--ease-out),
     background-color var(--duration-fast) linear,
@@ -679,13 +685,12 @@
 
 .rail-category[aria-pressed="true"]::before {
   content: "";
-  display: inline-block;
+  flex: none;
   width: 10px;
   height: 10px;
   margin: 0 14px 0 -4px;
   border-radius: 50%;
   background: var(--color-accent);
-  vertical-align: 0.15em;
 }
 
 .rail-category:focus {

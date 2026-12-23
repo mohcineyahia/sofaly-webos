@@ -85,6 +85,11 @@ export class Ambient {
       this.layers[this.front].classList.remove("is-shown");
       this.front = 1 - this.front;
     });
+    // Artwork that fails to load clears the light, rather than leaving the last one up.
+    image.addEventListener("error", () => {
+      if (this.wanted !== url) return;
+      this.layers.forEach((layer) => layer.classList.remove("is-shown"));
+    });
     image.src = url;
   }
 }

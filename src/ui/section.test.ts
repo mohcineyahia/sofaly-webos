@@ -326,6 +326,29 @@ test("a category explored during the reload keeps focus", async () => {
   }
 });
 
+test("a menu entry focused during the reload keeps focus", async () => {
+  fake.override("get_vod_categories", { body: twoCategories });
+  const body = [inCategory(1, "1"), inCategory(2, "2")];
+  fake.override("get_vod_streams", { body });
+  const { app } = await open("a");
+  await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
+  press(app, "right");
+  try {
+    fake.override("get_vod_streams", { body, delayMs: 300 });
+    const requests = fake.received("get_vod_streams");
+    await returnLater(app, 25);
+    press(app, "left", "up", "up", "up", "up", "up", "down");
+    expect(focused().dataset.destination).toBe("home");
+    await vi.waitFor(() =>
+      expect(fake.received("get_vod_streams")).toBe(requests + 2),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(focused().dataset.destination).toBe("home");
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
 test("a reload that empties the category still names the removed title", async () => {
   fake.override("get_vod_categories", { body: twoCategories });
   fake.override("get_vod_streams", {

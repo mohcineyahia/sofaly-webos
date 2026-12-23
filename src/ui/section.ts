@@ -333,10 +333,10 @@ export function section(
     const previousFocus = focus;
     const previousTitle = titles[focus.index];
     const previousFirstRow = firstRow;
-    // A category being explored without being applied keeps focus if it survives.
+    // A menu entry or a category being explored without being applied keeps focus.
     const exploring = zone === "menu" ? rail.exploredCategory : -1;
     const explored = exploring >= 0 ? categories[exploring] : undefined;
-    const searching = zone === "menu" && rail.isOn("search");
+    const destination = zone === "menu" ? rail.exploredDestination : undefined;
     const messages: string[] = [];
 
     shelf = next;
@@ -377,8 +377,8 @@ export function section(
       }
       updateFooter();
     }
-    if (searching) {
-      if (app.stack.isTop(screen)) rail.focusAt("search");
+    if (destination) {
+      if (app.stack.isTop(screen)) rail.focusAt(destination);
     } else if (explored !== undefined) {
       const index = categories.findIndex(
         (item) => (item?.id ?? null) === (explored?.id ?? null),

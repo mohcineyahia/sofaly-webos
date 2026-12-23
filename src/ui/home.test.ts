@@ -120,6 +120,15 @@ test("Back on Home is left to the platform", () => {
   expect(app.stack.depth).toBe(1);
 });
 
+test("Back in the Home menu closes it first, then is left to the platform", () => {
+  const press = start();
+  press("left");
+  expect(focused()).toBe("Accueil");
+  expect(press("back")).toBe(true);
+  expect(focused()).toBe("Films");
+  expect(press("back")).toBe(false);
+});
+
 test("an unwired entry opens a placeholder that Back closes", () => {
   const press = start();
   press("ok");
