@@ -8,11 +8,11 @@ import {
   type WatchEntry,
 } from "../store/watch-history";
 import type { App } from "./app";
+import { episodePlayable } from "./episode";
 import type { PersonalRow } from "./home";
 import { moviePlayable } from "./movie";
 import type { Playable } from "./playback";
 import { resumeChoice } from "./resume";
-import { episodeLabel, seasonLabel } from "./series";
 import { titleName } from "./tile";
 import { counted, messages } from "./i18n";
 
@@ -66,17 +66,14 @@ async function episode(
     details.id !== title.id ||
     (title.name && details.name && title.name !== details.name) ||
     !season ||
-    !episode?.extension
+    !episode
   )
     throw new XtreamError("conflict");
-  return {
-    title: `${details.name ?? titleName(title)} · ${seasonLabel(season)} · ${episodeLabel(episode)}`,
-    type: "series",
-    id: episode.id,
-    extension: episode.extension,
-    textSources: episode.textSources,
-    watch,
-  };
+  const playable = episodePlayable(season, episode, {
+    seriesName: details.name ?? title.name,
+  });
+  if (!playable) throw new XtreamError("conflict");
+  return playable;
 }
 
 export function continueWatching(

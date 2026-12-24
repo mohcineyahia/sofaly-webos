@@ -8,15 +8,13 @@ import {
 import { XtreamError } from "../api/errors";
 import type { App } from "./app";
 import { detailRequest, detailView } from "./detail";
+import { episodeLabel, episodePlayable, seasonLabel } from "./episode";
 import { playTitle } from "./resume";
 import { counted, messages } from "./i18n";
 import { FocusList, action, type Screen } from "./stack";
 
 const text = messages(
   {
-    season: (number: number) => `Saison ${number}`,
-    untitledEpisode: "Épisode sans titre",
-    episode: (number: number) => `Épisode ${number}`,
     kind: "Série",
     untitled: "Série sans titre",
     seasons: "Saisons",
@@ -31,9 +29,6 @@ const text = messages(
     noSeasons: "Aucune saison disponible.",
   },
   {
-    season: (number: number) => `Season ${number}`,
-    untitledEpisode: "Untitled episode",
-    episode: (number: number) => `Episode ${number}`,
     kind: "Series",
     untitled: "Untitled series",
     seasons: "Seasons",
@@ -48,17 +43,6 @@ const text = messages(
     noSeasons: "No season available.",
   },
 );
-
-export function seasonLabel(season: Season) {
-  return season.name ?? text().season(season.number);
-}
-
-export function episodeLabel({ title, number }: Episode) {
-  if (number === null) return title ?? text().untitledEpisode;
-  return title
-    ? `${text().episode(number)} · ${title}`
-    : text().episode(number);
-}
 
 export function seriesDetail(app: App, series: Series): Screen {
   const view = detailView(text().kind, series.name ?? text().untitled);
@@ -102,6 +86,7 @@ export function seriesDetail(app: App, series: Series): Screen {
   let inEpisodes = false;
   let readingSummary = false;
   let details: SeriesDetails | undefined;
+  let returning: { details: SeriesDetails; episode: Episode } | undefined;
 
   function summaryOverflows() {
     return !!details && view.summary.scrollHeight > view.summary.clientHeight;
@@ -142,7 +127,13 @@ export function seriesDetail(app: App, series: Series): Screen {
         episodes.index = rank;
         episodeVisits.set(season.number, episode.id);
         episodes.focus();
-        if (!episode.extension) {
+        const playable = episodePlayable(season, episode, {
+          seriesName: details?.name ?? series.name,
+          onNextStarted: (details, episode) => {
+            returning = { details, episode };
+          },
+        });
+        if (!playable) {
           view.status.set({
             kind: "notice",
             message: text().unknownFormat,
@@ -150,20 +141,7 @@ export function seriesDetail(app: App, series: Series): Screen {
           return;
         }
         view.status.set(null);
-        playTitle(app, {
-          title: `${view.heading.textContent} · ${seasonLabel(season)} · ${episodeLabel(episode)}`,
-          type: "series",
-          id: episode.id,
-          extension: episode.extension,
-          textSources: episode.textSources,
-          watch: {
-            kind: "episode",
-            id: episode.id,
-            seriesId: series.id,
-            season: episode.season,
-            episode: episode.number,
-          },
-        });
+        playTitle(app, playable);
       }),
     );
     const lastVisited = episodeVisits.get(season.number);
@@ -225,6 +203,19 @@ export function seriesDetail(app: App, series: Series): Screen {
         started = true;
         void request.start();
         return;
+      }
+      if (returning) {
+        const { details, episode } = returning;
+        returning = undefined;
+        render(details);
+        const index = details.seasons.findIndex(
+          (season) => season.number === episode.season,
+        );
+        if (index >= 0) {
+          episodeVisits.set(episode.season, episode.id);
+          applySeason(details.seasons[index], index);
+          return;
+        }
       }
       updateSummaryCue();
       if (inEpisodes) {
