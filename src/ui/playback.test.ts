@@ -202,6 +202,50 @@ test("a changed duration offers only Start over or Back and keeps the saved poin
   expect(saved()?.position).toBe(48);
 });
 
+test("retry uses the latest confirmed position rather than the original resume point", async () => {
+  const resume = { position: 48, duration: 120 };
+  const tracks = [track("fr", "FR", true)];
+  const { app, video, press, seeked } = mounted(tracks, undefined, {
+    resume,
+    remember: true,
+  });
+  Object.defineProperty(video, "duration", { value: 120 });
+  await vi.advanceTimersByTimeAsync(50);
+  seeked(48);
+  await vi.advanceTimersByTimeAsync(0);
+  video.currentTime = 80;
+  video.dispatchEvent(new Event("timeupdate"));
+  video.dispatchEvent(new Event("error"));
+  expect(saved()?.position).toBe(80);
+
+  press("ok");
+  const retried = app.stack.top!.element.querySelector("video")!;
+  const media = stubMedia(retried, tracks);
+  Object.defineProperty(retried, "duration", { value: 120 });
+  retried.dispatchEvent(new Event("loadedmetadata"));
+  await vi.advanceTimersByTimeAsync(50);
+  expect(retried.currentTime).toBe(80);
+  media.seeked(80);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(saved()?.position).toBe(80);
+});
+
+test("a confirmed backward platform seek flushes progress and resets the cadence", async () => {
+  const { video, seeked } = mounted([track("fr", "FR", true)], undefined, {
+    remember: true,
+  });
+  Object.defineProperty(video, "duration", { value: 120 });
+  await vi.advanceTimersByTimeAsync(50);
+  video.currentTime = 100;
+  video.dispatchEvent(new Event("timeupdate"));
+  expect(saved()?.position).toBe(100);
+  seeked(60);
+  expect(saved()?.position).toBe(60);
+  video.currentTime = 75;
+  video.dispatchEvent(new Event("timeupdate"));
+  expect(saved()?.position).toBe(75);
+});
+
 // Play/Pause is a pictogram: its label is what OK does.
 const focused = () => {
   const active = document.activeElement;

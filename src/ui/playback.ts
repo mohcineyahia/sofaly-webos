@@ -268,7 +268,11 @@ export function playback(
   const leaving = () => app.stack.dismiss(screen);
   const restart = (
     choice?: AudioIdentity,
-    resume: WatchSample | null | undefined = item.resume,
+    resume: WatchSample | null | undefined = confirmed
+      ? canResume(confirmed)
+        ? confirmed
+        : undefined
+      : item.resume,
   ) => {
     // A player that failed before the TV listed its tracks still passes on what it inherited.
     const known = new Set(assTracks);
@@ -1936,7 +1940,7 @@ export function playback(
     }
     clearWatchdog();
     seekTarget = undefined;
-    if (requested) recordProgress(true);
+    recordProgress(true);
     lastProgress = video.currentTime;
     if (!video.paused) watchPlayback();
     updateClock();
