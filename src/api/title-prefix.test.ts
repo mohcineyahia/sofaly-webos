@@ -21,6 +21,12 @@ test("leading provider tags are ignored, real titles are kept", () => {
     "2001: A Space Odyssey",
   );
   expect(stripProviderTags("[Multi] VOSTFR - Titre")).toBe("Titre");
+  expect(
+    stripProviderTags("|FR| [MULTI] VOSTFR - 4K - HDR - 1080P - Titre"),
+  ).toBe("Titre");
+  expect(
+    titleMatchRank(titleKey("|FR| [MULTI] VOSTFR - 4K - HDR - Titre"), "hd"),
+  ).toBeUndefined();
   expect(stripProviderTags("fr - Étoile")).toBe("Étoile");
   expect(stripProviderTags("It: Chapter Two")).toBe("It: Chapter Two");
   expect(titleMatchRank(titleKey("fr - Étoile"), "etoile")).toBe(0);
