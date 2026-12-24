@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
 import { version } from "../../package.json";
+import { FAKE_ACCOUNTS, startFakeXtream } from "../../scripts/fake-xtream.mjs";
 import { replaceAccount } from "../store/account";
 import { MemoryStorage } from "../store/memory-storage";
+import { saveWatchProgress } from "../store/watch-history";
 import { testLayer } from "./detail-fixture";
 import { deviceStorage, startShell } from "./shell";
 
@@ -37,25 +39,100 @@ test.each([
   },
 );
 
-test("a saved account starts on Home", async () => {
-  const storage = new MemoryStorage();
-  await replaceAccount(
-    storage,
-    { server: "http://fake.invalid", username: "u", password: "p" },
-    {
-      verify: async () => ({ status: "confirmed" }),
-      confirm: async () => true,
-    },
-  );
-  const container = document.createElement("div");
-  document.body.replaceChildren(container);
-  const { app } = startShell(container, {
-    version: "1.0.0",
-    buildMark: undefined,
-    storage,
-  });
-  expect(app.account).not.toBeNull();
-  expect(container.querySelector(".home")).not.toBeNull();
+test("Continue watching opens the exact movie or episode on the fake server and restores its origin", async () => {
+  const fake = await startFakeXtream();
+  try {
+    const storage = new MemoryStorage();
+    await replaceAccount(
+      storage,
+      { server: fake.origin, ...FAKE_ACCOUNTS.a },
+      {
+        confirm: async () => true,
+      },
+    );
+    const container = document.createElement("div");
+    document.body.replaceChildren(container);
+    const { app } = startShell(container, {
+      version: "1.0.0",
+      buildMark: undefined,
+      storage,
+    });
+    const scope = app.account!.scope;
+    const film = { kind: "movie", id: "15" } as const;
+    const episode = {
+      kind: "episode",
+      id: "212",
+      seriesId: "2",
+      season: 1,
+      episode: 2,
+    } as const;
+    saveWatchProgress(
+      storage,
+      scope,
+      film,
+      { position: 34, duration: 120 },
+      false,
+      1,
+    );
+    saveWatchProgress(
+      storage,
+      scope,
+      episode,
+      { position: 48, duration: 120 },
+      false,
+      2,
+    );
+    const tile = () =>
+      document.activeElement?.querySelector(".tile-label")?.textContent;
+    const episodeNote = () =>
+      document.activeElement?.querySelector(".tile-note")?.textContent;
+    await vi.waitFor(() => expect(tile()).toBe("Série A"));
+    expect(episodeNote()).toBe("Saison 1 · Ép. 2");
+    expect(container.querySelector(".row-heading")?.textContent).toBe(
+      "Continuer à regarder",
+    );
+
+    press("Enter");
+    expect(document.activeElement?.textContent).toBe("Reprendre");
+    expect(container.querySelector(".dialog-message")?.textContent).toBe(
+      "Position enregistrée : 48 s.",
+    );
+    press("Escape");
+    expect(tile()).toBe("Série A");
+    expect(episodeNote()).toBe("Saison 1 · Ép. 2");
+    press("Enter");
+    press("Enter");
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector("video")?.getAttribute("aria-label"),
+      ).toContain("Épisode 2"),
+    );
+    saveWatchProgress(storage, scope, episode, {
+      position: 114,
+      duration: 120,
+    });
+    press("Escape");
+    expect(tile()).toBe("Titre commun");
+
+    press("Enter");
+    expect(document.activeElement?.textContent).toBe("Reprendre");
+    press("ArrowRight");
+    expect(document.activeElement?.textContent).toBe("Recommencer");
+    press("Enter");
+    await vi.waitFor(() =>
+      expect(container.querySelector("video")?.getAttribute("aria-label")).toBe(
+        "Titre commun",
+      ),
+    );
+    saveWatchProgress(storage, scope, film, { position: 114, duration: 120 });
+    press("Escape");
+    expect(document.activeElement?.textContent).toBe("Retour");
+    press("Enter");
+    expect(container.textContent).not.toContain("Continuer à regarder");
+    expect(tile()).toBe("Titre commun");
+  } finally {
+    await fake.close();
+  }
 });
 
 test("Back closes a child, and Back on the root stays with the platform", () => {
