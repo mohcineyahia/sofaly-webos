@@ -80,6 +80,8 @@ export interface Season {
   name: string | null;
   /** Null when the provider did not say which episodes the season holds. */
   episodes: Episode[] | null;
+  /** The supplied episode list contradicts a declared count. */
+  incomplete?: true;
 }
 
 export interface SeriesDetails {
@@ -503,12 +505,18 @@ export function parseSeriesDetails(
     return season;
   };
 
+  const counts = new Map<number, number>();
   for (const entry of declared ?? []) {
     const number = isObject(entry) ? toSeasonNumber(entry.season_number) : null;
     if (!isObject(entry) || number === null) continue;
     const season = seasonFor(number);
     season.name ??= toText(entry.name);
-    if (toCount(entry.episode_count) === 0) season.episodes ??= [];
+    const count = toCount(entry.episode_count);
+    if (count === null) continue;
+    const previous = counts.get(number);
+    if (previous !== undefined && previous !== count) season.incomplete = true;
+    counts.set(number, count);
+    if (count === 0) season.episodes ??= [];
   }
 
   // Episodes arrive grouped by season, as an object keyed by number or as a list of lists.
@@ -596,6 +604,9 @@ export function parseSeriesDetails(
   }
   const ordered = [...seasons.values()].sort((a, b) => a.number - b.number);
   for (const season of ordered) {
+    const count = counts.get(season.number);
+    if (count !== undefined && count !== season.episodes?.length)
+      season.incomplete = true;
     season.episodes?.sort(
       (a, b) =>
         (a.number ?? Infinity) - (b.number ?? Infinity) ||
