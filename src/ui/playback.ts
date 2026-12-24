@@ -656,7 +656,7 @@ export function playback(
         insideGap(request) &&
         direction * (request - origin) > 0
       )
-        gapCarry = { at: video.currentTime, request, direction };
+        gapCarry = { at: origin, request, direction };
       updateClock();
       if (ended) finished();
       else if (resume) resumeVideo();
@@ -1740,6 +1740,9 @@ export function playback(
     updateClock();
     renderCaption();
   });
+  // Paused, no timeupdate comes: a corrected duration or a longer reachable range must still show.
+  for (const event of ["durationchange", "progress"])
+    video.addEventListener(event, () => updateClock());
   video.addEventListener("seeked", () => {
     if (phase !== "ready") return;
     // An older event delivered while a newer jump is still seeking must not consume that jump.

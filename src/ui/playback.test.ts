@@ -1933,6 +1933,46 @@ test("a turn back into a gap does not hold up the next jump back", async () => {
   expect(video.currentTime).toBe(10);
 });
 
+test("a jump carried across a gap applies only where it was asked for", async () => {
+  const { video, press } = mounted([track("fr", "FR", true)]);
+  seekableRanges(video, () => [
+    [0, 20],
+    [60, 120],
+  ]);
+  await vi.advanceTimersByTimeAsync(50);
+  video.currentTime = 20;
+  press("right");
+  // The TV moves past the gap by itself before the jump is resolved.
+  video.currentTime = 60;
+  await vi.advanceTimersByTimeAsync(700);
+  expect(video.currentTime).toBe(60);
+  press("right");
+  await vi.advanceTimersByTimeAsync(700);
+  expect(video.currentTime).toBe(70);
+});
+
+test("the paused timeline follows a longer reachable range and a corrected duration", async () => {
+  const { screen, video, press } = mounted([track("fr", "FR", true)]);
+  let end = 60;
+  seekableRanges(video, () => [[0, end]]);
+  await vi.advanceTimersByTimeAsync(50);
+  video.currentTime = 20;
+  press("ok");
+  press("ok");
+  expect(video.paused).toBe(true);
+  const times = () =>
+    [...screen.element.querySelectorAll(".player-time")].map(
+      ({ textContent }) => textContent,
+    );
+  expect(times()).toEqual(["0:20", "−0:40"]);
+  end = 120;
+  video.dispatchEvent(new Event("progress"));
+  expect(times()).toEqual(["0:20", "−1:40"]);
+  Object.defineProperty(video, "duration", { configurable: true, value: 150 });
+  video.dispatchEvent(new Event("durationchange"));
+  expect(times()).toEqual(["0:20", "−2:10"]);
+});
+
 test("Back from the timing returns to the subtitle list the viewer had, past a dismissed failure", async () => {
   const url = `${fixture.fake.origin}/fixture/en.vtt`;
   const { panel, press, until } = await playingAss(
