@@ -1775,11 +1775,14 @@ export function playback(
           withValue(background, style.background ? "Activé" : "Désactivé"),
         );
       } else if (name === "size") {
-        info.textContent =
-          styleNote ||
-          (subtitles?.kind === "native"
+        info.textContent = [
+          subtitles?.kind === "native"
             ? "La TV affiche ces sous-titres : Petite et Moyenne y ont la même taille."
-            : "");
+            : "",
+          styleNote,
+        ]
+          .filter(Boolean)
+          .join(" ");
         for (const size of Object.keys(SUBTITLE_SIZES) as SubtitleSize[]) {
           const button = trackOption(
             action(SUBTITLE_SIZES[size], () => changeStyle({ size })),

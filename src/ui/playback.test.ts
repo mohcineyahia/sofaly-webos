@@ -2383,7 +2383,7 @@ test("a dismissed subtitle failure does not hide that a style was not saved", as
 });
 
 test("the size panel tells the TV's limit once a track still being confirmed is shown", async () => {
-  const { panel, press, until } = await playingAss();
+  const { app, panel, press, until } = await playingAss();
   await until(9);
   press("green");
   reach(press, "Anglais");
@@ -2395,4 +2395,12 @@ test("the size panel tells the TV's limit once a track still being confirmed is 
   await vi.advanceTimersByTimeAsync(1000);
   expect(panel()).toContain("La TV affiche ces sous-titres");
   expect(focused()).toBe("Moyenne");
+  vi.spyOn(app.storage, "setItem").mockImplementation(() => {
+    throw new Error("full");
+  });
+  press("up");
+  press("ok");
+  expect(focused()).toBe("Petite");
+  expect(panel()).toContain("La TV affiche ces sous-titres");
+  expect(panel()).toContain("mais non enregistré");
 });
