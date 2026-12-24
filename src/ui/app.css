@@ -859,12 +859,23 @@
   overflow: hidden;
 }
 
+/*
+ * The caption is bound to the poster's width on its own box, whatever the title or its
+ * parent's layout, and paints nothing outside it: a long title ends with an ellipsis and
+ * never reaches the next tile.
+ */
 .tile-label {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--poster-width);
+  min-width: 0;
   padding: 0 4px;
   font-size: var(--font-caption);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  contain: paint;
 }
 
 .section-footer {
