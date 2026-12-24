@@ -317,6 +317,8 @@ export interface MkvScan {
   push(chunk: Uint8Array): MkvLine[] | null;
   /** Whether the bytes so far end between two elements. */
   readonly settled: boolean;
+  /** Start of the cluster being read, in seconds: every line stored before it is known. */
+  readonly reached: number;
   /** Text blocks passed over because of their size. */
   readonly long: number;
 }
@@ -330,6 +332,7 @@ export function scanMkv({ unit }: MkvHead, track: number): MkvScan {
   let kept = new Uint8Array();
   let skip = 0;
   let time: number | undefined;
+  let reached = 0;
   let met = false;
   let inside = false;
   let long = 0;
@@ -384,6 +387,9 @@ export function scanMkv({ unit }: MkvHead, track: number): MkvScan {
     get settled() {
       return met && !skip && !kept.length;
     },
+    get reached() {
+      return reached;
+    },
     get long() {
       return long;
     },
@@ -421,6 +427,7 @@ export function scanMkv({ unit }: MkvHead, track: number): MkvScan {
           if (end - data > 8) return null;
           if (end > bytes.length) break;
           time = uint(bytes, element);
+          reached = time * unit;
         } else if (id === ID.BLOCK_GROUP || id === ID.SIMPLE_BLOCK) {
           const text = textIn(bytes, element);
           if (text === null) return null;

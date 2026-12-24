@@ -212,8 +212,10 @@ export function mkvText(
   let found = 0;
   let long = 0;
   let undated = 0;
-  /** The stretch being read: its next slot, its last one, and how to leave it. */
-  let part: { next: number; last: number; leave: AbortController } | undefined;
+  /** The stretch being read: its next slot, its last one, how to leave it, and how far it is. */
+  let part:
+    | { next: number; last: number; leave: AbortController; reached: number }
+    | undefined;
 
   // The moment of the file on screen: it follows a jump and the chosen offset.
   const now = () => video.currentTime - offset();
@@ -380,7 +382,7 @@ export function mkvText(
       last++;
     const leave = new AbortController();
     const signal = AbortSignal.any([run.signal, leave.signal]);
-    const place = { next: first, last, leave };
+    const place = { next: first, last, leave, reached: 0 };
     part = place;
     let at = from;
     let count = { found: 0, long: 0, undated: 0 };
@@ -411,6 +413,7 @@ export function mkvText(
           const more = scan.push(piece);
           if (!more) throw new Halt("contenu inattendu");
           if (more.length) await show(more, track.packing!, count, signal);
+          place.reached = scan.reached;
           if (at === end) close();
         }
       }
@@ -498,8 +501,11 @@ export function mkvText(
     }
     if (!run.reading) return;
     const need = unread(SOON_S);
-    ready = need === undefined;
-    if (need === undefined) {
+    // A slot may last minutes: what counts is how far it has been read.
+    ready =
+      need === undefined ||
+      (need === part?.next && part.reached >= now() + SOON_S);
+    if (need === undefined || ready) {
       run.slow = 0;
       return;
     }

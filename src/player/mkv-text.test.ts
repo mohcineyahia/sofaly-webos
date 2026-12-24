@@ -225,7 +225,6 @@ test("a line shows as soon as it is in, long before the next listed place", asyn
   const { reader, open, video, stopped } = player();
   open();
   await vi.advanceTimersByTimeAsync(14_000);
-  expect(reader.ready).toBe(false);
   expect(texts(reader.cues)).toContain("L3");
   expect(texts(reader.cues)).not.toContain("L9");
   // The place left on the way is read again: nothing appears or counts twice.
@@ -236,6 +235,25 @@ test("a line shows as soon as it is in, long before the next listed place", asyn
   await vi.advanceTimersByTimeAsync(110_000);
   expect(texts(reader.cues)).toEqual(texts(lines));
   expect(reader.detail).toContain("lignes 90/9");
+  expect(stopped).not.toHaveBeenCalled();
+});
+
+test("a connection faster than the video is kept, however far the next listed place", async () => {
+  // One listed place every 160 s of video, received in 80 s.
+  const lines = every(4, 120, { video: 100_000 });
+  serveMkv(
+    mkvFile(lines.map((l, i) => ({ ...l, listed: i % 40 === 0 }))),
+    undefined,
+    50,
+  );
+  const { reader, open, stopped } = player();
+  open();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(stopped).not.toHaveBeenCalled();
+  expect(reader.ready).toBe(true);
+  expect(texts(reader.cues)).not.toContain("L39");
+  await vi.advanceTimersByTimeAsync(300_000);
+  expect(texts(reader.cues)).toEqual(texts(lines));
   expect(stopped).not.toHaveBeenCalled();
 });
 
