@@ -59,6 +59,14 @@ test("a poster caption is clipped to its tile, whatever the title", () => {
     expect(rule, declaration).toContain(declaration);
 });
 
+test("applied season controls have no decorative underline", () => {
+  const css = readFileSync("src/ui/detail.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).not.toMatch(/\.detail-seasons\s+\.action::(?:before|after)\s*\{/);
+  expect(css).not.toMatch(
+    /\.detail-seasons\s+\.action\[aria-pressed=["']true["']\]::(?:before|after)\s*\{/,
+  );
+});
+
 test("interface text uses no em dash (docs/DESIGN.md, French interface)", () => {
   const sources = readdirSync("src/ui").filter(
     (file) => file.endsWith(".ts") && !file.endsWith(".test.ts"),
