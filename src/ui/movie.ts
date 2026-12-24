@@ -2,18 +2,29 @@ import { getVodInfo, type Movie, type MovieDetails } from "../api/catalog";
 import { XtreamError } from "../api/errors";
 import type { App } from "./app";
 import { detailRequest, detailView } from "./detail";
-import { playback } from "./playback";
+import { playTitle } from "./resume";
 import { action, type Screen } from "./stack";
 import { isRecoverable } from "./status";
+import { runtime } from "./time";
 
-/** A running time as read on TV listings: "45 min", "2 h", "2 h 05"; seconds below a minute. */
-export function runtime(seconds: number) {
-  if (seconds < 60) return `${seconds} s`;
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes} min`;
-  const rest = minutes % 60;
-  const hours = `${Math.floor(minutes / 60)} h`;
-  return rest ? `${hours} ${String(rest).padStart(2, "0")}` : hours;
+export function moviePlayable(movie: Movie, details: MovieDetails) {
+  if (
+    details.id !== movie.id ||
+    (movie.name && details.name && movie.name !== details.name) ||
+    (movie.extension &&
+      details.extension &&
+      movie.extension !== details.extension)
+  )
+    throw new XtreamError("conflict");
+  const extension =
+    movie.extension ?? (details.identityConfirmed ? details.extension : null);
+  if (!extension) return null;
+  return {
+    extension,
+    textSources: details.identityConfirmed
+      ? details.textSources
+      : { status: "unknown" as const },
+  };
 }
 
 export function movieDetail(app: App, movie: Movie): Screen {
@@ -27,15 +38,14 @@ export function movieDetail(app: App, movie: Movie): Screen {
   let playable: Pick<MovieDetails, "extension" | "textSources"> | undefined;
   const play = action("Lire", () => {
     if (playable?.extension) {
-      app.stack.push(
-        playback(app, {
-          title: view.heading.textContent ?? title,
-          type: "movie",
-          id: movie.id,
-          extension: playable.extension,
-          textSources: playable.textSources,
-        }),
-      );
+      playTitle(app, {
+        title: view.heading.textContent ?? title,
+        type: "movie",
+        id: movie.id,
+        extension: playable.extension,
+        textSources: playable.textSources,
+        watch: { kind: "movie", id: movie.id },
+      });
     }
   });
   play.classList.add("detail-play");
@@ -44,15 +54,7 @@ export function movieDetail(app: App, movie: Movie): Screen {
   const leave = () => app.stack.dismiss(screen);
 
   function render(details: MovieDetails) {
-    if (
-      details.id !== movie.id ||
-      (movie.name && details.name && movie.name !== details.name) ||
-      (movie.extension &&
-        details.extension &&
-        movie.extension !== details.extension)
-    ) {
-      throw new XtreamError("conflict");
-    }
+    const file = moviePlayable(movie, details);
     view.heading.textContent = details.name ?? title;
     synopsis.textContent = details.plot;
     synopsis.hidden = !details.plot;
@@ -65,13 +67,8 @@ export function movieDetail(app: App, movie: Movie): Screen {
     metadata.hidden = fields.length === 0;
     const poster = details.poster ?? movie.poster;
     view.artwork(poster, details.backdrop ?? poster);
-    if (movie.extension || (details.identityConfirmed && details.extension)) {
-      playable = {
-        extension: movie.extension ?? details.extension,
-        textSources: details.identityConfirmed
-          ? details.textSources
-          : { status: "unknown" },
-      };
+    if (file) {
+      playable = file;
       play.hidden = false;
     } else {
       view.status.set({

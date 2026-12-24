@@ -4,10 +4,16 @@ import type { TextSources } from "../api/catalog";
 import { mkvFile, serveMkv } from "../player/mkv-fixture";
 import { type AudioTrack } from "../player/tracks";
 import { saveLanguages, type Languages } from "../store/languages";
+import {
+  readWatchEntry,
+  saveWatchProgress,
+  type WatchSample,
+} from "../store/watch-history";
 import { detailFixture, testLayer } from "./detail-fixture";
 import { playback } from "./playback";
 
 let fixture: Awaited<ReturnType<typeof detailFixture>>;
+const watch = { kind: "movie", id: "15" } as const;
 
 beforeEach(async () => {
   fixture = await detailFixture();
@@ -84,9 +90,13 @@ function mounted(
   {
     embedded = [],
     textSources = { status: "unknown" },
+    resume,
+    remember = false,
   }: {
     embedded?: TextTrack[];
     textSources?: TextSources;
+    resume?: WatchSample;
+    remember?: boolean;
   } = {},
 ) {
   const { app } = fixture;
@@ -98,6 +108,8 @@ function mounted(
     id: "15",
     extension: "mkv",
     textSources,
+    watch: remember ? watch : undefined,
+    resume,
   });
   const video = screen.element.querySelector("video")!;
   const media = stubMedia(video, tracks, embedded);
@@ -113,6 +125,137 @@ function mounted(
       screen.element.querySelector<HTMLParagraphElement>(".player-caption")!,
   };
 }
+
+function saved() {
+  const { app } = fixture;
+  return readWatchEntry(app.storage, app.account!.scope, watch);
+}
+
+test("saves every 15 seconds of media progression and flushes pause and Back, not a pending seek", async () => {
+  const { video, pause, play, press } = mounted(
+    [track("fr", "FR", true)],
+    undefined,
+    { remember: true },
+  );
+  Object.defineProperty(video, "duration", { value: 120 });
+  await vi.advanceTimersByTimeAsync(50);
+  const arrive = (time: number) => {
+    video.currentTime = time;
+    video.dispatchEvent(new Event("timeupdate"));
+  };
+  arrive(29);
+  expect(saved()?.position).toBeNull();
+  arrive(30);
+  expect(saved()?.position).toBe(30);
+  arrive(44);
+  expect(saved()?.position).toBe(30);
+  arrive(45);
+  expect(saved()?.position).toBe(45);
+  arrive(51);
+  pause.call(video);
+  expect(saved()?.position).toBe(51);
+  await play.call(video);
+  arrive(55);
+  press("right");
+  await vi.advanceTimersByTimeAsync(600);
+  expect(video.currentTime).toBe(65);
+  press("back");
+  press("back");
+  expect(saved()?.position).toBe(55);
+});
+
+test("resume waits for a confirmed landing before starting playback", async () => {
+  const resume = { position: 48, duration: 120 };
+  const { app, video, play, seeked } = mounted(
+    [track("fr", "FR", true)],
+    undefined,
+    { resume, remember: true },
+  );
+  saveWatchProgress(app.storage, app.account!.scope, watch, resume);
+  Object.defineProperty(video, "duration", { value: 120 });
+  await vi.advanceTimersByTimeAsync(50);
+  expect(video.currentTime).toBe(48);
+  expect(play).not.toHaveBeenCalled();
+  seeked(47);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(play).toHaveBeenCalledOnce();
+  expect(saved()?.position).toBe(47);
+});
+
+test.each([
+  { failure: "a changed duration", duration: 150, landing: null },
+  { failure: "an out-of-tolerance landing", duration: 120, landing: 45 },
+])(
+  "$failure offers Start over or Back and keeps the saved point",
+  async ({ duration, landing }) => {
+    const resume = { position: 48, duration: 120 };
+    const { app, video, play, press, seeked } = mounted(
+      [track("fr", "FR", true)],
+      undefined,
+      { resume, remember: true },
+    );
+    saveWatchProgress(app.storage, app.account!.scope, watch, resume);
+    Object.defineProperty(video, "duration", { value: duration });
+    await vi.advanceTimersByTimeAsync(50);
+    if (landing !== null) {
+      expect(video.currentTime).toBe(48);
+      seeked(landing);
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    expect(focused()).toBe("Retour");
+    expect(document.querySelector(".player-opening")?.textContent).toContain(
+      "Recommencer",
+    );
+    expect(play).not.toHaveBeenCalled();
+    press("back");
+    expect(focused()).toBe("Lire");
+    expect(saved()?.position).toBe(48);
+  },
+);
+
+test("retry uses the latest confirmed position rather than the original resume point", async () => {
+  const resume = { position: 48, duration: 120 };
+  const tracks = [track("fr", "FR", true)];
+  const { app, video, press, seeked } = mounted(tracks, undefined, {
+    resume,
+    remember: true,
+  });
+  Object.defineProperty(video, "duration", { value: 120 });
+  await vi.advanceTimersByTimeAsync(50);
+  seeked(48);
+  await vi.advanceTimersByTimeAsync(0);
+  video.currentTime = 80;
+  video.dispatchEvent(new Event("timeupdate"));
+  video.dispatchEvent(new Event("error"));
+  expect(saved()?.position).toBe(80);
+
+  press("ok");
+  const retried = app.stack.top!.element.querySelector("video")!;
+  const media = stubMedia(retried, tracks);
+  Object.defineProperty(retried, "duration", { value: 120 });
+  retried.dispatchEvent(new Event("loadedmetadata"));
+  await vi.advanceTimersByTimeAsync(50);
+  expect(retried.currentTime).toBe(80);
+  media.seeked(80);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(saved()?.position).toBe(80);
+});
+
+test("a confirmed backward platform seek flushes progress and resets the cadence", async () => {
+  const { video, seeked } = mounted([track("fr", "FR", true)], undefined, {
+    remember: true,
+  });
+  Object.defineProperty(video, "duration", { value: 120 });
+  await vi.advanceTimersByTimeAsync(50);
+  video.currentTime = 100;
+  video.dispatchEvent(new Event("timeupdate"));
+  expect(saved()?.position).toBe(100);
+  seeked(60);
+  expect(saved()?.position).toBe(60);
+  video.currentTime = 75;
+  video.dispatchEvent(new Event("timeupdate"));
+  expect(saved()?.position).toBe(75);
+});
 
 // Play/Pause is a pictogram: its label is what OK does.
 const focused = () => {
