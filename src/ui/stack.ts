@@ -137,6 +137,13 @@ export class ScreenStack {
  * own direction keys to `move(-1)` and `move(1)`.
  */
 export class FocusList {
+  /**
+   * The scrolling container the items live in, if any. Focus then moves without the
+   * browser's own scrolling, which centres an item out of view and jumps a whole page:
+   * the container scrolls just enough to show the item and a neighbour past it.
+   */
+  scroller?: HTMLElement;
+
   constructor(
     public items: HTMLElement[],
     public index = 0,
@@ -148,7 +155,14 @@ export class FocusList {
 
   focus() {
     this.index = Math.max(0, Math.min(this.index, this.items.length - 1));
-    this.current?.focus();
+    const item = this.current;
+    if (!item) return;
+    if (!this.scroller) {
+      item.focus();
+      return;
+    }
+    reveal(this.scroller, item);
+    item.focus({ preventScroll: true });
   }
 
   move(delta: number): boolean {
@@ -158,6 +172,25 @@ export class FocusList {
     this.focus();
     return true;
   }
+}
+
+/**
+ * Scrolls `container` vertically by the least amount that shows `item` with room for about
+ * one more item past it, or the container's edge. `container` must be the item's offset
+ * parent (positioned).
+ */
+export function reveal(container: HTMLElement, item: HTMLElement) {
+  const room = container.clientHeight;
+  const height = item.offsetHeight;
+  if (room <= 0 || height <= 0) return;
+  const margin = Math.max(0, Math.min(height, (room - height) / 2));
+  const top = item.offsetTop - margin;
+  const bottom = item.offsetTop + height + margin;
+  let next = container.scrollTop;
+  if (top < next) next = top;
+  else if (bottom > next + room) next = bottom - room;
+  next = Math.max(0, Math.min(next, container.scrollHeight - room));
+  if (next !== container.scrollTop) container.scrollTop = next;
 }
 
 /** Keeps `list().index` on whichever of its items receives focus, by arrows, Tab or click. */

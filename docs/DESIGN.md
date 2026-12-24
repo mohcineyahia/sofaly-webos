@@ -58,6 +58,7 @@ Sofaly bundles **Geist** (variable, Latin subset, SIL Open Font License), inline
 ## Navigation
 
 - Each screen owns its focus; `src/ui/stack.ts` stacks screens and overlays. One Back press closes exactly one layer, and the revealed screen restores its own focus. Back on a root (Home or signed out) is left to the platform.
+- No browser scrollbars. A list that overflows its box scrolls itself as focus moves (`FocusList.scroller`): just enough to show the focused item and a neighbour past it, never a page at once, and smoothly unless motion is reduced.
 - Poster grids use `moveInGrid` (`src/ui/grid.ts`): no wrap-around, and an edge returns no move, so the screen decides what lies beyond it.
 - OK activates the focused control. Loading shows Cancel, a recoverable error Retry, an unrecoverable one Return (`src/ui/status.ts`).
 

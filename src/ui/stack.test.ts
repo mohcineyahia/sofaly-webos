@@ -161,3 +161,48 @@ test("a focus list moves without wrapping", () => {
   expect(document.activeElement).toBe(items[1]);
   expect(list.move(1)).toBe(false);
 });
+
+test("a focus list in a scroller scrolls one step at a time, keeping a neighbour in view", () => {
+  // Room for five 60 px items on a 70 px pitch, twenty items in all.
+  const scroller = document.createElement("div");
+  let scrollTop = 0;
+  Object.defineProperties(scroller, {
+    clientHeight: { value: 340 },
+    scrollHeight: { value: 20 * 70 - 10 },
+    scrollTop: { get: () => scrollTop, set: (v: number) => (scrollTop = v) },
+  });
+  const items = Array.from({ length: 20 }, (_, i) => {
+    const item = action(`${i}`, () => {});
+    Object.defineProperties(item, {
+      offsetTop: { value: i * 70 },
+      offsetHeight: { value: 60 },
+    });
+    return item;
+  });
+  scroller.append(...items);
+  document.body.append(scroller);
+  const list = new FocusList(items);
+  list.scroller = scroller;
+
+  list.focus();
+  list.move(1);
+  list.move(1);
+  list.move(1);
+  expect(document.activeElement).toBe(items[3]);
+  expect(scrollTop).toBe(0);
+  // Past the last item but one in view, it scrolls by about one item, not a page.
+  list.move(1);
+  expect(scrollTop).toBe(4 * 70 + 60 + 60 - 340);
+  list.move(1);
+  expect(scrollTop).toBe(5 * 70 + 60 + 60 - 340);
+  // Back up, it holds until the focus nears the top edge.
+  list.move(-1);
+  list.move(-1);
+  expect(scrollTop).toBe(5 * 70 + 60 + 60 - 340);
+  list.move(-1);
+  expect(scrollTop).toBe(2 * 70 - 60);
+  // The last item rests on the bottom edge.
+  list.index = 19;
+  list.focus();
+  expect(scrollTop).toBe(20 * 70 - 10 - 340);
+});

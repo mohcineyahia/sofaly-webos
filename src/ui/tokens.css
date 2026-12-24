@@ -102,6 +102,18 @@ body {
 }
 
 /*
+ * No browser scrollbars on a TV: lists that overflow scroll themselves, one step at a
+ * time (see `FocusList.scroller`), smoothly on the compositor.
+ */
+* {
+  scrollbar-width: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
+}
+
+/*
  * One focus language for every control. The ring and halo are a static shadow on a
  * pseudo-element whose opacity animates, and the lift is a transform, so a focus change
  * never repaints a blur.
@@ -179,5 +191,6 @@ body {
     animation-duration: 1ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
   }
 }
