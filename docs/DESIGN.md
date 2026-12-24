@@ -45,6 +45,10 @@ Every focusable control carries the `focusable` class. A focused element lifts w
 - Easing is exponential ease-out; nothing bounces.
 - `prefers-reduced-motion: reduce` shortens every animation and transition to 1 ms: state changes stay, movement goes.
 
+## Brand
+
+The mark is a sofa: a terracotta backrest resting on a gold seat with rounded arms and two feet. `src/ui/brand/sofaly-mark.svg` is the in-app symbol (`brandMark()` and `brandTitle()` in `src/ui/logo.ts`); `src/ui/brand/sofaly-icon.svg` centres the same mark, about 70% of the width, on a full-bleed warm square with a faint gold glow. It has no corners of its own, since the LG launcher rounds every tile, and no transparency, which LG does not allow for app icons. The webOS icons `public/icon.png` (80 x 80) and `public/largeIcon.png` (130 x 130) are rendered from the icon SVG at exactly those sizes as opaque RGB PNGs, filled edge to edge, with the mark well inside LG's minimum 5 px padding; render them again whenever the SVG changes. The wordmark is "Sofaly" set in Geist with tight tracking, never redrawn as an image.
+
 ## Typography
 
 Sofaly bundles **Geist** (variable, Latin subset, SIL Open Font License), inlined in the stylesheet so the package keeps one script and one stylesheet. Its license ships with the app as `fonts/OFL.txt` (from `public/fonts/OFL.txt`). It falls back to LG's UI font, then the platform sans-serif. Titles use tight negative tracking (`--tracking-title`, `--tracking-tight` for display sizes); numbers use tabular figures so times do not jitter.
