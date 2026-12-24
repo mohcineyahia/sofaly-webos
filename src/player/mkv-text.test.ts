@@ -214,6 +214,31 @@ test("a jump away from the stretch being read leaves it for the right one", asyn
   expect(stopped).not.toHaveBeenCalled();
 });
 
+test("a line shows as soon as it is in, long before the next listed place", async () => {
+  // One listed place every ten lines, received in 10 s.
+  const lines = every(4, 90, { video: 100_000 });
+  serveMkv(
+    mkvFile(lines.map((l, i) => ({ ...l, listed: i % 10 === 0 }))),
+    undefined,
+    100,
+  );
+  const { reader, open, video, stopped } = player();
+  open();
+  await vi.advanceTimersByTimeAsync(14_000);
+  expect(reader.ready).toBe(false);
+  expect(texts(reader.cues)).toContain("L3");
+  expect(texts(reader.cues)).not.toContain("L9");
+  // The place left on the way is read again: nothing appears or counts twice.
+  video.currentTime = 325;
+  await vi.advanceTimersByTimeAsync(15_000);
+  expect(texts(reader.cues)).not.toContain("L9");
+  video.currentTime = 1;
+  await vi.advanceTimersByTimeAsync(110_000);
+  expect(texts(reader.cues)).toEqual(texts(lines));
+  expect(reader.detail).toContain("lignes 90/9");
+  expect(stopped).not.toHaveBeenCalled();
+});
+
 test("repeated jumps never send more than eight requests a minute", async () => {
   const sent: number[] = [];
   serveMkv(mkvFile(every(10, 720)), () => void sent.push(Date.now()));

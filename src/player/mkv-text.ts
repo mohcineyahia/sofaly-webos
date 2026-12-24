@@ -152,7 +152,7 @@ function sleep(ms: number, signal: AbortSignal) {
   });
 }
 
-/** The bytes from one listed cluster to the next, read as a whole or not at all. */
+/** The bytes from one listed cluster to the next: read to the end, or read again. */
 interface Slot {
   at: number;
   end: number;
@@ -337,11 +337,11 @@ export function mkvText(
     return bytes.subarray(0, filled);
   }
 
-  /** Adds the lines of a slot read to its end. */
-  async function keep(
-    slot: Slot,
+  /** Shows these lines at once and counts them; the slot itself is only read at its end. */
+  async function show(
     lines: MkvLine[],
     packing: NonNullable<MkvTrack["packing"]>,
+    count: { found: number; long: number; undated: number },
     signal: AbortSignal,
   ) {
     const texts: (string | null)[] = [];
@@ -355,19 +355,11 @@ export function mkvText(
     }
     // Another track may have been chosen while the text was decoded.
     if (signal.aborted) throw new Halt();
-    // One odd line is passed over; a track written that way is left to the TV.
-    if (
-      !cues.length &&
-      lines.length &&
-      lines.every(({ duration }) => duration === undefined)
-    )
-      throw new Halt("ligne sans durée");
-    slot.read = true;
     lines.forEach(({ start, duration }, i) => {
       const text = texts[i];
-      found++;
-      if (text === null) long++;
-      else if (duration === undefined) undated++;
+      count.found++;
+      if (text === null) count.long++;
+      else if (duration === undefined) count.undated++;
       else if (text && duration > 0)
         addCue(cues, { start, end: start + duration, text });
     });
@@ -391,15 +383,19 @@ export function mkvText(
     const place = { next: first, last, leave };
     part = place;
     let at = from;
-    let lines: MkvLine[] = [];
+    let count = { found: 0, long: 0, undated: 0 };
     let scan = scanMkv(head!, track.number);
-    const close = async () => {
+    const close = () => {
       if (!scan.settled) throw new Halt("contenu inattendu");
-      await keep(slots[place.next], lines, track.packing!, signal);
-      long += scan.long;
-      found += scan.long;
-      place.next++;
-      lines = [];
+      // One odd line is passed over; a track written that way is left to the TV.
+      if (!cues.length && count.found && count.undated === count.found)
+        throw new Halt("ligne sans durée");
+      // Only now, since a slot left on the way is read again.
+      found += count.found + scan.long;
+      long += count.long + scan.long;
+      undated += count.undated;
+      slots[place.next++].read = true;
+      count = { found: 0, long: 0, undated: 0 };
       scan = scanMkv(head!, track.number);
     };
     try {
@@ -414,13 +410,13 @@ export function mkvText(
             throw new Halt("index inutilisable");
           const more = scan.push(piece);
           if (!more) throw new Halt("contenu inattendu");
-          lines.push(...more);
-          if (at === end) await close();
+          if (more.length) await show(more, track.packing!, count, signal);
+          if (at === end) close();
         }
       }
       if (place.next <= last) {
         if (slots[place.next].end < Infinity) throw new Halt("réponse coupée");
-        await close();
+        close();
       }
     } catch (error) {
       if (run.signal.aborted || !leave.signal.aborted) throw error;
