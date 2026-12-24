@@ -8,17 +8,9 @@ import {
 import { XtreamError } from "../api/errors";
 import type { App } from "./app";
 import { detailRequest, detailView } from "./detail";
+import { episodeLabel, episodePlayable, seasonLabel } from "./episode";
 import { playTitle } from "./resume";
 import { FocusList, action, type Screen } from "./stack";
-
-export function seasonLabel(season: Season) {
-  return season.name ?? `Saison ${season.number}`;
-}
-
-export function episodeLabel({ title, number }: Episode) {
-  if (number === null) return title ?? "Épisode sans titre";
-  return title ? `Épisode ${number} · ${title}` : `Épisode ${number}`;
-}
 
 export function seriesDetail(app: App, series: Series): Screen {
   const view = detailView("Série", series.name ?? "Série sans titre");
@@ -62,6 +54,7 @@ export function seriesDetail(app: App, series: Series): Screen {
   let inEpisodes = false;
   let readingSummary = false;
   let details: SeriesDetails | undefined;
+  let returning: { details: SeriesDetails; episode: Episode } | undefined;
 
   function summaryOverflows() {
     return !!details && view.summary.scrollHeight > view.summary.clientHeight;
@@ -102,7 +95,13 @@ export function seriesDetail(app: App, series: Series): Screen {
         episodes.index = rank;
         episodeVisits.set(season.number, episode.id);
         episodes.focus();
-        if (!episode.extension) {
+        const playable = episodePlayable(season, episode, {
+          seriesName: details?.name ?? series.name,
+          onNextStarted: (details, episode) => {
+            returning = { details, episode };
+          },
+        });
+        if (!playable) {
           view.status.set({
             kind: "notice",
             message: "Le format de cet épisode est inconnu.",
@@ -110,20 +109,7 @@ export function seriesDetail(app: App, series: Series): Screen {
           return;
         }
         view.status.set(null);
-        playTitle(app, {
-          title: `${view.heading.textContent} · ${seasonLabel(season)} · ${episodeLabel(episode)}`,
-          type: "series",
-          id: episode.id,
-          extension: episode.extension,
-          textSources: episode.textSources,
-          watch: {
-            kind: "episode",
-            id: episode.id,
-            seriesId: series.id,
-            season: episode.season,
-            episode: episode.number,
-          },
-        });
+        playTitle(app, playable);
       }),
     );
     const lastVisited = episodeVisits.get(season.number);
@@ -188,6 +174,19 @@ export function seriesDetail(app: App, series: Series): Screen {
         started = true;
         void request.start();
         return;
+      }
+      if (returning) {
+        const { details, episode } = returning;
+        returning = undefined;
+        render(details);
+        const index = details.seasons.findIndex(
+          (season) => season.number === episode.season,
+        );
+        if (index >= 0) {
+          episodeVisits.set(episode.season, episode.id);
+          applySeason(details.seasons[index], index);
+          return;
+        }
       }
       updateSummaryCue();
       if (inEpisodes) {
