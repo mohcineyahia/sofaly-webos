@@ -46,6 +46,7 @@ function stubMedia(
     readyState: { get: () => 1 },
     paused: { get: () => paused },
     currentTime: {
+      configurable: true,
       get: () => time,
       set: (value: number) => {
         time = value;
@@ -1070,6 +1071,75 @@ test("a target left in a gap of the seekable ranges seeks to the nearest reachab
   });
   await vi.advanceTimersByTimeAsync(600);
   expect(video.currentTime).toBe(25);
+});
+
+test("Right carries the requested time across a gap in the seekable ranges", async () => {
+  const { screen, video, press } = mounted([track("fr", "FR", true)]);
+  Object.defineProperty(video, "seekable", {
+    get: () => ({
+      length: 2,
+      start: (i: number) => [0, 40][i],
+      end: (i: number) => [25, 120][i],
+    }),
+  });
+  await vi.advanceTimersByTimeAsync(50);
+  const label = () =>
+    screen.element.querySelector(".player-scrub")?.textContent;
+  video.currentTime = 20;
+  press("right");
+  expect(label()).toBe("0:25+0:05");
+  await vi.advanceTimersByTimeAsync(300);
+  press("right");
+  expect(label()).toBe("0:40+0:20");
+  await vi.advanceTimersByTimeAsync(600);
+  expect(video.currentTime).toBe(40);
+});
+
+test("a jump clamped at the start still rewinds", async () => {
+  const { video, press } = mounted([track("fr", "FR", true)]);
+  await vi.advanceTimersByTimeAsync(50);
+  video.currentTime = 0.3;
+  press("left");
+  await vi.advanceTimersByTimeAsync(600);
+  expect(video.currentTime).toBe(0);
+});
+
+test("a jump the player refuses after the end stays on the error", async () => {
+  const { video, press, play } = mounted([track("fr", "FR", true)]);
+  await vi.advanceTimersByTimeAsync(50);
+  video.currentTime = 119.8;
+  press("left");
+  Object.defineProperty(video, "currentTime", {
+    get: () => 120,
+    set: () => {
+      throw new DOMException("refused", "InvalidStateError");
+    },
+  });
+  video.dispatchEvent(new Event("ended"));
+  await vi.advanceTimersByTimeAsync(600);
+  expect(document.body.textContent).toContain(
+    "Le saut a été refusé par le lecteur.",
+  );
+  expect(play).toHaveBeenCalledOnce();
+});
+
+test("arrows on a video that cannot seek keep the controls up while pressed", async () => {
+  const { screen, video, press } = mounted([track("fr", "FR", true)]);
+  Object.defineProperty(video, "seekable", {
+    get: () => ({ length: 0, start: () => 0, end: () => 0 }),
+  });
+  await vi.advanceTimersByTimeAsync(50);
+  const chrome = screen.element.querySelector<HTMLElement>(".player-chrome")!;
+  press("ok");
+  press("down");
+  for (let i = 0; i < 3; i++) {
+    await vi.advanceTimersByTimeAsync(3_000);
+    press("right");
+  }
+  expect(chrome.hidden).toBe(false);
+  expect(document.body.textContent).toContain(
+    "Le saut n’est pas disponible pour cette vidéo.",
+  );
 });
 
 test("the controls hide after 5 s of playback but stay while paused", async () => {

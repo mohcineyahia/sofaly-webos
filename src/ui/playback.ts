@@ -195,7 +195,7 @@ export function playback(
   remaining.className = "player-time";
   const progress = document.createElement("div");
   progress.className = "player-progress";
-  progress.tabIndex = -1;
+  progress.tabIndex = 0;
   progress.setAttribute("role", "slider");
   progress.setAttribute("aria-label", "Position");
   progress.setAttribute("aria-valuemin", "0");
@@ -300,6 +300,9 @@ export function playback(
   let scrub:
     | {
         origin: number;
+        /** The time asked for, which carries across gaps between seekable ranges. */
+        request: number;
+        /** The reachable time nearest to `request`: what the preview shows and the seek uses. */
         target: number;
         direction: -1 | 1;
         heldSince: number;
@@ -506,44 +509,43 @@ export function playback(
     scrubLabel.style.setProperty("--shift", `${shift}px`);
   }
 
-  /** The seekable range holding the given time, if seeking is possible at all. */
-  function seekRange(time: number) {
-    const ranges = video.seekable;
-    for (let i = 0; i < ranges.length; i++) {
-      const start = ranges.start(i);
-      const end = ranges.end(i);
-      if (time >= start && time <= end) return { start, end };
-    }
-    return undefined;
-  }
-
   /**
    * Moves the pending target by one press. A held key or quick presses move further each
    * time; the seek itself happens once, after the presses stop.
    */
   function nudge(direction: -1 | 1, repeat: boolean) {
     const now = Date.now();
-    const origin = scrub?.target ?? seekTarget ?? video.currentTime;
-    const range = seekRange(origin);
-    if (!range) {
+    const ranges = video.seekable;
+    if (ranges.length === 0) {
       playbackNote = "Le saut n’est pas disponible pour cette vidéo.";
       updateNotice();
+      // A press is still activity: the visible controls stay up.
+      if (!bar.hidden) scheduleHide();
       return;
     }
+    const origin = scrub?.request ?? seekTarget ?? video.currentTime;
     // Quick presses count as a hold only while the arrow has not been released.
     const held =
       scrub?.direction === direction &&
       (repeat || (heldArrow !== undefined && now - scrub.last < HOLD_GAP_MS));
     if (!scrub)
-      scrub = { origin, target: origin, direction, heldSince: now, last: now };
+      scrub = {
+        origin,
+        request: origin,
+        target: origin,
+        direction,
+        heldSince: now,
+        last: now,
+      };
     // A turn the other way starts a fresh hold at the base step.
     else if (!held) scrub.heldSince = now;
     scrub.direction = direction;
     const step = held ? scrubStep(now - scrub.heldSince) : JUMP_SECONDS;
-    scrub.target = Math.min(
-      range.end,
-      Math.max(range.start, scrub.target + direction * step),
+    scrub.request = Math.min(
+      ranges.end(ranges.length - 1),
+      Math.max(ranges.start(0), scrub.request + direction * step),
     );
+    scrub.target = nearestSeekable(scrub.request) ?? scrub.request;
     scrub.last = now;
     heldArrow = direction < 0 ? "left" : "right";
     if (bar.hidden || !onTimeline) showChrome("timeline");
@@ -575,8 +577,9 @@ export function playback(
     scrub = undefined;
     const ended = endedDuringScrub;
     endedDuringScrub = false;
-    // Presses that cancel each other out leave playback where it is.
-    if (Math.abs(target - origin) < 0.5) {
+    // Presses that cancel each other out leave playback where it is; the tolerance only
+    // absorbs floating-point noise, so a jump clamped at either end still seeks.
+    if (Math.abs(target - origin) < 1e-3) {
       updateClock();
       if (ended) finished();
       return;
@@ -597,7 +600,8 @@ export function playback(
       return;
     }
     seekTo(reachable);
-    if (ended) resumeVideo();
+    // A seek the player refused has already ended on the error screen.
+    if (ended && phase === "ready") resumeVideo();
   }
 
   /** The reachable time closest to `time`, if seeking is possible at all. */
