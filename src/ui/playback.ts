@@ -31,16 +31,26 @@ import {
   type NativeTextTrack,
 } from "../player/native-text";
 import { LANGUAGES, readLanguages } from "../store/languages";
+import {
+  SAVE_INTERVAL,
+  canResume,
+  isWatched,
+  saveWatchProgress,
+  type WatchId,
+  type WatchSample,
+} from "../store/watch-history";
 import type { App } from "./app";
 import { toKey } from "./keys";
 import { action, FocusList, followFocus, type Screen } from "./stack";
 
-interface Playable {
+export interface Playable {
   title: string;
   type: "movie" | "series";
   id: Ref;
   extension: string;
   textSources: TextSources;
+  watch?: WatchId;
+  resume?: WatchSample;
 }
 
 type Channel = "audio" | "subtitles";
@@ -256,15 +266,31 @@ export function playback(
   const opening = new FocusList([]);
   followFocus(openingActions, () => opening);
   const leaving = () => app.stack.dismiss(screen);
-  const restart = (choice?: AudioIdentity) => {
+  const restart = (
+    choice?: AudioIdentity,
+    resume: WatchSample | null | undefined = confirmed
+      ? canResume(confirmed)
+        ? confirmed
+        : undefined
+      : item.resume,
+  ) => {
     // A player that failed before the TV listed its tracks still passes on what it inherited.
     const known = new Set(assTracks);
     for (const track of native?.tracks ?? [])
       if (isAss(track)) known.add(track.index);
     if (leaving())
-      app.stack.push(playback(app, item, choice, readsText, known));
+      app.stack.push(
+        playback(
+          app,
+          { ...item, resume: resume ?? undefined },
+          choice,
+          readsText,
+          known,
+        ),
+      );
   };
-  let phase: "opening" | "choose" | "starting" | "ready" | "terminal" =
+  let phase:
+    "opening" | "choose" | "starting" | "resuming" | "ready" | "terminal" =
     "opening";
   let started = false;
   let disposed = false;
@@ -285,6 +311,11 @@ export function playback(
   let audioFallback = "";
   let textNote = "";
   let playbackNote = "";
+  let historyNote = "";
+  let confirmed: WatchSample | undefined;
+  let checkpoint: WatchSample | undefined;
+  let resumeIssued = false;
+  let resumeApplied = false;
   let viewerSelectedText = false;
   let captionSuspended = false;
   let unrequestedSeeks = 0;
@@ -371,6 +402,55 @@ export function playback(
     if (toKey(event) === heldArrow) heldArrow = undefined;
   };
   doc.addEventListener("keyup", onKeyup);
+  const saveWhenHidden = () => {
+    if (doc.hidden) recordProgress(true);
+  };
+  const saveOnExit = () => recordProgress(true);
+  doc.addEventListener("visibilitychange", saveWhenHidden);
+  doc.defaultView?.addEventListener("pagehide", saveOnExit);
+
+  function duration() {
+    return Number.isFinite(video.duration) && video.duration > 0
+      ? video.duration
+      : null;
+  }
+
+  function recordProgress(force = false, ended = false) {
+    if (!item.watch || app.account?.scope !== scope || phase !== "ready")
+      return;
+    if (
+      !video.seeking &&
+      seekTarget === undefined &&
+      Number.isFinite(video.currentTime) &&
+      video.currentTime >= 0
+    )
+      confirmed = { position: video.currentTime, duration: duration() };
+    if (!confirmed) return;
+    const changed =
+      !checkpoint ||
+      confirmed.position !== checkpoint.position ||
+      confirmed.duration !== checkpoint.duration;
+    if (!ended && !changed && !(force && historyNote)) return;
+    if (
+      !force &&
+      checkpoint &&
+      confirmed.position - checkpoint.position < SAVE_INTERVAL &&
+      canResume(confirmed) === canResume(checkpoint) &&
+      isWatched(confirmed) === isWatched(checkpoint)
+    )
+      return;
+    const saved = saveWatchProgress(
+      app.storage,
+      scope,
+      item.watch,
+      confirmed,
+      ended,
+    );
+    checkpoint = confirmed;
+    if ((saved && !historyNote) || (!saved && historyNote)) return;
+    historyNote = saved ? "" : "La progression n’a pas pu être enregistrée.";
+    updateNotice();
+  }
 
   function showOpening(text: string, buttons: HTMLButtonElement[], index = 0) {
     overlay.hidden = false;
@@ -383,6 +463,7 @@ export function playback(
 
   function fail(text: string, retry = () => restart(), ended = false) {
     if (disposed || phase === "terminal") return;
+    if (!ended) recordProgress(true);
     // The extra reading may be what stopped the video: do not start it again unasked.
     // It also counts while it waits for an external file, when only the text on screen tells.
     if (
@@ -404,7 +485,7 @@ export function playback(
     caption.hidden = true;
     notice.textContent = "";
     showOpening(
-      text,
+      [text, historyNote].filter(Boolean).join(" "),
       [
         action(ended ? "Revoir" : "Réessayer", retry),
         action("Retour", leaving),
@@ -724,7 +805,9 @@ export function playback(
   }
 
   function finished() {
-    fail("Lecture terminée.", () => restart(), true);
+    if (phase !== "ready" || disposed) return;
+    recordProgress(true, true);
+    fail("Lecture terminée.", () => restart(undefined, null), true);
   }
 
   function seekTo(target: number) {
@@ -812,6 +895,7 @@ export function playback(
   function updateNotice() {
     const messages = [
       playbackNote,
+      historyNote,
       languageNote,
       audio && audioConfirmed(video, audio) ? audioFallback : "",
       textNote,
@@ -1034,7 +1118,53 @@ export function playback(
     }
   }
 
+  function resumeFailed() {
+    phase = "terminal";
+    clearWatchdog();
+    showOpening(
+      "La reprise à la position enregistrée n’est pas possible.",
+      [
+        action("Recommencer", () => restart(undefined, null)),
+        action("Retour", leaving),
+      ],
+      1,
+    );
+  }
+
+  function prepareResume() {
+    const point = item.resume;
+    if (phase !== "resuming" || resumeIssued || !point || video.readyState < 1)
+      return;
+    const current = duration();
+    if (point.duration !== null && current === null) return;
+    if (
+      !canResume({ position: point.position, duration: current }) ||
+      (point.duration !== null &&
+        current !== null &&
+        Math.abs(point.duration - current) > 0.5)
+    ) {
+      resumeFailed();
+      return;
+    }
+    if (nearestSeekable(point.position) !== point.position) return;
+    resumeIssued = true;
+    try {
+      video.currentTime = point.position;
+    } catch {
+      resumeFailed();
+    }
+  }
+
   function startVideo() {
+    if (item.resume && !resumeApplied) {
+      phase = "resuming";
+      showOpening("Reprise de la vidéo…", [action("Annuler", leaving)]);
+      clearWatchdog();
+      watchdog = setTimeout(resumeFailed, MEDIA_TIMEOUT_MS);
+      prepareResume();
+      return;
+    }
+    phase = "starting";
     video.muted = false;
     showOpening("Démarrage de la vidéo…", [action("Annuler", leaving)]);
     arm("La vidéo n’a pas démarré.");
@@ -1045,6 +1175,7 @@ export function playback(
         if (disposed || phase !== "starting") return;
         clearWatchdog();
         phase = "ready";
+        recordProgress(true);
         overlay.hidden = true;
         if (app.stack.isTop(screen)) video.focus();
         updateClock();
@@ -1734,11 +1865,14 @@ export function playback(
       return false;
     },
     dispose() {
+      recordProgress(true);
       disposed = true;
       clearWatchdog();
       clearTimeout(hideTimer);
       clearTimeout(scrubTimer);
       doc.removeEventListener("keyup", onKeyup);
+      doc.removeEventListener("visibilitychange", saveWhenHidden);
+      doc.defaultView?.removeEventListener("pagehide", saveOnExit);
       inventory.abort();
       reader?.close();
       native?.dispose();
@@ -1754,6 +1888,7 @@ export function playback(
   for (const event of ["loadedmetadata", "loadeddata", "canplay"]) {
     video.addEventListener(event, establishAudio);
     video.addEventListener(event, onTextReady);
+    video.addEventListener(event, prepareResume);
   }
   video.addEventListener("timeupdate", () => {
     if (
@@ -1762,16 +1897,34 @@ export function playback(
       !video.seeking &&
       seekTarget === undefined &&
       video.currentTime > lastProgress
-    )
+    ) {
       watchPlayback();
+      recordProgress();
+    }
     lastProgress = video.currentTime;
     updateClock();
     renderCaption();
   });
   // Paused, no timeupdate comes: a corrected duration or a longer reachable range must still show.
   for (const event of ["durationchange", "progress"])
-    video.addEventListener(event, () => updateClock());
+    video.addEventListener(event, () => {
+      updateClock();
+      prepareResume();
+    });
   video.addEventListener("seeked", () => {
+    if (phase === "resuming" && resumeIssued && !video.seeking && item.resume) {
+      const current = video.currentTime;
+      if (
+        !Number.isFinite(current) ||
+        Math.abs(current - item.resume.position) > 2
+      ) {
+        resumeFailed();
+        return;
+      }
+      resumeApplied = true;
+      startVideo();
+      return;
+    }
     if (phase !== "ready") return;
     // An older event delivered while a newer jump is still seeking must not consume that jump.
     if (video.seeking) {
@@ -1787,6 +1940,7 @@ export function playback(
     }
     clearWatchdog();
     seekTarget = undefined;
+    recordProgress(true);
     lastProgress = video.currentTime;
     if (!video.paused) watchPlayback();
     updateClock();
@@ -1805,6 +1959,7 @@ export function playback(
   });
   video.addEventListener("pause", () => {
     if (phase === "ready" && video.paused) {
+      recordProgress(true);
       wasPlaying = false;
       showPlaying(false);
       if (seekTarget === undefined) clearWatchdog();
@@ -1812,6 +1967,10 @@ export function playback(
     renderCaption();
   });
   video.addEventListener("error", () => {
+    if (phase === "resuming") {
+      resumeFailed();
+      return;
+    }
     fail(
       video.error?.code === 3 || video.error?.code === 4
         ? "Le lecteur ne reconnaît pas le fichier ou son codec."

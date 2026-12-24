@@ -8,14 +8,14 @@ import {
 import { XtreamError } from "../api/errors";
 import type { App } from "./app";
 import { detailRequest, detailView } from "./detail";
-import { playback } from "./playback";
+import { playTitle } from "./resume";
 import { FocusList, action, type Screen } from "./stack";
 
-function seasonLabel(season: Season) {
+export function seasonLabel(season: Season) {
   return season.name ?? `Saison ${season.number}`;
 }
 
-function episodeLabel({ title, number }: Episode) {
+export function episodeLabel({ title, number }: Episode) {
   if (number === null) return title ?? "Épisode sans titre";
   return title ? `Épisode ${number} · ${title}` : `Épisode ${number}`;
 }
@@ -110,15 +110,20 @@ export function seriesDetail(app: App, series: Series): Screen {
           return;
         }
         view.status.set(null);
-        app.stack.push(
-          playback(app, {
-            title: `${view.heading.textContent} · ${seasonLabel(season)} · ${episodeLabel(episode)}`,
-            type: "series",
+        playTitle(app, {
+          title: `${view.heading.textContent} · ${seasonLabel(season)} · ${episodeLabel(episode)}`,
+          type: "series",
+          id: episode.id,
+          extension: episode.extension,
+          textSources: episode.textSources,
+          watch: {
+            kind: "episode",
             id: episode.id,
-            extension: episode.extension,
-            textSources: episode.textSources,
-          }),
-        );
+            seriesId: series.id,
+            season: episode.season,
+            episode: episode.number,
+          },
+        });
       }),
     );
     const lastVisited = episodeVisits.get(season.number);
