@@ -7,6 +7,7 @@ import { MemoryStorage } from "../store/memory-storage";
 import { saveWatchProgress } from "../store/watch-history";
 import { testLayer } from "./detail-fixture";
 import { deviceStorage, startShell } from "./shell";
+import { keyboard } from "./sign-in";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -231,4 +232,58 @@ test("a storage that refuses reads falls back to memory", () => {
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+test("in a text input, Backspace and the caret keys edit the text; Escape still closes", () => {
+  const container = document.createElement("div");
+  document.body.replaceChildren(container);
+  const { app } = startShell(container, {
+    version: "1.0.0",
+    buildMark: undefined,
+    storage: new MemoryStorage(),
+  });
+  let value = "abc";
+  app.stack.push(
+    keyboard(app, {
+      label: "Titre",
+      concealed: false,
+      native: true,
+      get: () => value,
+      set: (next) => (value = next),
+    }),
+  );
+  const depth = app.stack.depth;
+  press("ArrowUp");
+  const input = document.activeElement as HTMLInputElement;
+  expect(input.tagName).toBe("INPUT");
+  for (const key of ["Backspace", "Enter", "ArrowLeft", "ArrowRight"])
+    expect(press(key).defaultPrevented).toBe(false);
+  expect(app.stack.depth).toBe(depth);
+  expect(press("ArrowDown").defaultPrevented).toBe(true);
+  press("ArrowUp");
+  press("Escape");
+  expect(app.stack.depth).toBe(depth - 1);
+});
+
+test("a concealed value never gets a text input", () => {
+  const container = document.createElement("div");
+  document.body.replaceChildren(container);
+  const { app } = startShell(container, {
+    version: "1.0.0",
+    buildMark: undefined,
+    storage: new MemoryStorage(),
+  });
+  app.stack.push(
+    keyboard(app, {
+      label: "Mot de passe",
+      concealed: true,
+      native: true,
+      get: () => "secret",
+      set: () => undefined,
+    }),
+  );
+  expect(container.querySelector(".keyboard input")).toBeNull();
+  expect(container.querySelector(".keyboard-preview")?.textContent).toBe(
+    "••••••",
+  );
 });

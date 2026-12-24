@@ -104,6 +104,7 @@ export function search(app: App, options: SearchOptions): Screen {
       keyboard(app, {
         label: titleLabel,
         concealed: false,
+        native: true,
         get: () => query,
         set(value) {
           query = value;

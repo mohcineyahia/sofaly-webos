@@ -53,6 +53,15 @@ function platformBack(view: Window | null): boolean {
   return true;
 }
 
+/** Whether `element` takes typed text. */
+function isTextEntry(element: Element | null): boolean {
+  return (
+    element instanceof HTMLInputElement &&
+    ["text", "search"].includes(element.type) &&
+    !element.readOnly
+  );
+}
+
 /** Whether OK on `element` can run an action: a button, link, form field or slider. */
 function isControl(element: Element | null): boolean {
   return (
@@ -160,13 +169,24 @@ export function startShell(container: HTMLElement, options: ShellOptions) {
     if (paused || !container.isConnected) return;
     const key = toKey(event);
     if (!key) return;
+    const focus = container.ownerDocument.activeElement;
+    // In a text input, erasing, OK and the caret keys edit the text (the TV's keyboard
+    // sends Backspace and Enter too); Up, Down and Back still move between controls.
+    if (
+      isTextEntry(focus) &&
+      (event.key === "Backspace" ||
+        event.keyCode === 8 ||
+        key === "ok" ||
+        key === "left" ||
+        key === "right")
+    )
+      return;
     // A held Back or OK repeats; only the physical press counts, so one press closes or
     // opens exactly one layer. Arrows keep repeating to scroll.
     if (event.repeat && (key === "back" || key === "ok")) {
       event.preventDefault();
       return;
     }
-    const focus = container.ownerDocument.activeElement;
     const top = stack.top;
     const effective = stack.handleKey(key, event.repeat);
     const changed =

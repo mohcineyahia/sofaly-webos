@@ -419,6 +419,53 @@
   overflow-wrap: anywhere;
 }
 
+/*
+ * Search's real text input. An input draws no ::after, so its wrapper carries the shared
+ * focus ring and lift.
+ */
+.keyboard-entry {
+  position: relative;
+  margin: 0 0 var(--space-1);
+  border-radius: var(--radius);
+  transition: transform var(--duration) var(--ease-out);
+}
+
+.keyboard-entry::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--focus-gap));
+  border-radius: calc(var(--radius) + var(--focus-gap));
+  box-shadow: var(--focus-glow);
+  opacity: 0;
+  transition: opacity var(--duration-fast) linear;
+  pointer-events: none;
+}
+
+.keyboard-entry:focus-within {
+  transform: scale(1.02);
+}
+
+.keyboard-entry:focus-within::after {
+  opacity: 1;
+}
+
+input.keyboard-preview {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  border: 0;
+  color: var(--color-text);
+  font-family: inherit;
+  line-height: 1.4;
+  caret-color: var(--color-focus);
+}
+
+input.keyboard-preview::placeholder {
+  color: var(--color-text-muted);
+  opacity: 1;
+}
+
 .keyboard-grid {
   display: flex;
   flex-direction: column;
