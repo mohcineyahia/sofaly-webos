@@ -58,3 +58,14 @@ test("a poster caption is clipped to its tile, whatever the title", () => {
   ])
     expect(rule, declaration).toContain(declaration);
 });
+
+test("interface text uses no em dash (docs/DESIGN.md, French interface)", () => {
+  const sources = readdirSync("src/ui").filter(
+    (file) => file.endsWith(".ts") && !file.endsWith(".test.ts"),
+  );
+  expect(sources.length).toBeGreaterThan(0);
+  for (const source of sources)
+    expect(readFileSync(`src/ui/${source}`, "utf8"), source).not.toContain(
+      "\u2014",
+    );
+});

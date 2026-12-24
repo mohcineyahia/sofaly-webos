@@ -14,7 +14,7 @@ const PLAY_TYPE: Record<string, string> = {
 };
 
 const yesNo = (value: boolean | null | undefined) =>
-  value === null || value === undefined ? "—" : value ? "Oui" : "Non";
+  value === null || value === undefined ? "Inconnu" : value ? "Oui" : "Non";
 
 function cell(tag: "td" | "th", text: string, state?: boolean | null) {
   const element = document.createElement(tag);
@@ -103,7 +103,7 @@ export function renderReport(report: Report): HTMLElement {
         [yesNo(clip.plays), clip.plays],
         // A zero counter is inconclusive: the TV may decode outside Chromium.
         clip.audioBytes === undefined
-          ? "—"
+          ? "Inconnu"
           : clip.audioBytes > 0
             ? ["Oui", true]
             : "non observé",

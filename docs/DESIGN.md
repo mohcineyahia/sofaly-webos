@@ -8,7 +8,7 @@ Sofaly should feel like a quiet, well-lit living room at night: dark, warm and c
 - **Readable at 3 m.** Body text is at least 28 px on a 1920 x 1080 screen, captions at least 24 px. No thin weights below 32 px.
 - **Warm and dark.** Warm black background, cream text, gold only for focus, terracotta only for accents and progress.
 - **Artwork first.** Posters and backdrops carry the color. Chrome stays neutral: no garish gradients, no emoji, no decorative borders, no stacked shadows, no filler text. Every word on screen tells the viewer something.
-- **French interface.** All visible text is French; code, comments and documentation stay in English.
+- **French interface.** All visible text is French; code, comments and documentation stay in English. Interface text never uses an em dash: parts of a label are joined by a middle dot ("Épisode 2 · La lettre", "2020 · 1 h 30"), and running times read "2 h 30" from one hour.
 
 ## Tokens
 

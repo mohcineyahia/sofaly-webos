@@ -17,7 +17,7 @@ function seasonLabel(season: Season) {
 
 function episodeLabel({ title, number }: Episode) {
   if (number === null) return title ?? "Épisode sans titre";
-  return title ? `Épisode ${number} — ${title}` : `Épisode ${number}`;
+  return title ? `Épisode ${number} · ${title}` : `Épisode ${number}`;
 }
 
 export function seriesDetail(app: App, series: Series): Screen {
@@ -112,7 +112,7 @@ export function seriesDetail(app: App, series: Series): Screen {
         view.status.set(null);
         app.stack.push(
           playback(app, {
-            title: `${view.heading.textContent} — ${seasonLabel(season)} — ${episodeLabel(episode)}`,
+            title: `${view.heading.textContent} · ${seasonLabel(season)} · ${episodeLabel(episode)}`,
             type: "series",
             id: episode.id,
             extension: episode.extension,

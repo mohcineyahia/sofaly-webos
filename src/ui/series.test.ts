@@ -30,18 +30,18 @@ test("poster 2, season 2, episode 2: Back restores each control without wrapping
   const season = document.activeElement;
   expect(press("down")).toBe(false);
   press("ok");
-  expect(document.activeElement?.textContent).toBe("Épisode 1 — Série A S2E1");
+  expect(document.activeElement?.textContent).toBe("Épisode 1 · Série A S2E1");
   press("up");
   expect(document.activeElement).toBe(season);
   press("down");
   press("down");
   expect(press("down")).toBe(false);
-  expect(document.activeElement?.textContent).toBe("Épisode 2 — Série A S2E2");
+  expect(document.activeElement?.textContent).toBe("Épisode 2 · Série A S2E2");
   const episode = document.activeElement;
   expect(app.stack.depth).toBe(2);
   press("ok");
   expect(app.stack.top?.element.querySelector("h1")?.textContent).toBe(
-    "Série A — Saison 2 — Épisode 2 — Série A S2E2",
+    "Série A · Saison 2 · Épisode 2 · Série A S2E2",
   );
   expect(app.stack.top?.element.querySelector("video")?.src).toMatch(
     /\/series\/[^/]+\/[^/]+\/222\.mkv$/,
@@ -51,7 +51,7 @@ test("poster 2, season 2, episode 2: Back restores each control without wrapping
   press("back");
   expect(document.activeElement).toBe(season);
   press("ok");
-  expect(document.activeElement?.textContent).toBe("Épisode 2 — Série A S2E2");
+  expect(document.activeElement?.textContent).toBe("Épisode 2 · Série A S2E2");
   press("back");
   press("back");
   expect(document.activeElement).toBe(poster);
@@ -124,7 +124,7 @@ test("a later season sent as an object keyed by index lists its episodes", async
   await expectFocus("Saison 1");
   press("right");
   press("ok");
-  expect(document.activeElement?.textContent).toBe("Épisode 1 — Retour");
+  expect(document.activeElement?.textContent).toBe("Épisode 1 · Retour");
   expect(detail.element.textContent).not.toContain("est inconnue");
 });
 
