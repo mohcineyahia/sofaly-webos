@@ -223,7 +223,7 @@ export function nativeText(
   /** What the TV confirmed, unlike `shown`: the look is only sent while its text is on. */
   let confirmed: "off" | "on" | "stopping" = "off";
   /** How the TV answered each call of the latest styling. */
-  let styled: { name: string; answer: string }[] = [];
+  let styled: { name: string; answer: string; drop?: () => void }[] = [];
   const pending = new Set<() => void>();
   let poll: ReturnType<typeof setInterval> | undefined;
   let deadline: ReturnType<typeof setTimeout> | undefined;
@@ -245,12 +245,13 @@ export function nativeText(
     poll = deadline = undefined;
   };
 
+  /** Returns how to give up on the answer. */
   function request(
     method: string,
     parameters: Record<string, unknown>,
     done?: (ok: boolean) => void,
     tracked = method !== "unsubscribe",
-  ) {
+  ): (() => void) | undefined {
     if (!call || !mediaId || disposed) {
       done?.(false);
       return;
@@ -289,6 +290,12 @@ export function nativeText(
         done?.(false);
       }
     }
+    return () => {
+      if (answered || !cancel) return;
+      answered = true;
+      pending.delete(cancel);
+      cancel();
+    };
   }
 
   /**
@@ -298,6 +305,8 @@ export function nativeText(
   function applyStyle() {
     if (!look) return;
     sentLook = look;
+    // Unanswered calls must not pile up over a long playback.
+    for (const { drop } of styled) drop?.();
     const answers: typeof styled = [];
     styled = answers;
     const send = (
@@ -305,9 +314,9 @@ export function nativeText(
       method: string,
       parameters: Record<string, unknown>,
     ) => {
-      const step = { name, answer: "attente" };
+      const step: (typeof styled)[number] = { name, answer: "attente" };
       answers.push(step);
-      request(
+      step.drop = request(
         method,
         parameters,
         (ok) => {
@@ -324,6 +333,7 @@ export function nativeText(
     send(`fond ${background}`, "setSubtitleBackgroundOpacity", {
       bgOpacity: background,
     });
+    onDetail();
   }
 
   /** Ends the pipeline subscription; the working reference keeps it open only for the list. */

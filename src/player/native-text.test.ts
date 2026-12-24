@@ -543,7 +543,15 @@ test("the look follows every activation, and a TV that refuses it changes nothin
   const video = { mediaId: "_m9", currentTime: 0 } as HTMLVideoElement & {
     mediaId?: string;
   };
-  const text = nativeText(video, () => {}, luna.call);
+  let shown = "";
+  const text = nativeText(
+    video,
+    () => {},
+    luna.call,
+    () => {
+      shown = text.detail;
+    },
+  );
   const sent = (from: number) =>
     luna.calls.slice(from).map(({ method }) => method);
   text.style({ size: 0, background: 219 });
@@ -592,7 +600,25 @@ test("the look follows every activation, and a TV that refuses it changes nothin
   ]);
   expect(done).toHaveBeenLastCalledWith(true);
   expect(text.detail).toContain("dernier selectTrack ok");
-  expect(text.detail).toContain("style TV [taille 1 attente, fond 0 attente]");
+  const waiting = "style TV [taille 1 attente, fond 0 attente]";
+  expect(text.detail).toContain(waiting);
+
+  // The next activation gives up on those answers and shows the new ones as awaited at once.
+  const unanswered = () =>
+    luna.calls.filter(({ method }) => styles.test(method)).length -
+    luna.cancelled.filter((method) => styles.test(method)).length;
+  expect(unanswered()).toBe(2);
+  answersStyle = { returnValue: true };
+  text.style({ size: 1, background: 0 });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(shown).toContain("style TV [taille 1 ok, fond 0 ok]");
+  answersStyle = undefined;
+  for (let jump = 0; jump < 3; jump++) {
+    text.reapply();
+    await vi.advanceTimersByTimeAsync(0);
+  }
+  expect(unanswered()).toBe(2);
+  expect(shown).toContain(waiting);
 });
 
 test("a look changed while the TV turns its text on or off waits for the answer", async () => {
