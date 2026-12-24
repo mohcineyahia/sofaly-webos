@@ -88,6 +88,30 @@ test("a poster alone is never stretched into the backdrop", async () => {
   app.stack.handleKey("back");
 });
 
+test("a rejected favorite save leaves the visible state unchanged", async () => {
+  const { app } = fixture;
+  const detail = movieDetail(app, movie);
+  openFromPoster(app, detail);
+  await expectFocus("Lire");
+  const play = document.activeElement;
+  app.stack.handleKey("up");
+  const favorite = document.activeElement;
+  expect(favorite?.textContent).toBe("Favori");
+  app.stack.handleKey("ok");
+  expect(favorite?.getAttribute("aria-pressed")).toBe("true");
+  vi.spyOn(app.storage, "setItem").mockImplementationOnce(() => {
+    throw new DOMException("denied", "QuotaExceededError");
+  });
+  app.stack.handleKey("ok");
+  expect(favorite?.getAttribute("aria-pressed")).toBe("true");
+  expect(
+    detail.element.querySelector(".detail-user-action [role=status]")
+      ?.textContent,
+  ).toBe("Impossible de modifier les favoris.");
+  app.stack.handleKey("down");
+  expect(document.activeElement).toBe(play);
+});
+
 test("a detail closed before its ambient light settles loads no more artwork", () => {
   vi.useFakeTimers();
   const src = vi.spyOn(HTMLImageElement.prototype, "src", "set");
