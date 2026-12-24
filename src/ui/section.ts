@@ -207,6 +207,8 @@ export function section(
     const target = event.target as HTMLElement;
     if (rail.element.contains(target)) {
       zone = "menu";
+    } else if (status.element.contains(target)) {
+      zone = "status";
     } else if (target.classList.contains("tile")) {
       const index = Number(target.dataset.index);
       if (index !== focus.index) focus = { index, column: index % COLUMNS };
@@ -273,7 +275,10 @@ export function section(
       info.textContent = coverage(result, now());
       categories = [null, ...(result.categories?.items ?? [])];
       renderCategories();
+      // A menu entry explored while the list loaded keeps focus, as on a reload.
+      const destination = exploredDestination();
       apply(0, false);
+      if (destination && app.stack.isTop(screen)) rail.focusAt(destination);
     } catch (error) {
       if (controller.signal.aborted || !app.stack.contains(screen)) return;
       if (error instanceof XtreamError && error.kind === "canceled") return;
@@ -336,7 +341,7 @@ export function section(
     // A menu entry or a category being explored without being applied keeps focus.
     const exploring = zone === "menu" ? rail.exploredCategory : -1;
     const explored = exploring >= 0 ? categories[exploring] : undefined;
-    const destination = zone === "menu" ? rail.exploredDestination : undefined;
+    const destination = exploredDestination();
     const messages: string[] = [];
 
     shelf = next;
@@ -387,6 +392,11 @@ export function section(
     }
     notice.textContent = messages.join(" ");
     notice.hidden = messages.length === 0;
+  }
+
+  /** The menu entry being explored without being applied, if focus is in the menu. */
+  function exploredDestination() {
+    return zone === "menu" ? rail.exploredDestination : undefined;
   }
 
   function renderCategories() {

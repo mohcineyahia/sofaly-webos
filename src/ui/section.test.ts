@@ -394,3 +394,35 @@ test("focus moved without the remote updates where arrows and Back start", async
   press(app, "back");
   expect(focused().textContent).toBe("Tout");
 });
+
+test("a menu entry focused during the first load keeps focus", async () => {
+  fake.override("get_vod_categories", { body: twoCategories });
+  fake.override("get_vod_streams", {
+    body: [inCategory(1, "1")],
+    delayMs: 300,
+  });
+  const { app } = await open("a");
+  expect(focused().textContent).toBe("Annuler");
+  press(app, "left", "up", "up", "up", "up", "up", "down");
+  expect(focused().dataset.destination).toBe("home");
+  await vi.waitFor(() =>
+    expect(document.querySelectorAll(".rail-category")).toHaveLength(3),
+  );
+  expect(focused().dataset.destination).toBe("home");
+});
+
+test("a status action focused without the remote answers Left like the remote", async () => {
+  fake.override("get_vod_streams", { status: 503 });
+  const { app } = await open("a");
+  await vi.waitFor(() => expect(focused().textContent).toBe("Réessayer"));
+  const retry = focused();
+  press(app, "left");
+  expect(document.querySelector(".section .rail")?.contains(focused())).toBe(
+    true,
+  );
+  retry.focus();
+  expect(press(app, "left")).toEqual([true]);
+  expect(document.querySelector(".section .rail")?.contains(focused())).toBe(
+    true,
+  );
+});

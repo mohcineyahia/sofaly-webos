@@ -558,10 +558,7 @@
   font: inherit;
   font-size: var(--font-lead);
   font-weight: 550;
-  transition:
-    transform var(--duration) var(--ease-out),
-    background-color var(--duration-fast) linear,
-    color var(--duration-fast) linear;
+  transition: transform var(--duration) var(--ease-out);
 }
 
 .rail-disc {
@@ -671,10 +668,7 @@
   font-size: var(--font-body);
   text-align: left;
   white-space: nowrap;
-  transition:
-    transform var(--duration) var(--ease-out),
-    background-color var(--duration-fast) linear,
-    color var(--duration-fast) linear;
+  transition: transform var(--duration) var(--ease-out);
 }
 
 /* Applied differs from focused by more than color: weight and a terracotta dot. */
