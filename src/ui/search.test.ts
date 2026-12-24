@@ -99,7 +99,8 @@ test.each([false, true])(
         expect(status()).toContain("Aucun titre trouvé");
         expect(document.querySelector(".search small")).toBeNull();
         press("ok");
-        typePrefix("Effacer", "Effacer", "l", "i", "p", "Terminé");
+        // Clear all empties the query at once, whatever its length.
+        typePrefix("Effacer", "l", "Tout effacer", "l", "i", "p", "Terminé");
         expect(document.activeElement?.getAttribute("aria-label")).toBe(
           "Titre : lip",
         );
