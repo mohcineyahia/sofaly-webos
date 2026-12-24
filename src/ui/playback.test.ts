@@ -114,7 +114,13 @@ function mounted(
   };
 }
 
-const focused = () => document.activeElement?.textContent;
+// Play/Pause is a pictogram: its label is what OK does.
+const focused = () => {
+  const active = document.activeElement;
+  return active?.classList.contains("player-toggle")
+    ? active.getAttribute("aria-label")
+    : active?.textContent;
+};
 
 function stubPalm(
   hold = false,
@@ -1714,4 +1720,144 @@ test("a sidecar replying after timeout cannot replace the current text", async (
   ).not.toContain("Late EN");
   press("back");
   expect(focused()).toBe("Désactiver");
+});
+
+test("Play/Pause is a pictogram, and the subtitle timing opens from the Subtitles panel", async () => {
+  const { screen, press } = mounted([track("fr", "FR", true)]);
+  await vi.advanceTimersByTimeAsync(50);
+  press("ok");
+  const toggle = screen.element.querySelector<HTMLElement>(".player-toggle")!;
+  expect(toggle.querySelector("svg")).not.toBeNull();
+  expect(
+    [
+      ...screen.element.querySelectorAll<HTMLElement>(
+        ".player-buttons .action",
+      ),
+    ].map((button) => button.getAttribute("aria-label") ?? button.textContent),
+  ).toEqual(["Pause", "Audio", "Sous-titres"]);
+  press("ok");
+  expect(focused()).toBe("Reprendre");
+  expect(toggle.classList.contains("is-paused")).toBe(true);
+
+  press("right");
+  press("right");
+  press("ok");
+  press("down");
+  expect(focused()).toBe("Décalage");
+  press("ok");
+  expect(document.querySelector(".player-panel h2")?.textContent).toBe(
+    "Décalage",
+  );
+  // Back from the timing returns to Subtitles on its timing entry, then to the controls.
+  press("back");
+  expect(document.querySelector(".player-panel h2")?.textContent).toBe(
+    "Sous-titres",
+  );
+  expect(focused()).toBe("Décalage");
+  press("back");
+  expect(document.querySelector(".player-panel")).toBeNull();
+  expect(focused()).toBe("Sous-titres");
+
+  // The yellow key still opens the timing at once; Back leaves it on Subtitles.
+  press("yellow");
+  expect(document.querySelector(".player-panel h2")?.textContent).toBe(
+    "Décalage",
+  );
+  press("back");
+  expect(document.querySelector(".player-panel")).toBeNull();
+  expect(focused()).toBe("Sous-titres");
+});
+
+test("Reprendre on a jump back prepared as playback ended lands the jump first", async () => {
+  const { screen, video, press, play, setPaused } = mounted([
+    track("fr", "FR", true),
+  ]);
+  await vi.advanceTimersByTimeAsync(50);
+  // Like a media element, play() on an ended video starts over.
+  play.mockImplementation(async () => {
+    if (video.currentTime >= 120) video.currentTime = 0;
+    setPaused(false);
+    video.dispatchEvent(new Event("playing"));
+  });
+  video.currentTime = 119.8;
+  press("left");
+  video.currentTime = 120;
+  setPaused(true);
+  video.dispatchEvent(new Event("ended"));
+  screen.element.querySelector<HTMLElement>(".player-toggle")!.click();
+  await vi.advanceTimersByTimeAsync(600);
+  expect(video.currentTime).toBe(109.8);
+  expect(video.paused).toBe(false);
+  expect(document.body.textContent).not.toContain("Revoir");
+});
+
+function seekableRanges(video: HTMLVideoElement, ranges: () => number[][]) {
+  Object.defineProperty(video, "seekable", {
+    get: () => ({
+      length: ranges().length,
+      start: (i: number) => ranges()[i][0],
+      end: (i: number) => ranges()[i][1],
+    }),
+  });
+}
+
+test("a prepared jump previews what the seek would reach as the ranges change", async () => {
+  const { screen, video, press } = mounted([track("fr", "FR", true)]);
+  let ranges = [
+    [0, 20],
+    [60, 120],
+  ];
+  seekableRanges(video, () => ranges);
+  await vi.advanceTimersByTimeAsync(50);
+  video.currentTime = 15;
+  const label = () =>
+    screen.element.querySelector(".player-scrub")?.textContent;
+  press("right");
+  expect(label()).toBe("0:20+0:05");
+  ranges = [[0, 120]];
+  video.dispatchEvent(new Event("timeupdate"));
+  expect(label()).toBe("0:25+0:10");
+});
+
+test("taps far apart at the edge of a wide gap still cross it", async () => {
+  const { video, press } = mounted([track("fr", "FR", true)]);
+  seekableRanges(video, () => [
+    [0, 20],
+    [60, 120],
+  ]);
+  await vi.advanceTimersByTimeAsync(50);
+  video.currentTime = 20;
+  for (let i = 0; i < 2; i++) {
+    press("right");
+    await vi.advanceTimersByTimeAsync(700);
+    expect(video.currentTime).toBe(20);
+  }
+  press("right");
+  await vi.advanceTimersByTimeAsync(700);
+  expect(video.currentTime).toBe(60);
+});
+
+test("presses that cancel out leave playback alone even if the ranges move", async () => {
+  const { video, press } = mounted([track("fr", "FR", true)]);
+  let start = 0;
+  seekableRanges(video, () => [[start, 120]]);
+  await vi.advanceTimersByTimeAsync(50);
+  video.currentTime = 20;
+  press("right");
+  press("left");
+  start = 24;
+  await vi.advanceTimersByTimeAsync(700);
+  expect(video.currentTime).toBe(20);
+});
+
+test("OK after a pointer moved focus off the timeline brings Play/Pause back without acting", async () => {
+  const { video, press } = mounted([track("fr", "FR", true)]);
+  await vi.advanceTimersByTimeAsync(50);
+  expect(video.paused).toBe(false);
+  press("ok");
+  press("down");
+  video.focus();
+  press("ok");
+  expect(focused()).toBe("Pause");
+  expect(video.paused).toBe(false);
 });

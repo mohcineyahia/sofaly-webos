@@ -58,6 +58,28 @@ type Selection = {
 };
 
 const NAMES = { audio: "Audio", subtitles: "Sous-titres", timing: "Décalage" };
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+/** Play/Pause as a pictogram: two bars while playing, a triangle while paused. */
+function transportIcon(): SVGSVGElement {
+  const icon = document.createElementNS(SVG_NS, "svg");
+  icon.setAttribute("viewBox", "0 0 24 24");
+  icon.setAttribute("aria-hidden", "true");
+  icon.classList.add("player-icon");
+  for (const [name, d] of [
+    ["pause", "M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z"],
+    [
+      "play",
+      "M8 4.9v14.2a1 1 0 0 0 1.5.86l11.6-7.1a1 1 0 0 0 0-1.72L9.5 4.04A1 1 0 0 0 8 4.9z",
+    ],
+  ]) {
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", d);
+    path.classList.add(`player-icon-${name}`);
+    icon.append(path);
+  }
+  return icon;
+}
 const MEDIA_TIMEOUT_MS = 10_000;
 const REASON_MS = 10_000;
 /** One press moves the target this far; a held key speeds up (see scrubStep). */
@@ -281,13 +303,23 @@ export function playback(
       }
     | undefined;
 
-  const playPause = action("Pause", togglePause);
-  // Play/Pause first; the colour keys open the panels at their own index.
+  const playPause = action("", togglePause);
+  playPause.classList.add("player-toggle");
+  playPause.append(transportIcon());
+  /** Play/Pause shows what OK does: Pause while playing, Reprendre while paused. */
+  const showPlaying = (playing: boolean) => {
+    playPause.setAttribute("aria-label", playing ? "Pause" : "Reprendre");
+    playPause.classList.toggle("is-paused", !playing);
+  };
+  showPlaying(true);
+  const tracksStart = action(NAMES.audio, () => openPanel("audio"));
+  tracksStart.classList.add("player-tracks-start");
+  // Play/Pause on the left, the track panels on the right edge; the colour keys open the
+  // panels at their own index. The subtitle timing lives in the Subtitles panel.
   const transport = new FocusList([
     playPause,
-    action(NAMES.audio, () => openPanel("audio")),
+    tracksStart,
     action(NAMES.subtitles, () => openPanel("subtitles")),
-    action(NAMES.timing, () => openPanel("timing")),
   ]);
   followFocus(row, () => transport);
   row.append(...transport.items);
@@ -321,6 +353,11 @@ export function playback(
   let heldArrow: "left" | "right" | undefined;
   // Playback that ends while a jump is prepared waits for that jump to settle.
   let endedDuringScrub = false;
+  // Reprendre pressed while a jump is prepared: playback resumes once the jump lands.
+  let resumeAfterScrub = false;
+  // A jump that a gap in the reachable ranges snapped back to where it started: the next
+  // press the same way from there carries on from the time asked for.
+  let gapCarry: { at: number; request: number; direction: -1 | 1 } | undefined;
   const doc = element.ownerDocument;
   const onKeyup = (event: KeyboardEvent) => {
     keyupSeen = true;
@@ -445,6 +482,12 @@ export function playback(
     if (!video.paused) {
       resumeAttempt++;
       video.pause();
+    } else if (scrub) {
+      // A prepared jump lands first: resuming before it would restart an ended video
+      // from the beginning.
+      resumeAfterScrub = true;
+      commitScrub(true);
+      scheduleHide();
     } else {
       resumeVideo();
       // Resuming by pointer skips handleKey; the controls still fade out later.
@@ -455,7 +498,7 @@ export function playback(
   function resumeVideo() {
     const attempt = ++resumeAttempt;
     wasPlaying = true;
-    playPause.textContent = "Pause";
+    showPlaying(true);
     if (seekTarget === undefined) watchPlayback();
     void video.play().catch((error: unknown) => {
       if (disposed || phase !== "ready" || attempt !== resumeAttempt) return;
@@ -480,6 +523,9 @@ export function playback(
   function updateClock() {
     if (bar.hidden) return;
     const now = video.currentTime;
+    // The reachable ranges may change while a jump is prepared: preview what the seek
+    // would reach now.
+    if (scrub) scrub.target = nearestSeekable(scrub.request) ?? scrub.request;
     const target = scrub?.target ?? seekTarget;
     const shown = target ?? now;
     const total = span();
@@ -532,17 +578,25 @@ export function playback(
     const held =
       scrub?.direction === direction &&
       (repeat || (heldArrow !== undefined && now - scrub.last < HOLD_GAP_MS));
-    if (!scrub)
+    if (!scrub) {
+      const carried =
+        gapCarry?.direction === direction &&
+        seekTarget === undefined &&
+        Math.abs(video.currentTime - gapCarry.at) < 1e-3
+          ? gapCarry.request
+          : origin;
       scrub = {
         origin,
-        request: origin,
+        request: carried,
         target: origin,
         direction,
         heldSince: now,
         last: now,
       };
+    }
     // A turn the other way starts a fresh hold at the base step.
     else if (!held) scrub.heldSince = now;
+    gapCarry = undefined;
     scrub.direction = direction;
     const step = held ? scrubStep(now - scrub.heldSince) : JUMP_SECONDS;
     // Each press starts inside the current outer bounds; the result stays as asked, so
@@ -581,19 +635,26 @@ export function playback(
       scrubTimer = setTimeout(() => commitScrub(now), SCRUB_RETRY_MS);
       return;
     }
-    const { origin, request } = scrub;
+    const { origin, request, direction } = scrub;
     scrub = undefined;
     const ended = endedDuringScrub;
     endedDuringScrub = false;
+    const resume = resumeAfterScrub;
+    resumeAfterScrub = false;
     // The reachable ranges may have changed since the presses: resolve the requested time
     // against the current ones.
     const reachable = nearestSeekable(request);
     const target = reachable ?? request;
-    // Presses that cancel each other out leave playback where it is; the tolerance only
-    // absorbs floating-point noise, so a jump clamped at either end still seeks.
-    if (Math.abs(target - origin) < 1e-3) {
+    // Presses that cancel each other out leave playback where it is, even if the ranges
+    // moved meanwhile; the tolerance only absorbs floating-point noise, so a jump clamped
+    // at either end still seeks.
+    const cancelled = Math.abs(request - origin) < 1e-3;
+    if (cancelled || Math.abs(target - origin) < 1e-3) {
+      if (!cancelled && reachable !== undefined)
+        gapCarry = { at: video.currentTime, request, direction };
       updateClock();
       if (ended) finished();
+      else if (resume) resumeVideo();
       return;
     }
     // Past the end, only a jump back by more than a second plays on: a target in the last
@@ -608,11 +669,12 @@ export function playback(
       updateNotice();
       updateClock();
       if (ended) finished();
+      else if (resume) resumeVideo();
       return;
     }
     seekTo(reachable);
     // A seek the player refused has already ended on the error screen.
-    if (ended && phase === "ready") resumeVideo();
+    if ((ended || resume) && phase === "ready") resumeVideo();
   }
 
   /** The reachable time closest to `time`, if seeking is possible at all. */
@@ -631,6 +693,7 @@ export function playback(
     clearTimeout(scrubTimer);
     scrubTimer = undefined;
     scrub = undefined;
+    resumeAfterScrub = false;
     const ended = endedDuringScrub;
     endedDuringScrub = false;
     updateClock();
@@ -1270,7 +1333,11 @@ export function playback(
     );
   }
 
-  function openPanel(name: PanelName) {
+  /**
+   * Opens a panel. Timing opened `from` Subtitles goes back there on Back, and Subtitles
+   * reopened `from` Timing starts on its timing entry.
+   */
+  function openPanel(name: PanelName, from?: PanelName) {
     if (panel || phase !== "ready") return;
     const layer = document.createElement("section");
     layer.className = "player-panel-layer";
@@ -1281,6 +1348,7 @@ export function playback(
     const info = document.createElement("p");
     info.setAttribute("role", "status");
     const buttons = document.createElement("div");
+    buttons.className = "player-panel-list";
     const diagnostic = document.createElement("small");
     diagnostic.className = "player-diagnostic";
     diagnostic.hidden = name !== "subtitles";
@@ -1302,6 +1370,7 @@ export function playback(
     content.append(heading, info, diagnostic, buttons);
     layer.append(content);
     const list = new FocusList([]);
+    list.scroller = buttons;
     type TrackOption =
       | AudioTrack
       | TextTrack
@@ -1311,6 +1380,7 @@ export function playback(
       | "preferred"
       | "native-retry"
       | "retry"
+      | "timing"
       | "back";
     const trackOptions = new WeakMap<HTMLElement, TrackOption>();
     const trackOption = (button: HTMLButtonElement, key: TrackOption) => {
@@ -1319,6 +1389,11 @@ export function playback(
     };
     followFocus(buttons, () => list);
     const leave = () => app.stack.dismiss(layerScreen);
+    const goBack = () => {
+      leave();
+      if (name === "timing" && from === "subtitles")
+        openPanel("subtitles", "timing");
+    };
     let first = true;
     let adjustment = false;
     let errorDismissed: Selection | undefined;
@@ -1348,7 +1423,10 @@ export function playback(
         selection !== errorDismissed;
       const clock = `${offset > 0 ? "+" : ""}${(offset / 10).toFixed(1).replace(".", ",")} s`;
       const next: HTMLButtonElement[] = [];
-      const previousOption = list.current && trackOptions.get(list.current);
+      const previousOption =
+        first && from === "timing"
+          ? "timing"
+          : list.current && trackOptions.get(list.current);
       let activeIndex = -1;
       adjustment = false;
       if (name === "subtitles") renderDiagnostic();
@@ -1428,6 +1506,21 @@ export function playback(
               "native-retry",
             ),
           );
+        // The timing of the text lives here, after the tracks it applies to.
+        const timing = trackOption(
+          action(NAMES.timing, () => {
+            leave();
+            openPanel("timing", "subtitles");
+          }),
+          "timing",
+        );
+        if (subtitles && subtitles.kind !== "native") {
+          const value = document.createElement("span");
+          value.className = "player-panel-value";
+          value.textContent = clock;
+          timing.append(value);
+        }
+        next.push(timing);
       } else if (subtitles?.kind === "native") {
         info.textContent =
           "Le décalage n’est pas disponible pour les sous-titres intégrés affichés par la TV.";
@@ -1454,7 +1547,7 @@ export function playback(
         next.push(action("Réessayer", () => refresh(true)));
       }
       if (!troublesome && !adjustment) {
-        const back = action("Retour", leave);
+        const back = action("Retour", goBack);
         next.push(name === "timing" ? back : trackOption(back, "back"));
       }
       const restore =
@@ -1488,6 +1581,10 @@ export function playback(
             list.index === 1 &&
             adjust(key === "left" ? -step : step)
           );
+        if (key === "back" && name === "timing" && from === "subtitles") {
+          goBack();
+          return true;
+        }
         if (key === "back" && name !== "timing") {
           const selection = updates[name];
           if (
@@ -1544,7 +1641,8 @@ export function playback(
         showChrome();
         const name =
           key === "red" ? "audio" : key === "green" ? "subtitles" : "timing";
-        transport.index = key === "red" ? 1 : key === "green" ? 2 : 3;
+        // Timing belongs to Subtitles: closing it leaves focus on that button.
+        transport.index = key === "red" ? 1 : 2;
         openPanel(name);
         return true;
       }
@@ -1559,6 +1657,12 @@ export function playback(
       }
       if (bar.hidden) {
         if (key !== "ok" && key !== "blue") return false;
+        showChrome();
+        return true;
+      }
+      // A pointer may have moved focus off the chrome: OK brings Play/Pause back without
+      // acting, as on the bare video.
+      if (key === "ok" && !bar.contains(doc.activeElement)) {
         showChrome();
         return true;
       }
@@ -1648,13 +1752,13 @@ export function playback(
   video.addEventListener("playing", () => {
     if (phase === "ready" && seekTarget === undefined) watchPlayback();
     wasPlaying = true;
-    playPause.textContent = "Pause";
+    showPlaying(true);
     if (frame === undefined) draw();
   });
   video.addEventListener("pause", () => {
     if (phase === "ready" && video.paused) {
       wasPlaying = false;
-      playPause.textContent = "Reprendre";
+      showPlaying(false);
       if (seekTarget === undefined) clearWatchdog();
     }
     renderCaption();
