@@ -32,6 +32,8 @@ const text = messages(
     off: "Désactivés",
     save: "Enregistrer",
     saveFailed: "Échec de l’enregistrement : les anciens choix sont conservés.",
+    partialSave:
+      "Échec de l’enregistrement des langues par défaut. La langue de l’interface est enregistrée pour le prochain lancement.",
   },
   {
     title: "Languages",
@@ -44,6 +46,8 @@ const text = messages(
     off: "Off",
     save: "Save",
     saveFailed: "Saving failed: the previous choices are kept.",
+    partialSave:
+      "Saving the default languages failed. The interface language is saved for the next launch.",
   },
 );
 
@@ -114,19 +118,24 @@ export function languages(app: App): Screen {
     set: (value) => (draft.subtitles = value as Language | "off"),
   });
   const save = action(text().save, () => {
-    const changed = chosenLocale !== locale();
-    if (
-      saveLanguages(app.storage, scope, draft) &&
-      (!changed || saveLocale(app.storage, chosenLocale))
-    ) {
-      if (changed) {
-        setLocale(chosenLocale);
-        app.restart();
-      } else app.stack.dismiss(screen);
+    const previous = locale();
+    const changed = chosenLocale !== previous;
+    // The interface language is written first, so a failed default write can undo it.
+    if (changed && !saveLocale(app.storage, chosenLocale)) {
+      note.textContent = text().saveFailed;
+      note.hidden = false;
       return;
     }
-    note.textContent = text().saveFailed;
-    note.hidden = false;
+    if (!saveLanguages(app.storage, scope, draft)) {
+      const undone = !changed || saveLocale(app.storage, previous);
+      note.textContent = undone ? text().saveFailed : text().partialSave;
+      note.hidden = false;
+      return;
+    }
+    if (changed) {
+      setLocale(chosenLocale);
+      app.restart();
+    } else app.stack.dismiss(screen);
   });
   save.classList.add("language-save");
   const focus = new FocusList([

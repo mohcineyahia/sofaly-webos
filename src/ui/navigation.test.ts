@@ -231,6 +231,42 @@ test("the interface language is this TV's, applies from Home and survives a rest
   }
 });
 
+test("a failed save of the defaults undoes the new interface language", async () => {
+  const { storage, press } = await signedIn();
+  await settleHome();
+  press("left", "down", "down", "down", "down", "ok");
+  press("ok", "down", "ok");
+  const write = storage.setItem.bind(storage);
+  storage.setItem = (key: string, value: string) => {
+    if (key.endsWith("languages")) throw new Error("full");
+    write(key, value);
+  };
+  press("down", "down", "down", "ok");
+  expect(
+    document.querySelector(".language-settings .status-message")?.textContent,
+  ).toBe("Échec de l’enregistrement : les anciens choix sont conservés.");
+  expect(storage.getItem("sofaly.interfaceLanguage")).toBe("fr");
+  expect(document.documentElement.lang).not.toBe("en");
+});
+
+test("a failed save of the interface language keeps the defaults unsaved", async () => {
+  const { app, storage, press } = await signedIn();
+  const scope = app.account!.scope;
+  await settleHome();
+  press("left", "down", "down", "down", "down", "ok");
+  press("ok", "down", "ok", "down", "ok", "down", "ok");
+  const write = storage.setItem.bind(storage);
+  storage.setItem = (key: string, value: string) => {
+    if (key === "sofaly.interfaceLanguage") throw new Error("full");
+    write(key, value);
+  };
+  press("down", "down", "ok");
+  expect(
+    document.querySelector(".language-settings .status-message")?.textContent,
+  ).toBe("Échec de l’enregistrement : les anciens choix sont conservés.");
+  expect(readLanguages(storage, scope).value.audio).toBe("fr");
+});
+
 function snapshot(storage: MemoryStorage) {
   const entries: Record<string, string | null> = {};
   for (let i = 0; i < storage.length; i++) {
