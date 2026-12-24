@@ -187,6 +187,8 @@ export function nativeText(
   // The last track the pipeline confirmed, and whether any text may still be visible.
   let applied: NativeTextTrack | null = null;
   let shown = false;
+  /** Whether text was ever turned on: until then the TV draws none. */
+  let used = false;
   // The track the TV itself still holds, and whether its text was turned off since.
   let chosen: number | undefined;
   let off = false;
@@ -465,7 +467,8 @@ export function nativeText(
     },
     get detail() {
       if (!call) return "";
-      return `abonnement ${subscriptionState} · messages ${messages} · dernier ${lastCall} · réapplications ${reapplied}${back.length ? ` · retour TV [${back.join(", ")}]` : ""}`;
+      const text = shown ? "activé" : used ? "coupé" : "jamais activé";
+      return `texte TV ${text} · abonnement ${subscriptionState} · messages ${messages} · dernier ${lastCall} · réapplications ${reapplied}${back.length ? ` · retour TV [${back.join(", ")}]` : ""}`;
     },
     get shown() {
       return shown;
@@ -498,7 +501,7 @@ export function nativeText(
         );
         return;
       }
-      shown = true;
+      shown = used = true;
       enableThenSelect(run, track, (ok) => {
         if (!ok) return fail();
         applied = track;

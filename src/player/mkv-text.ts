@@ -29,7 +29,7 @@ const AHEAD_S = 60;
 /** ...and it reads up to this far, within a size that a film also respects. */
 const PART_S = 300;
 const PART_BYTES = 128 * 1024 * 1024;
-/** Lines due this soon must be known before Sofaly draws. */
+/** Lines due this soon should be known: otherwise the reading is behind the picture. */
 const SOON_S = 10;
 /** Reading starts a little early: a line may be stored just before its cluster is listed. */
 const BEFORE_S = 5;
@@ -54,8 +54,7 @@ const STALL_MS = 5000;
 const FREEZES = 3;
 const FREEZES_MS = 120_000;
 const SILENCE_MS = 10_000;
-/** Missing lines for this long: the TV draws meanwhile, then the reading is given up. */
-const LATE_MS = 4000;
+/** The reading is given up when lines due soon are still missing after loading for this long. */
 const SLOW_MS = 30_000;
 
 const TEXT_CODECS = ["ASS", "SSA"];
@@ -66,17 +65,23 @@ class Halt extends Error {}
 export interface MkvText {
   /** Lines read so far, sorted by time. The array is updated in place. */
   readonly cues: Cue[];
-  /** Whether every line due soon is known, so Sofaly can draw instead of the TV. */
+  /** Whether every line due soon is known. */
   readonly ready: boolean;
-  /** Whether lines have been missing for a while, so the TV should draw until `ready`. */
-  readonly late: boolean;
   /** Whether a track is being read. */
   readonly running: boolean;
   /** Empty until a track has been opened. */
   readonly detail: string;
   /**
+   * Whether the track the TV lists at `position` is one Sofaly reads, once the file has told.
+   * False as well when the file's track cannot be identified.
+   */
+  reads(
+    tracks: readonly { language: string }[],
+    position: number,
+  ): boolean | undefined;
+  /**
    * Starts reading the track the TV lists at `position`. `onStep` is called regularly, then
-   * `onStop` reports the end once: `failed` is false when the TV can keep drawing this track.
+   * `onStop` reports the end once: `failed` is false when the track is simply one for the TV.
    */
   open(
     tracks: readonly { language: string }[],
@@ -176,10 +181,8 @@ interface Run {
   /** Whether a request is in flight, and for how long nothing came. */
   loading: boolean;
   quiet: number;
-  /** Whether lines are being read, and for how long some due soon have been missing. */
+  /** Whether lines are being read, and for how long some due soon were missing while loading. */
   reading: boolean;
-  missing: number;
-  /** The same, counted only while a request is in flight. */
   slow: number;
 }
 
@@ -192,7 +195,6 @@ export function mkvText(
   const cues: Cue[] = [];
   let state = "";
   let ready = false;
-  let late = false;
   let controller: AbortController | undefined;
   /** When each request was sent, and what they brought. */
   const sent: number[] = [];
@@ -454,6 +456,14 @@ export function mkvText(
       state = `${track.codec} laissé à la TV`;
       return;
     }
+    if (track !== current) {
+      // At once, so no line of another track stays on screen while this one is looked for.
+      current = undefined;
+      listed = [];
+      slots = [];
+      cues.length = 0;
+      found = long = undated = 0;
+    }
     if (!track.packing) throw new Halt("stockage non pris en charge");
     if (!index) {
       if (head.indexAt === undefined) throw new Halt("sans index");
@@ -462,7 +472,7 @@ export function mkvText(
       if (end <= head.indexAt) throw new Halt("contenu inattendu");
       index = await collect(head.indexAt, end, run);
     }
-    if (track !== current) {
+    if (!current) {
       const places = readMkvIndex(index, head, track.number);
       if (!places?.clusters.length) {
         // It may have been cut on the way: choosing the track again asks for it again.
@@ -472,8 +482,6 @@ export function mkvText(
       current = track;
       listed = places.lines;
       slots = slotsOf(places, head);
-      cues.length = 0;
-      found = long = undated = 0;
     }
 
     state = `${track.codec} lu par Sofaly`;
@@ -496,8 +504,7 @@ export function mkvText(
     const need = unread(SOON_S);
     ready = need === undefined;
     if (need === undefined) {
-      run.missing = run.slow = 0;
-      late = false;
+      run.slow = 0;
       return;
     }
     if (video.seeking) return;
@@ -509,8 +516,6 @@ export function mkvText(
     )
       part.leave.abort();
     if (video.paused || stuck) return;
-    run.missing += TICK_MS;
-    late = run.missing >= LATE_MS;
     if (run.loading) run.slow += TICK_MS;
     if (run.slow >= SLOW_MS) return "débit insuffisant";
   }
@@ -519,7 +524,7 @@ export function mkvText(
     if (!controller) return;
     controller.abort();
     controller = undefined;
-    ready = late = false;
+    ready = false;
     state = reason ? `arrêt ${reason}` : "inactif";
   }
 
@@ -527,9 +532,6 @@ export function mkvText(
     cues,
     get ready() {
       return ready;
-    },
-    get late() {
-      return late;
     },
     get running() {
       return controller !== undefined;
@@ -541,7 +543,9 @@ export function mkvText(
       return [
         state,
         head ? `fichier [${codecs}]` : "",
-        slots.length ? `lignes ${found}/${listed.length || "?"}` : "",
+        slots.length
+          ? `lignes ${found}/${listed.length || "?"}${controller && !ready ? " (attente)" : ""}`
+          : "",
         long ? `trop longues ${long}` : "",
         undated ? `sans durée ${undated}` : "",
         `requêtes ${sent.length} en ${span} s`,
@@ -551,6 +555,11 @@ export function mkvText(
       ]
         .filter(Boolean)
         .join(" · ");
+    },
+    reads(tracks, position) {
+      if (!head) return undefined;
+      const track = sameTrack(head.subtitles, tracks, position);
+      return !!track && TEXT_CODECS.includes(track.codec);
     },
     open(tracks, position, onStep, onStop) {
       close();
@@ -565,7 +574,6 @@ export function mkvText(
         loading: false,
         quiet: 0,
         reading: false,
-        missing: 0,
         slow: 0,
       };
       let last = video.currentTime;

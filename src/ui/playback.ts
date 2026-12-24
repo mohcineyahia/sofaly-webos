@@ -54,11 +54,6 @@ type Selection = {
   /** Explains a failure more precisely; the picture is then cleared after a while. */
   reason?: string;
   quiet?: boolean;
-  /**
-   * Only for a change Sofaly makes by itself between the TV's drawing and its own: the failure
-   * announced before it, if any, which is announced again afterwards.
-   */
-  earlier?: Selection | null;
 };
 
 const NAMES = { audio: "Audio", subtitles: "Sous-titres", timing: "Décalage" };
@@ -201,8 +196,6 @@ export function playback(
   }
   let native: NativeText | undefined;
   let reader: MkvText | undefined;
-  /** The TV's track that Sofaly reads, as long as the reader runs. */
-  let reading: NativeTextTrack | undefined;
   const inventory = new AbortController();
   let observedAudio: ReturnType<typeof audioInventory>;
   let observedTextList: TextTrackList | undefined;
@@ -386,7 +379,7 @@ export function playback(
     seekTarget = undefined;
     overlay.hidden = true;
     showTransport();
-    if (!readsText) returnToTv();
+    returnToTv();
   }
 
   function resumeAfterRetry() {
@@ -470,7 +463,7 @@ export function playback(
     label: string,
     retry: () => void,
     run: (signal: AbortSignal, confirm: () => void, reject: () => void) => void,
-    { reason, earlier }: Pick<Selection, "reason" | "earlier"> = {},
+    reason?: string,
   ) {
     retire(channel);
     const controller = new AbortController();
@@ -483,10 +476,8 @@ export function playback(
       if (controller.signal.aborted) return;
       controller.abort();
       clearTimeout(selection.timer);
-      if (outcome === "confirmed") {
-        if (earlier) updates[channel] = earlier;
-        else delete updates[channel];
-      } else {
+      if (outcome === "confirmed") delete updates[channel];
+      else {
         selection.state = outcome;
         if (reason)
           selection.timer = setTimeout(() => {
@@ -502,7 +493,6 @@ export function playback(
       state: "pending",
       retry,
       reason,
-      earlier,
       timer: setTimeout(() => settle("timeout"), TRACK_TIMEOUT_MS),
     };
     updates[channel] = selection;
@@ -689,6 +679,7 @@ export function playback(
         watchPlayback();
         updateNotice();
         if (frame === undefined) draw();
+        returnToTv();
       })
       .catch(() =>
         fail("Le lecteur n’a pas démarré la vidéo.", () => {
@@ -825,60 +816,57 @@ export function playback(
   }
 
   /**
-   * The TV draws only some lines of ASS and SSA tracks. Once it shows an embedded track,
-   * Sofaly checks the file and, for these formats only, reads the lines and draws them instead.
+   * Whether this embedded track is, or may still turn out to be, ASS or SSA: the TV draws only
+   * some lines of these, so Sofaly reads them in the file and draws them all.
+   */
+  function mayRead(track: NativeTextTrack) {
+    return (
+      !!reader &&
+      !!native &&
+      maybeAss(track) &&
+      reader.reads(native.tracks, track.index) !== false
+    );
+  }
+
+  /**
+   * Examines the file, then reads the track if it is ASS or SSA. The TV's text stays off from
+   * the start: on the C5, text already drawn stayed on screen after a confirmed request to turn
+   * it off, until the next jump, and every line it drew appeared twice.
    */
   function readText(track: NativeTextTrack) {
-    if (!reader || !native || !maybeAss(track)) return;
-    if (!readsText) {
-      tellTvOnly(track);
-      return;
-    }
-    reading = track;
+    if (!reader || !native) return;
     reader.open(
       native.tracks,
       track.index,
       () => {
         if (panel?.name === "subtitles") panel.detail?.();
-        // When lines are missing, the TV draws until the reading has caught up.
-        if (reader?.late && subtitles?.kind === "mkv")
-          exchange({ kind: "native", track: subtitles.track });
-        else if (reader?.ready && subtitles?.kind === "native")
-          exchange({ kind: "mkv", track: subtitles.track });
       },
       (failed) => {
+        if (failed) readsText = false;
         if (panel?.name === "subtitles") panel.detail?.();
-        if (!failed) return;
-        readsText = false;
         returnToTv();
       },
     );
   }
 
-  /** Changes who draws the current track, without a request from the viewer. */
-  function exchange(choice: SubtitleChoice) {
-    const last = updates.subtitles;
+  /** Gives the TV a track that Sofaly does not read, or no longer. */
+  function returnToTv() {
     if (
+      disposed ||
       phase !== "ready" ||
-      last?.state === "pending" ||
-      // The viewer is reading a failure: its buttons stay in place until the panel is closed.
-      (last && panel?.name === "subtitles") ||
-      // The TV refused the last exchange: it is not asked again until the viewer acts.
-      last?.earlier !== undefined
+      reader?.running ||
+      subtitles?.kind !== "mkv"
     )
       return;
-    selectText(choice, last ?? null);
-  }
-
-  /** Reading has stopped: the TV draws the track again and the viewer is told. */
-  function returnToTv() {
-    if (disposed || phase !== "ready" || reader?.running) return;
-    if (subtitles?.kind === "mkv") {
-      // A change in progress may replace this track; otherwise the TV takes over right after.
-      if (updates.subtitles?.state === "pending") setTimeout(returnToTv, 500);
-      else selectText({ kind: "native", track: subtitles.track });
-    } else if (subtitles?.kind === "native" && !updates.subtitles)
-      tellTvOnly(subtitles.track);
+    // A change in progress may replace this track; otherwise the TV takes over right after.
+    if (updates.subtitles?.state === "pending") {
+      setTimeout(returnToTv, 500);
+      return;
+    }
+    const { track } = subtitles;
+    // Nothing was read: if the TV refuses as well, no text is active.
+    if (readsText) subtitles = null;
+    selectText({ kind: "native", track });
   }
 
   function tellTvOnly(track: NativeTextTrack) {
@@ -888,21 +876,18 @@ export function playback(
       subtitleLabel(choice, 0),
       () => chooseText(choice),
       (_signal, _confirm, reject) => reject(),
-      {
-        reason:
-          "lecture par Sofaly arrêtée. L’affichage est rendu à la TV, qui peut omettre des répliques.",
-      },
+      "lecture par Sofaly arrêtée. L’affichage est rendu à la TV, qui peut omettre des répliques.",
     );
   }
 
-  function selectText(
-    wanted: SubtitleChoice | null,
-    earlier?: Selection | null,
-  ) {
-    // Sofaly can only draw a track it is reading; otherwise start again from the TV.
+  function selectText(wanted: SubtitleChoice | null) {
+    // Who draws an embedded track depends on its format and on whether Sofaly may read it.
     const choice: SubtitleChoice | null =
-      wanted?.kind === "mkv" && !reader?.ready
-        ? { kind: "native", track: wanted.track }
+      wanted?.kind === "native" || wanted?.kind === "mkv"
+        ? {
+            kind: readsText && mayRead(wanted.track) ? "mkv" : "native",
+            track: wanted.track,
+          }
         : wanted;
     textNote = "";
     const label = choice ? subtitleLabel(choice, 0) : "Sous-titres désactivés";
@@ -914,19 +899,9 @@ export function playback(
         let committed = false;
         const use = (ready: Cue[]) => {
           if (signal.aborted) return;
-          const usable =
-            choice?.kind === "mkv"
-              ? reader?.running
-              : !choice || choice.kind === "native" || ready.length > 0;
-          if (!usable) {
-            reject();
-            return;
-          }
-          const readOn =
-            choice?.kind === "native" &&
-            choice.track === reading &&
-            reader?.running;
-          if (choice?.kind !== "mkv" && !readOn) reader?.close();
+          // Reading starts first: it drops the lines of another track.
+          if (choice?.kind === "mkv") readText(choice.track);
+          else reader?.close();
           if (choice && !sameSubtitle(choice, lastSubtitles)) offset = 0;
           if (choice) lastSubtitles = choice;
           subtitles = choice;
@@ -938,7 +913,8 @@ export function playback(
           committed = true;
           confirm();
           if (panel?.name === "timing") panel.refresh();
-          if (choice?.kind === "native" && !readOn) readText(choice.track);
+          if (choice?.kind === "native" && mayRead(choice.track))
+            tellTvOnly(choice.track);
         };
         let touchedNative = false;
         // An unconfirmed native step must not outlive its request: match the TV to the UI.
@@ -980,7 +956,10 @@ export function playback(
           }
         } else if (choice?.kind === "external") {
           // Never two requests at once besides the video: the reading waits for this file.
-          const held = reader?.running ? reading : undefined;
+          const held =
+            subtitles?.kind === "mkv" && reader?.running
+              ? subtitles.track
+              : undefined;
           reader?.close();
           signal.addEventListener("abort", () => {
             if (held && !committed && !disposed && phase === "ready")
@@ -1002,7 +981,6 @@ export function playback(
           else afterNative(() => use(ready));
         }
       },
-      { earlier },
     );
   }
 

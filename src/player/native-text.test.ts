@@ -190,7 +190,7 @@ test("native text waits for a media id, lists tracks and selects through the pip
     body: { mediaId: "_m1" },
   });
   expect(text.detail).toBe(
-    "abonnement fermé · messages 1 · dernier aucun · réapplications 0",
+    "texte TV jamais activé · abonnement fermé · messages 1 · dernier aucun · réapplications 0",
   );
 
   const done = vi.fn();
@@ -204,6 +204,7 @@ test("native text waits for a media id, lists tracks and selects through the pip
     { method: "selectTrack", body: { mediaId: "_m1", type: "text", index: 1 } },
   ]);
   expect(done).toHaveBeenCalledWith(true);
+  expect(text.detail).toContain("texte TV activé ·");
 
   text.select(null, done);
   await vi.advanceTimersByTimeAsync(0);
@@ -211,6 +212,7 @@ test("native text waits for a media id, lists tracks and selects through the pip
     method: "setSubtitleEnable",
     body: { mediaId: "_m1", enable: false },
   });
+  expect(text.detail).toContain("texte TV coupé ·");
   expect(text.detail).toContain("dernier setSubtitleEnable ok 0:00");
   text.dispose();
 });

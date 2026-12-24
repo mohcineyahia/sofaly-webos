@@ -52,13 +52,14 @@ A subtitle pass never compensates for failed audio switching. A local renderer n
 
 | Check on the C5 | Expected |
 | --- | --- |
+| Start of the video, before any jump | Text appears within a few seconds, and no line is shown twice. Note how long the start stays without text. |
 | Ten consecutive spoken lines | All shown, once each and on time, by `intégré (Sofaly)`. |
 | Offset, Off, back on | The offset moves the text. Off clears it without revealing the TV's text. |
 | Jump forward, then back | The right lines resume near the new position. |
 | Video during ten minutes of reading | No interruption caused by the subtitle requests, and the lines go on for the whole ten minutes. |
 | Pause | No subtitle request while paused (checked on PC with the fake server). |
 | Refused or unexpected answer | Reading stops, the TV's text is **seen** again on the screen, the notice offers Réessayer and Retour, and no further request is sent by itself. The PC only checks the commands; the TV answering `ok` does not prove that text is visible. |
-| A title whose embedded track is SRT | Still `intégré (TV)`, unchanged. |
+| A title whose embedded track is SRT | `intégré (TV)` once its format is known, with every line shown. |
 
 A refusal that correctly returns to the TV is a safe result, not a subtitle pass: the TV may still omit lines.
 

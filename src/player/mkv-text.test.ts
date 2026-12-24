@@ -513,12 +513,11 @@ test("a server asking for a short wait is obeyed once, then never again", async 
   open();
   await vi.advanceTimersByTimeAsync(20_000);
   expect(sent).toHaveLength(3);
-  expect(reader.late).toBe(true);
+  expect(reader.ready).toBe(false);
   await vi.advanceTimersByTimeAsync(10_000);
   expect(sent).toHaveLength(4);
   expect(sent[3] - sent[2]).toBeGreaterThanOrEqual(20_000);
   expect(reader.ready).toBe(true);
-  expect(reader.late).toBe(false);
   expect(reader.detail).toContain("attente 429");
   video.currentTime = 700;
   await vi.advanceTimersByTimeAsync(60_000);
@@ -615,19 +614,20 @@ test("a request that brings nothing for 10 s is dropped", async () => {
   expect(reader.detail).toContain("arrêt sans données");
 });
 
-test("a connection slower than the video leaves the drawing to the TV, then ends", async () => {
+test("a connection slower than the video ends the reading", async () => {
   // 500 kB for each line every 10 s, received at 20 kB/s.
   serveMkv(mkvFile(every(10, 60, { video: 500_000 })), undefined, 20);
   const { open, stopped, reader } = player();
   open();
   // The first 512 KiB and the index take half a minute at this pace.
   await vi.advanceTimersByTimeAsync(40_000);
-  expect(reader.late).toBe(true);
   expect(reader.ready).toBe(false);
+  expect(reader.detail).toContain("(attente)");
+  expect(stopped).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(60_000);
   expect(stopped).toHaveBeenCalledExactlyOnceWith(true);
   expect(reader.detail).toContain("arrêt débit insuffisant");
-  expect(reader.late).toBe(false);
+  expect(reader.detail).not.toContain("attente");
 });
 
 test("a video that freezes stops the reading, a short wait only holds it", async () => {
@@ -672,7 +672,6 @@ test("a pause lets the current stretch finish and starts no other", async () => 
   expect(texts(reader.cues)).toContain("L29");
   expect(request).toHaveBeenCalledTimes(3);
   expect(stopped).not.toHaveBeenCalled();
-  expect(reader.late).toBe(false);
 });
 
 test.each([
@@ -713,7 +712,9 @@ test.each([
     const request = serveMkv(mkvFile(every(10, 60)));
     const { reader, open, stopped } = player();
     open(position, tv);
+    expect(reader.reads(tv, position)).toBeUndefined();
     await vi.advanceTimersByTimeAsync(20_000);
+    expect(reader.reads(tv, position)).toBe(false);
     expect(request).toHaveBeenCalledOnce();
     expect(stopped).toHaveBeenCalledExactlyOnceWith(false);
     expect(reader.running).toBe(false);
@@ -732,6 +733,25 @@ test("a track is matched by its language when the TV lists fewer tracks", async 
   open(0, [{ language: "fr" }]);
   await vi.advanceTimersByTimeAsync(5000);
   expect(texts(reader.cues)).toContain("L0");
+});
+
+test("no line of the previous track is left under one that cannot be read", async () => {
+  const encrypted = el(0x6d80, el(0x6240, el(0x5033, 1)));
+  serveMkv(
+    mkvFile(every(10, 6), [
+      track(1, "S_TEXT/ASS", "eng", encrypted),
+      track(2, "S_TEXT/ASS", "fre"),
+    ]),
+  );
+  const { reader, open } = player();
+  open(1);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(reader.cues).toHaveLength(6);
+  open(0);
+  expect(reader.reads(TV, 0)).toBe(true);
+  expect(reader.cues).toEqual([]);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(reader.detail).toContain("arrêt stockage non pris en charge");
 });
 
 test("closing drops the reading silently, and choosing the track again reuses what is known", async () => {
