@@ -255,7 +255,27 @@
 
 .search-results {
   flex: none;
+  position: relative;
   height: 450px;
+}
+
+/* From Home the rows stack, Films then Séries; the column slides the current one in. */
+.search-column {
+  position: absolute;
+  inset: 0;
+  transition: transform var(--duration-slide) var(--ease-out);
+}
+
+.search-column > .home-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  transition: opacity var(--duration-slow) var(--ease-out);
+}
+
+.search-column > .is-above,
+.search-column > .is-below {
+  opacity: 0;
 }
 
 .search-footer {

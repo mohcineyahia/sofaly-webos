@@ -7,6 +7,7 @@ import { brandTitle } from "./logo";
 import { nameContent } from "./names";
 import { Rail } from "./rail";
 import { PosterRow } from "./row";
+import { search } from "./search";
 import { action, type Screen } from "./stack";
 import { failureMessage, StatusView } from "./status";
 import type { MissingArt, Title } from "./tile";
@@ -149,9 +150,17 @@ export function home(app: App, options: HomeOptions = {}): Screen {
     );
   const rail = new Rail({
     place: "home",
-    entries: ["home", "movies", "series", "account", "languages"],
+    entries: [
+      ...(options.open ? (["search"] as const) : []),
+      "home",
+      "movies",
+      "series",
+      "account",
+      "languages",
+    ],
     go(destination) {
-      if (destination === "home") focusLine();
+      if (destination === "search") openSearch();
+      else if (destination === "home") focusLine();
       else if (destination === "movies" || destination === "series")
         openSection(destination);
       else if (destination === "account")
@@ -515,6 +524,19 @@ export function home(app: App, options: HomeOptions = {}): Screen {
     line = index;
     layout();
     focusLine();
+  }
+
+  /** Searches both catalogs, from the lists already on screen when they are loaded. */
+  function openSearch() {
+    const openDetail = options.open;
+    if (!openDetail) return;
+    open(
+      search(app, {
+        kinds: KINDS,
+        shelves: { ...shelves },
+        open: (kind, title) => openDetail(kind, title),
+      }),
+    );
   }
 
   function openTitle(kind: Kind, title: Title) {
