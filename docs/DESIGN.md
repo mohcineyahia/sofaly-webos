@@ -47,7 +47,7 @@ Every focusable control carries the `focusable` class. A focused element lifts w
 
 ## Brand
 
-The mark is a sofa: a terracotta backrest resting on a gold seat with rounded arms and two feet. `src/ui/brand/sofaly-mark.svg` is the in-app symbol (`brandMark()` and `brandTitle()` in `src/ui/logo.ts`); `src/ui/brand/sofaly-icon.svg` places the same mark on a warm rounded tile with a faint gold glow. The webOS icons `public/icon.png` (80 x 80) and `public/largeIcon.png` (130 x 130) are rendered from the icon SVG at exactly those sizes with a transparent background; render them again whenever the SVG changes. The wordmark is "Sofaly" set in Geist with tight tracking, never redrawn as an image.
+The mark is a sofa: a terracotta backrest resting on a gold seat with rounded arms and two feet. `src/ui/brand/sofaly-mark.svg` is the in-app symbol (`brandMark()` and `brandTitle()` in `src/ui/logo.ts`); `src/ui/brand/sofaly-icon.svg` centres the same mark, about 70% of the width, on a full-bleed warm square with a faint gold glow. It has no corners of its own, since the LG launcher rounds every tile, and no transparency, which LG does not allow for app icons. The webOS icons `public/icon.png` (80 x 80) and `public/largeIcon.png` (130 x 130) are rendered from the icon SVG at exactly those sizes as opaque RGB PNGs, filled edge to edge, with the mark well inside LG's minimum 5 px padding; render them again whenever the SVG changes. The wordmark is "Sofaly" set in Geist with tight tracking, never redrawn as an image.
 
 ## Typography
 

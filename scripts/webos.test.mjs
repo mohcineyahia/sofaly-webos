@@ -20,6 +20,7 @@ import {
   APP_ID,
   checkApp,
   failureMessage,
+  ICONS,
   inspectIpk,
   sha256,
 } from "./webos.mjs";
@@ -179,6 +180,18 @@ test("a dist referencing a missing resource is rejected without repeating the re
   expect(() => checkApp(app, VERSION)).toThrow(
     /^a CSS file references a missing resource$/,
   );
+});
+
+test("the webOS icons are opaque squares at their exact sizes", () => {
+  for (const [name, size] of Object.entries(ICONS)) {
+    const png = readFileSync(new URL(`../public/${name}.png`, import.meta.url));
+    // IHDR width, height and colour type: 2 is RGB without alpha, so the icon fills its tile.
+    expect([png.readUInt32BE(16), png.readUInt32BE(20), png[25]]).toEqual([
+      size,
+      size,
+      2,
+    ]);
+  }
 });
 
 test("an app that leaves Back to the webOS history API is rejected", () => {
