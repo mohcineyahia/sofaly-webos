@@ -23,7 +23,9 @@ import {
   type Cue,
   type SubtitleChoice,
 } from "../player/tracks";
+import { mkvText, type MkvText } from "../player/mkv-text";
 import {
+  maybeAss,
   nativeText,
   type NativeText,
   type NativeTextTrack,
@@ -49,10 +51,14 @@ type Selection = {
   timer: ReturnType<typeof setTimeout>;
   state: "pending" | "timeout" | "rejected";
   retry: () => void;
+  /** Explains a failure more precisely; the picture is then cleared after a while. */
+  reason?: string;
+  quiet?: boolean;
 };
 
 const NAMES = { audio: "Audio", subtitles: "Sous-titres", timing: "Décalage" };
 const MEDIA_TIMEOUT_MS = 10_000;
+const REASON_MS = 10_000;
 
 function trackLabel(
   track: { language: string; label?: string },
@@ -90,16 +96,22 @@ function subtitleLanguage(choice: SubtitleChoice) {
 function subtitleLabel(choice: SubtitleChoice, index: number) {
   return choice.kind === "embedded"
     ? `${trackLabel(choice.track, index)} · intégré`
-    : choice.kind === "native"
-      ? `${trackLabel(choice.track, choice.track.index)} · intégré (TV)`
-      : `${trackLabel(choice.source, index)} · fichier externe`;
+    : choice.kind === "external"
+      ? `${trackLabel(choice.source, index)} · fichier externe`
+      : `${trackLabel(choice.track, choice.track.index)} · intégré (${choice.kind === "native" ? "TV" : "Sofaly"})`;
+}
+
+/** The TV's track number, whether the TV or Sofaly draws it. */
+function tvIndex(choice: SubtitleChoice | null) {
+  return choice?.kind === "native" || choice?.kind === "mkv"
+    ? choice.track.index
+    : undefined;
 }
 
 function sameSubtitle(a: SubtitleChoice | null, b: SubtitleChoice | null) {
   if (a?.kind === "embedded" && b?.kind === "embedded")
     return a.track === b.track;
-  if (a?.kind === "native" && b?.kind === "native")
-    return a.track.index === b.track.index;
+  if (tvIndex(a) !== undefined) return tvIndex(a) === tvIndex(b);
   if (a?.kind === "external" && b?.kind === "external")
     return a.source === b.source;
   return a === null && b === null;
@@ -109,6 +121,8 @@ export function playback(
   app: App,
   item: Playable,
   audioRetry?: AudioIdentity,
+  /** Whether Sofaly may read embedded text itself without being asked again. */
+  readsText = true,
 ): Screen {
   if (!app.account) throw new Error("No configured account");
   const { account, scope } = app.account;
@@ -148,7 +162,7 @@ export function playback(
   followFocus(openingActions, () => opening);
   const leaving = () => app.stack.dismiss(screen);
   const restart = (choice?: AudioIdentity) => {
-    if (leaving()) app.stack.push(playback(app, item, choice));
+    if (leaving()) app.stack.push(playback(app, item, choice, readsText));
   };
   let phase: "opening" | "choose" | "starting" | "ready" | "terminal" =
     "opening";
@@ -181,6 +195,7 @@ export function playback(
       native?.reapply();
   }
   let native: NativeText | undefined;
+  let reader: MkvText | undefined;
   const inventory = new AbortController();
   let observedAudio: ReturnType<typeof audioInventory>;
   let observedTextList: TextTrackList | undefined;
@@ -221,6 +236,15 @@ export function playback(
 
   function fail(text: string, retry = () => restart(), ended = false) {
     if (disposed || phase === "terminal") return;
+    // The extra reading may be what stopped the video: do not start it again unasked.
+    // It also counts while it waits for an external file, when only the text on screen tells.
+    if (
+      phase === "ready" &&
+      !ended &&
+      (reader?.running || subtitles?.kind === "mkv")
+    )
+      readsText = false;
+    reader?.close("avec la vidéo");
     phase = "terminal";
     clearWatchdog();
     retire("audio");
@@ -262,12 +286,16 @@ export function playback(
         : "Le lecteur n’a pas pu établir les pistes audio. Le format ou le codec peut ne pas être pris en charge.",
       () => restart(audioRetry),
     );
+    let url: string;
     try {
-      video.src = streamUrl(account, item.type, item.id, item.extension);
+      url = streamUrl(account, item.type, item.id, item.extension);
+      video.src = url;
     } catch {
       fail("L’adresse de lecture ne peut pas être établie.");
       return;
     }
+    if (item.extension.toLowerCase() === "mkv")
+      reader = mkvText(url, video, () => offset / 10);
     native = nativeText(video, onNativeTracks, undefined, () => {
       if (panel?.name === "subtitles") panel.detail?.();
     });
@@ -351,6 +379,7 @@ export function playback(
     seekTarget = undefined;
     overlay.hidden = true;
     showTransport();
+    returnToTv();
   }
 
   function resumeAfterRetry() {
@@ -404,6 +433,7 @@ export function playback(
     if (!selection) return "";
     if (selection.state === "pending")
       return `${selection.label} : confirmation en cours…`;
+    if (selection.reason) return `${selection.label} : ${selection.reason}`;
     return `${selection.label} : ${selection.state === "timeout" ? "changement non confirmé après 5 s" : "changement impossible"}.`;
   }
 
@@ -415,7 +445,12 @@ export function playback(
       textNote,
     ];
     for (const channel of ["audio", "subtitles"] as const) {
-      if (!updates[channel] || panel?.name === channel) continue;
+      if (
+        !updates[channel] ||
+        updates[channel].quiet ||
+        panel?.name === channel
+      )
+        continue;
       messages.push(`${NAMES[channel]} — ${selectionMessage(channel)}`);
       if (updates[channel]?.state !== "pending")
         messages.push(`Ouvrez ${NAMES[channel]} pour Réessayer ou Retour.`);
@@ -428,6 +463,7 @@ export function playback(
     label: string,
     retry: () => void,
     run: (signal: AbortSignal, confirm: () => void, reject: () => void) => void,
+    reason?: string,
   ) {
     retire(channel);
     const controller = new AbortController();
@@ -441,7 +477,14 @@ export function playback(
       controller.abort();
       clearTimeout(selection.timer);
       if (outcome === "confirmed") delete updates[channel];
-      else selection.state = outcome;
+      else {
+        selection.state = outcome;
+        if (reason)
+          selection.timer = setTimeout(() => {
+            selection.quiet = true;
+            updateNotice();
+          }, REASON_MS);
+      }
       changed(outcome !== "confirmed");
     };
     const selection: Selection = {
@@ -449,6 +492,7 @@ export function playback(
       controller,
       state: "pending",
       retry,
+      reason,
       timer: setTimeout(() => settle("timeout"), TRACK_TIMEOUT_MS),
     };
     updates[channel] = selection;
@@ -635,6 +679,7 @@ export function playback(
         watchPlayback();
         updateNotice();
         if (frame === undefined) draw();
+        returnToTv();
       })
       .catch(() =>
         fail("Le lecteur n’a pas démarré la vidéo.", () => {
@@ -757,10 +802,93 @@ export function playback(
 
   function chooseText(choice: SubtitleChoice | null) {
     viewerSelectedText = true;
-    selectText(choice);
+    readsText = true;
+    if (
+      subtitles?.kind === "mkv" &&
+      reader?.running &&
+      sameSubtitle(choice, subtitles)
+    ) {
+      // Already read by Sofaly: only drop another change, unanswered or failed.
+      retire("subtitles");
+      panel?.refresh();
+      updateNotice();
+    } else selectText(choice);
   }
 
-  function selectText(choice: SubtitleChoice | null) {
+  /**
+   * Whether this embedded track is, or may still turn out to be, ASS or SSA: the TV draws only
+   * some lines of these, so Sofaly reads them in the file and draws them all.
+   */
+  function mayRead(track: NativeTextTrack) {
+    return (
+      !!reader &&
+      !!native &&
+      maybeAss(track) &&
+      reader.reads(native.tracks, track.index) !== false
+    );
+  }
+
+  /**
+   * Examines the file, then reads the track if it is ASS or SSA. The TV's text stays off from
+   * the start: on the C5, text already drawn stayed on screen after a confirmed request to turn
+   * it off, until the next jump, and every line it drew appeared twice.
+   */
+  function readText(track: NativeTextTrack) {
+    if (!reader || !native) return;
+    reader.open(
+      native.tracks,
+      track.index,
+      () => {
+        if (panel?.name === "subtitles") panel.detail?.();
+      },
+      (failed) => {
+        if (failed) readsText = false;
+        if (panel?.name === "subtitles") panel.detail?.();
+        returnToTv();
+      },
+    );
+  }
+
+  /** Gives the TV a track that Sofaly does not read, or no longer. */
+  function returnToTv() {
+    if (
+      disposed ||
+      phase !== "ready" ||
+      reader?.running ||
+      subtitles?.kind !== "mkv"
+    )
+      return;
+    // A change in progress may replace this track; otherwise the TV takes over right after.
+    if (updates.subtitles?.state === "pending") {
+      setTimeout(returnToTv, 500);
+      return;
+    }
+    const { track } = subtitles;
+    // Nothing was read: if the TV refuses as well, no text is active.
+    if (readsText) subtitles = null;
+    selectText({ kind: "native", track });
+  }
+
+  function tellTvOnly(track: NativeTextTrack) {
+    const choice: SubtitleChoice = { kind: "native", track };
+    begin(
+      "subtitles",
+      subtitleLabel(choice, 0),
+      () => chooseText(choice),
+      (_signal, _confirm, reject) => reject(),
+      "lecture par Sofaly arrêtée. L’affichage est rendu à la TV, qui peut omettre des répliques.",
+    );
+  }
+
+  function selectText(wanted: SubtitleChoice | null) {
+    // Who draws an embedded track depends on its format and on whether Sofaly may read it.
+    const choice: SubtitleChoice | null =
+      wanted?.kind === "native" || wanted?.kind === "mkv"
+        ? {
+            kind: readsText && mayRead(wanted.track) ? "mkv" : "native",
+            track: wanted.track,
+          }
+        : wanted;
     textNote = "";
     const label = choice ? subtitleLabel(choice, 0) : "Sous-titres désactivés";
     begin(
@@ -771,10 +899,9 @@ export function playback(
         let committed = false;
         const use = (ready: Cue[]) => {
           if (signal.aborted) return;
-          if (choice && choice.kind !== "native" && ready.length === 0) {
-            reject();
-            return;
-          }
+          // Reading starts first: it drops the lines of another track.
+          if (choice?.kind === "mkv") readText(choice.track);
+          else reader?.close();
           if (choice && !sameSubtitle(choice, lastSubtitles)) offset = 0;
           if (choice) lastSubtitles = choice;
           subtitles = choice;
@@ -786,6 +913,8 @@ export function playback(
           committed = true;
           confirm();
           if (panel?.name === "timing") panel.refresh();
+          if (choice?.kind === "native" && mayRead(choice.track))
+            tellTvOnly(choice.track);
         };
         let touchedNative = false;
         // An unconfirmed native step must not outlive its request: match the TV to the UI.
@@ -826,14 +955,29 @@ export function playback(
             );
           }
         } else if (choice?.kind === "external") {
+          // Never two requests at once besides the video: the reading waits for this file.
+          const held =
+            subtitles?.kind === "mkv" && reader?.running
+              ? subtitles.track
+              : undefined;
+          reader?.close();
+          signal.addEventListener("abort", () => {
+            if (held && !committed && !disposed && phase === "ready")
+              readText(held);
+          });
           void readSidecar(choice.source, signal).then((ready) => {
             if (signal.aborted) return;
             if (ready.length === 0) reject();
             else afterNative(() => use(ready));
           }, reject);
         } else {
-          const ready = choice ? embeddedCues(choice.track) : [];
-          if (choice && ready.length === 0) reject();
+          const ready =
+            choice?.kind === "embedded"
+              ? embeddedCues(choice.track)
+              : choice && reader
+                ? reader.cues
+                : [];
+          if (choice?.kind === "embedded" && ready.length === 0) reject();
           else afterNative(() => use(ready));
         }
       },
@@ -867,7 +1011,7 @@ export function playback(
       const nativeLanguages = native?.tracks.length
         ? ` [${native.tracks.map((track) => `${safeTag(track.language)}${track.format ? `/${track.format}` : ""}`).join(", ")}] champs ${nativeFields(native.tracks)}`
         : "";
-      diagnostic.textContent = `${trackDiagnostic(video, item.textSources)} · conteneur ${/^[a-z0-9]{1,5}$/.test(item.extension) ? item.extension : "?"} · natif ${native?.status ?? "inactif"}${nativeLanguages}${native?.detail ? ` · ${native.detail}` : ""} · sauts non demandés ${unrequestedSeeks}`;
+      diagnostic.textContent = `${trackDiagnostic(video, item.textSources)} · conteneur ${/^[a-z0-9]{1,5}$/.test(item.extension) ? item.extension : "?"} · natif ${native?.status ?? "inactif"}${nativeLanguages}${native?.detail ? ` · ${native.detail}` : ""}${reader?.detail ? ` · texte MKV ${reader.detail}` : ""} · sauts non demandés ${unrequestedSeeks}`;
     };
     content.append(heading, info, diagnostic, buttons);
     layer.append(content);
@@ -880,6 +1024,7 @@ export function playback(
       | "off"
       | "preferred"
       | "native-retry"
+      | "retry"
       | "back";
     const trackOptions = new WeakMap<HTMLElement, TrackOption>();
     const trackOption = (button: HTMLButtonElement, key: TrackOption) => {
@@ -893,6 +1038,7 @@ export function playback(
     let errorDismissed: Selection | undefined;
     const hideError = () => {
       if (name !== "timing") errorDismissed = updates[name];
+      list.items = [];
       list.index = 0;
       refresh(true);
     };
@@ -923,7 +1069,7 @@ export function playback(
       if (troublesome) {
         info.textContent = selectionMessage(name as Channel);
         next.push(
-          action("Réessayer", selection.retry),
+          trackOption(action("Réessayer", selection.retry), "retry"),
           action("Retour", hideError),
         );
       } else if (name === "audio") {
@@ -946,7 +1092,11 @@ export function playback(
           }),
         );
       } else if (name === "subtitles") {
-        const choices = subtitleChoices();
+        const choices = subtitleChoices().map((choice) =>
+          subtitles?.kind === "mkv" && sameSubtitle(choice, subtitles)
+            ? subtitles
+            : choice,
+        );
         const labels = distinctLabels(choices.map(subtitleLabel));
         info.textContent =
           selectionMessage(name) ||
@@ -976,6 +1126,7 @@ export function playback(
             trackOption(
               action("Réessayer la langue préférée", () => {
                 viewerSelectedText = false;
+                readsText = true;
                 chooseDefaultText();
               }),
               "preferred",
@@ -1125,6 +1276,7 @@ export function playback(
       disposed = true;
       clearWatchdog();
       inventory.abort();
+      reader?.close();
       native?.dispose();
       if (frame !== undefined) cancelAnimationFrame(frame);
       retire("audio");
