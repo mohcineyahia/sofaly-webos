@@ -1517,13 +1517,13 @@ export function playback(
       );
   }
 
-  function subtitleChoices(): SubtitleChoice[] {
+  function subtitleChoices(includeUnready = false): SubtitleChoice[] {
     const external =
       item.textSources.status === "listed" ? item.textSources.eligible : [];
     const web = embeddedTracks(video);
     return [
       ...web
-        .filter((track) => embeddedCues(track).length > 0)
+        .filter((track) => includeUnready || embeddedCues(track).length > 0)
         .map((track): SubtitleChoice => ({ kind: "embedded", track })),
       ...external.map((source): SubtitleChoice => ({
         kind: "external",
@@ -1542,8 +1542,16 @@ export function playback(
       confirmedText = null;
       return true;
     }
-    const carried = matchingTrack(subtitleChoices(), wanted, subtitleIdentity);
-    if (!carried) return false;
+    const carried = matchingTrack(
+      subtitleChoices(true),
+      wanted,
+      subtitleIdentity,
+    );
+    if (
+      !carried ||
+      (carried.kind === "embedded" && !embeddedCues(carried.track).length)
+    )
+      return false;
     if (
       !sameSubtitle(carried, subtitles) &&
       (!requestedCarriedText || !sameSubtitle(carried, requestedCarriedText))
