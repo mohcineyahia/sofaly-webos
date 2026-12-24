@@ -353,15 +353,21 @@ test("the last episode of the last nonempty season only offers Replay and Return
   expect(focused()).toBe("Retour");
 });
 
-test("a seek to the endpoint does not start the next episode", async () => {
-  const { app, seeked, video } = seriesPlayback();
-  await vi.advanceTimersByTimeAsync(50);
-  const lookup = vi.spyOn(app.library(), "seriesDetails");
-  seeked(120);
-  video.dispatchEvent(new Event("ended"));
-  expect(focused()).toBe("Retour");
-  expect(lookup).not.toHaveBeenCalled();
-});
+test.each(["direct", "commit", "cancel"])(
+  "an endpoint seek does not start the next episode (%s)",
+  async (end) => {
+    const { app, seeked, video, press } = seriesPlayback();
+    await vi.advanceTimersByTimeAsync(50);
+    const lookup = vi.spyOn(app.library(), "seriesDetails");
+    seeked(120);
+    if (end !== "direct") press("right");
+    video.dispatchEvent(new Event("ended"));
+    if (end === "commit") await vi.advanceTimersByTimeAsync(600);
+    if (end === "cancel") press("back");
+    expect(focused()).toBe("Retour");
+    expect(lookup).not.toHaveBeenCalled();
+  },
+);
 
 test("unreadable history does not count as an unstarted successor", async () => {
   const { app, video, screen } = seriesPlayback();
@@ -2019,6 +2025,40 @@ function embedded(language: string, text: string) {
     cues: [{ startTime: 10, endTime: 12, text }],
   }) as unknown as TextTrack;
 }
+
+test.each([false, true])(
+  "late carried text can replace the automatic fallback but not a manual Off (%s)",
+  async (manualOff) => {
+    const fr = embedded("fr", "Default French");
+    const en = embedded("en", "Carried English");
+    const cues = en.cues;
+    Object.defineProperty(en, "cues", { configurable: true, value: null });
+    const { caption, press, seeked } = mounted(
+      [track("fr", "FR")],
+      { audio: "fr", subtitles: "fr" },
+      {
+        embedded: [fr, en],
+        item: {
+          trackIntent: {
+            subtitles: { language: "en", label: "EN", kind: "web:subtitles" },
+          },
+        },
+      },
+    );
+    await vi.advanceTimersByTimeAsync(50);
+    seeked(10);
+    expect(caption().textContent).toBe("Default French");
+    if (manualOff) {
+      press("green");
+      press("up");
+      press("ok");
+      press("back");
+    }
+    Object.defineProperty(en, "cues", { value: cues });
+    en.dispatchEvent(new Event("cuechange"));
+    expect(caption().textContent).toBe(manualOff ? "" : "Carried English");
+  },
+);
 
 test("an arriving embedded subtitle does not move focus off the chosen external option", async () => {
   const tracks = notifying<TextTrack>([]);

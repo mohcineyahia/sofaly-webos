@@ -338,6 +338,7 @@ export function playback(
   let resumeIssued = false;
   let resumeApplied = false;
   let viewerSelectedText = false;
+  let requestedCarriedText: SubtitleChoice | undefined;
   let confirmedText: TrackIntent["subtitles"] =
     defaults.subtitles === "off" ? null : undefined;
   let captionSuspended = false;
@@ -415,7 +416,7 @@ export function playback(
   // The arrow behind the latest press, until that same arrow is released.
   let heldArrow: "left" | "right" | undefined;
   // Playback that ends while a jump is prepared waits for that jump to settle.
-  let endedDuringScrub = false;
+  let endedDuringScrub: "natural" | "seek" | undefined;
   // Reprendre pressed while a jump is prepared: playback resumes once the jump lands.
   let resumeAfterScrub = false;
   // A jump that a gap in the reachable ranges snapped back to where it started: the next
@@ -770,7 +771,7 @@ export function playback(
     const { origin, request, direction } = scrub;
     scrub = undefined;
     const ended = endedDuringScrub;
-    endedDuringScrub = false;
+    endedDuringScrub = undefined;
     const resume = resumeAfterScrub;
     resumeAfterScrub = false;
     // The reachable ranges may have changed since the presses: resolve the requested time
@@ -792,7 +793,7 @@ export function playback(
       )
         gapCarry = { at: origin, request, direction };
       updateClock();
-      if (ended) finished();
+      if (ended) finished(ended === "natural");
       else if (resume) resumeVideo();
       return;
     }
@@ -800,14 +801,14 @@ export function playback(
     // second would end again at once.
     if (ended && target >= video.currentTime - 1) {
       updateClock();
-      finished();
+      finished(ended === "natural");
       return;
     }
     if (reachable === undefined) {
       playbackNote = "Le saut n’est pas disponible pour cette vidéo.";
       updateNotice();
       updateClock();
-      if (ended) finished();
+      if (ended) finished(ended === "natural");
       else if (resume) resumeVideo();
       return;
     }
@@ -845,12 +846,12 @@ export function playback(
     scrub = undefined;
     resumeAfterScrub = false;
     const ended = endedDuringScrub;
-    endedDuringScrub = false;
+    endedDuringScrub = undefined;
     updateClock();
-    if (ended && phase === "ready") finished();
+    if (ended && phase === "ready") finished(ended === "natural");
   }
 
-  function finished(natural = true) {
+  function finished(natural: boolean) {
     if (phase !== "ready" || disposed) return;
     const tracks: TrackIntent = {
       audio:
@@ -1492,8 +1493,15 @@ export function playback(
       return true;
     }
     const carried = matchingTrack(subtitleChoices(), wanted, subtitleIdentity);
-    if (carried) selectText(carried);
-    return !!carried;
+    if (!carried) return false;
+    if (
+      !sameSubtitle(carried, subtitles) &&
+      (!requestedCarriedText || !sameSubtitle(carried, requestedCarriedText))
+    ) {
+      requestedCarriedText = carried;
+      selectText(carried);
+    }
+    return true;
   }
 
   function chooseStartupText() {
@@ -1567,10 +1575,11 @@ export function playback(
     if (
       (phase === "ready" || phase === "starting") &&
       !viewerSelectedText &&
+      !chooseCarriedText() &&
       !subtitles
     ) {
       if (item.trackIntent?.subtitles !== undefined) {
-        if (!updates.subtitles) chooseStartupText();
+        if (!updates.subtitles) chooseDefaultText();
       } else if (defaults.subtitles !== "off") {
         const matches = tracks.filter(
           (track) =>
@@ -1589,10 +1598,11 @@ export function playback(
     if (
       (phase === "ready" || phase === "starting") &&
       !viewerSelectedText &&
+      !chooseCarriedText() &&
       !subtitles &&
       !updates.subtitles
     )
-      chooseStartupText();
+      chooseDefaultText();
     if (panel?.name === "subtitles") panel.refresh();
   }
 
@@ -2279,13 +2289,14 @@ export function playback(
     );
   });
   video.addEventListener("ended", () => {
+    const natural = !soughtToEnd && seekTarget === undefined && !video.seeking;
     // A jump prepared as playback ends decides, once it settles, between playing on
     // from an earlier time and the end screen.
     if (scrub) {
-      endedDuringScrub = true;
+      endedDuringScrub = natural ? "natural" : "seek";
       return;
     }
-    finished(!soughtToEnd && seekTarget === undefined && !video.seeking);
+    finished(natural);
   });
 
   return screen;
