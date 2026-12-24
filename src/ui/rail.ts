@@ -134,10 +134,13 @@ export class Rail {
     this.element.append(scrim, mainGroup, this.categoryGroup, bottomGroup);
     this.relist();
 
-    // Focus moved by other means (pointer, Tab) keeps the remembered entry in step.
+    // Focus moved by other means (pointer, Tab) keeps the remembered entry in step, and
+    // slides a category that was faded out past the list's height back into view.
     this.element.addEventListener("focusin", (event) => {
       const index = this.list.items.indexOf(event.target as HTMLElement);
-      if (index >= 0) this.list.index = index;
+      if (index < 0) return;
+      this.list.index = index;
+      this.reveal();
     });
   }
 

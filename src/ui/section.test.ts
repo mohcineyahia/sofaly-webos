@@ -163,6 +163,11 @@ test("the category list slides one entry per step, keeping a neighbour past the 
   expect(press(app, "down")).toEqual([false]);
   expect(track.style.transform).toBe(`translateY(${-(last - 4) * 56}px)`);
   expect(inView().at(-1)).toBe(`Catégorie ${last}`);
+
+  // Focus moved by Tab or a pointer to a faded entry slides it back into view.
+  entries[0].focus();
+  expect(track.style.transform).toBe("translateY(0px)");
+  expect(inView()[0]).toBe("Tout");
 });
 
 test("an explicitly empty category keeps focus on the strip and explains", async () => {
