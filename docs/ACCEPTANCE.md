@@ -1,6 +1,6 @@
 # Sofaly | What must work on the LG C5
 
-**M0-M6 acceptance criteria.** All five sections are required. **No implementation or device results are implied.**
+**M0-M7 acceptance criteria.** All five sections are required. **No implementation or device results are implied.**
 
 The goal is to pick a movie or episode from the sofa, hear the selected voice and read the right subtitles at the right time. A menu change is not proof of playback. The target is one LG C5, one account and a packaged webOS app using direct playback. No live TV, EPG, profiles, parental controls, store release, other platforms, relay or transcoding in v1.
 
@@ -216,7 +216,7 @@ Example: a zero error in the control and a constant 0.15 s delay after a jump wo
 
 Compare each adjusted edge against the same edge at zero. Also compare adjacent settings: use the difference between the two **bounded** offsets, not the nominal button step. For example, +4.8 to +5.0 s moves the cue by +0.2 s; a further outward press moves it by zero. Require movement in the correct direction for a nonzero difference and a tolerance of 0.05 s on the difference. No movement cannot pass a 0.1 s adjustment. Use a sufficiently precise view of the synthetic clock, picture, text and audio. If measurement uncertainty crosses a limit, that result is **inconclusive**, not a pass. Never relax a threshold after observing the result.
 
-## 2. Sign in, find a title and survive a refresh (M2-M5)
+## 2. Sign in, find a title and survive a refresh (M2-M6)
 
 ### C1. First use and replacement (DL3, DL13)
 
@@ -266,7 +266,7 @@ Movies and Series each offer Search next to All. Search filters only the loaded 
 
 **Catalog budgets.** On the 3,001-title fixture, show a usable first grid within 2 s of receiving the list; for each of 20 discrete arrow presses crossing a page boundary, show the correct next focus within 0.2 s for already loaded data. Keep at most 2 MiB of disposable catalog data measured as serialized UTF-8, excluding personal state; do not persist artwork bytes. These are targets, not claims about LG capacity. Check on PC and C5 separately. Under pressure evict cache before personal records, use memory if needed and disclose reduced coverage. Verify all 3,001 identities once in All, reorder and return. In M4, let an already pending refresh finish during playback (C3); expect no focus change or playback interruption.
 
-## 3. Use the remote and go back exactly once (M3-M5)
+## 3. Use the remote and go back exactly once (M3-M6)
 
 **U1. Layout (D1).** French interface. Keep one visible focus whenever controls are shown. Use the following initial targets on a fresh visit; C3 governs restoration. No wrapping.
 
@@ -313,7 +313,7 @@ Make one 10 s jump per accepted press, clamped to seekable limits, instead of co
 
 **U4. Two journeys.** OK on a poster opens detail. Open movie 15, activate Play, return to Play then to the same poster and rows. From Series choose poster 2, season 2, episode 2; only OK on the episode requests playback. Return to the same episode, season and poster. Repeat with a late reply, a namesake, a removed parent and an explicitly empty season. M3 stops at a clearly marked simulated playback target. M4 requires matching moving footage and L1-L4.
 
-## 4. Resume, find favorites and continue a series (M4-M5)
+## 4. Resume, find favorites and continue a series (M4, M6)
 
 **R1. Resume (D5, DL6).** Offer Resume and Start over for a confirmed position of at least 30 s and strictly below 95% of known duration. With unknown duration, use the lower bound and a confirmed end event. A short item with no eligible interval has no resume offer. On a 120 s sample, 29 s and 114 s are outside, 30 s and 113 s are inside. Being near the end never triggers the next episode by itself. Confirm the start or resume choice before any required L2 audio choice; canceling either must not advance or erase progress.
 
@@ -344,11 +344,11 @@ OK on Cancel during the countdown or Back during any pending transition, includi
 
 **R4. What survives (DL4, DL7, DL12).** Keep account settings, language intent, progress and favorites on that TV only, separate from disposable cache. Local storage is not a vault. Do not expire personal records based on age while the same account remains configured. Apply the loss warning and consent rules in C1. Purge the old scope only on successful replacement or explicit removal, never on verification alone, cancellation or a failed save. A network failure is not a reason to purge. Isolate corrupt records, retain unrelated valid ones and report failed writes without claiming success.
 
-**Ordinary close and relaunch:** with the same synthetic account and confirmed saves, recover the language defaults in M4, then also the exact favorites and eligible progress in M5. Exercise an episode and a movie separately. Lost state here fails persistence, even if the app safely shows sign-in.
+**Ordinary close and relaunch:** with the same synthetic account and confirmed saves, recover the language defaults in M4, then also the exact favorites and eligible progress in M6. Exercise an episode and a movie separately. Lost state here fails persistence, even if the app safely shows sign-in.
 
 **Update or removal:** warn beforehand that [LG documents local storage loss](https://webostv.developer.lge.com/faq/web-storage-local-storage-data-removal-app-removal-or-uninstallation). Provide a safe blank start rather than a restoration guarantee. With no state, show C1 without guessing the cause. Compare only authorized update and reinstall scenarios separately using synthetic markers. Restoring access does not prove history was restored.
 
-## 5. Trace the package and keep it available (M0, M6)
+## 5. Trace the package and keep it available (M0, M7)
 
 V1 and V2 below are case identifiers, not product release numbers.
 
@@ -364,7 +364,7 @@ Check the launcher, icon, title, visible version, readable "Hello Sofaly", focus
 
 No automated method is assumed supported or permitted. Establish a manual extension baseline while online, then evaluate only an explicitly authorized method. Keep a safety margin of at least 72 hours and strictly more than the expected outage plus recovery time; if the available session cannot support it, notify the owner and retain manual maintenance. No automatic device wake or outside service by default.
 
-| Independent M6 proof | Success | What does not count |
+| Independent M7 proof | Success | What does not count |
 | --- | --- | --- |
 | Unattended renewal | Independently observable counter increase, mode still active and app still launchable; record standby and recovery limitations. | Command success alone, unreadable or saturated counter, or no need to renew. |
 | Continuous normal use | One calendar month from the local start to the same time next month (last day if absent), with continued access and no owner maintenance. | One extension, missing observations or manual rescue. Rescue protects access but interrupts the trial. |
@@ -382,9 +382,9 @@ Both are required.
 | Uncertainty | Evidence required to continue | If missing or negative |
 | --- | --- | --- |
 | Runtime, media delivery and track controls (M1, M4) | Record actual runtime, compare the same direct sample on PC and C5, establish byte ranges, observable inventory and separately adjustable text sources. Probe both audio round trips in M1. In M4 hear both in one C5 playback with text, as in L4. | Isolate delivery from decoding. Check an eligible external file for text only. A PC simulation or menu label cannot pass the listening check. If no route meets L1, report the limitation; no automatic relay or reduction in scope. |
-| Catalog and storage (M2-M5) | Compare C1-C4 outcomes for the six synthetic actions; on C5 repeat the large-grid, storage-pressure and ordinary restart cases. | Do not validate an ambiguous account or infer a complete list. Drop disposable cache first; a lost personal save is still a failed check. |
+| Catalog and storage (M2-M6) | Compare C1-C4 outcomes for the six synthetic actions; on C5 repeat the large-grid, storage-pressure and ordinary restart cases. | Do not validate an ambiguous account or infer a complete list. Drop disposable cache first; a lost personal save is still a failed check. |
 | Keys and readability (M3-M4) | Complete both U4 journeys from the sofa, including Back, focus recovery and a two-line cue beside open controls. | Use ordinary-key equivalents for unavailable shortcuts. If the six-column layout fails, compare five and seek a layout decision; do not mark the original as passing. |
-| Update and continuity (M0, M5-M6) | Link the launched build to the verified package. Observe storage separately before and after an authorized update; collect both V2 proofs. | Do not guess the installed build or force expiry. Restore access manually when needed; the uninterrupted trial has not passed. |
+| Update and continuity (M0, M6-M7) | Link the launched build to the verified package. Observe storage separately before and after an authorized update; collect both V2 proofs. | Do not guess the installed build or force expiry. Restore access manually when needed; the uninterrupted trial has not passed. |
 
 | Milestone | Required evidence beyond the initial specification |
 | --- | --- |
@@ -393,14 +393,16 @@ Both are required.
 | M2 | C1-C4 data rules, E1: all six actions with minimal, partial, invalid, empty, delayed, canceled and refused responses. |
 | M3 | C1-C4 browsing, U1-U2 and U4: both journeys, single-layer Back, visible focus and exact simulated targets, including on C5. No player controls required yet. |
 | M4 | L1-L4, U1-U4, R4: direct MKV, both audible round trips in one playback, unassisted timing and guided correction scored separately, independent source results, controls, subtitle layout and saved defaults after ordinary restart. |
-| M5 | C1, C3-C4, R1-R4: restore favorites and progress after ordinary restart; check replacement, search, new vs started successors, cancellation and update loss separately. |
-| M6 | V2 and R4: separately demonstrated renewal, uninterrupted month and safe recovery. |
+| M4.1 | L1, embedded ASS and SSA: every line on the C5, also after a jump; no yellow band during playback. |
+| M5 | U1-U4 on the new interface: owner validation and smooth motion on the C5. |
+| M6 | C1, C3-C4, R1-R4: restore favorites and progress after ordinary restart; check replacement, search, new vs started successors, cancellation and update loss separately. |
+| M7 | V2 and R4: separately demonstrated renewal, uninterrupted month and safe recovery. |
 
 **Independent review crosswalk.** These references locate the criteria addressing the initial findings. They do not certify the application.
 
 | Finding | Relevant cases | Finding | Relevant cases |
 | --- | --- | --- | --- |
-| 1. First sign-in | C1, U2 | 8. M5 journeys | R2-R3 |
+| 1. First sign-in | C1, U2 | 8. M6 journeys | R2-R3 |
 | 2. No categories | C2 | 9. Reported vs heard | L1-L2 |
 | 3. Layout and long titles | U1 | 10. Timing and drift | L3-L4 |
 | 4. One Back action | U2-U3 | 11. Required combination | L1 |
