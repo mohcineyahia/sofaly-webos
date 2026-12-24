@@ -24,6 +24,8 @@ M4 (player and search): the app opens movie and episode streams in a direct play
 
 M6 watch history: Home offers Continue watching for films and exact episodes. Resume points start at 30 seconds and disappear at 95% of a known duration or on confirmed end. History keeps at most 200 recent items for the configured account, on this TV only, without cloud sync or saved stream addresses. A temporary in-memory session loses its history on close. Uninstalling Sofaly, including removal after Developer Mode expires, loses local history.
 
+At the end of an episode, Sofaly checks the series again. A verified, unstarted successor has a 10-second countdown with Cancel focused and a separate Play now action. Previously started episodes always wait for a choice. Missing or uncertain details or history stop the transition. Confirmed audio and subtitle choices carry over when each uniquely matches a track on the next file; otherwise the usual track-selection rules apply.
+
 Typing a search from a phone (M6): in Search's keyboard, Up from the first row of keys focuses a real text input. The TV's own keyboard then opens, and the LG ThinQ phone app can type into it; the remote keys, Effacer and Tout effacer keep editing the same text. This native path is still to confirm on the TV ([#146](https://github.com/mohcineyahia/sofaly-webos/issues/146)).
 
 See [the specification](docs/SPEC.md) and [acceptance criteria](docs/ACCEPTANCE.md) for the planned features and device checks.
