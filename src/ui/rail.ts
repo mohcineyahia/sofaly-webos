@@ -75,10 +75,13 @@ export class Rail {
   private readonly main: HTMLButtonElement[] = [];
   private readonly bottom: HTMLButtonElement[] = [];
   private readonly categoryList: HTMLElement;
+  private readonly categoryTrack: HTMLElement;
   private readonly categoryGroup: HTMLElement;
   private categories: HTMLButtonElement[] = [];
   private readonly list = new FocusList([]);
   private applied = 0;
+  /** The first category in view. */
+  private top = 0;
 
   constructor(options: RailOptions) {
     this.element = document.createElement("nav");
@@ -98,6 +101,9 @@ export class Rail {
     heading.textContent = "Catégories";
     this.categoryList = document.createElement("div");
     this.categoryList.className = "rail-category-list";
+    this.categoryTrack = document.createElement("div");
+    this.categoryTrack.className = "rail-category-track";
+    this.categoryList.append(this.categoryTrack);
     this.categoryGroup.append(heading, this.categoryList);
 
     for (const destination of options.entries) {
@@ -153,10 +159,12 @@ export class Rail {
       button.addEventListener("click", () => apply(index));
       return button;
     });
-    this.categoryList.replaceChildren(...this.categories);
+    this.categoryTrack.replaceChildren(...this.categories);
+    this.top = 0;
     this.categoryGroup.hidden = this.categories.length === 0;
     this.relist();
     this.setApplied(Math.min(this.applied, this.categories.length - 1));
+    this.reveal();
   }
 
   setApplied(index: number) {
@@ -210,9 +218,10 @@ export class Rail {
 
   /** Up and Down move through the entries; the edges stop without wrapping. */
   move(step: -1 | 1): boolean {
-    const moved = this.list.move(step);
-    if (moved) this.reveal();
-    return moved;
+    const next = this.list.index + step;
+    if (next < 0 || next >= this.list.items.length) return false;
+    this.focusItem(this.list.items[next]);
+    return true;
   }
 
   private placeEntry(): HTMLButtonElement | undefined {
@@ -231,12 +240,42 @@ export class Rail {
     const index = this.list.items.indexOf(item);
     if (index < 0) return;
     this.list.index = index;
-    this.list.focus();
     this.reveal();
+    // The list slides by itself; native focus scrolling would jump a whole page.
+    item.focus({ preventScroll: true });
   }
 
+  /**
+   * Slides the categories so the focused one shows, one entry at a time, keeping a
+   * neighbour in view past it while there is one. Entries outside the list's height fade
+   * out instead of being cut, so the focus ring and halo always stay whole.
+   */
   private reveal() {
-    this.list.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const first = this.categories[0];
+    const second = this.categories[1];
+    const room = this.categoryList.clientHeight;
+    // Not laid out yet (hidden, or a test DOM): everything stays in place.
+    if (!first || room <= 0) return;
+    const pitch = second ? second.offsetTop - first.offsetTop : room;
+    if (pitch <= 0) return;
+    const shown = Math.max(
+      1,
+      Math.floor((room + pitch - first.offsetHeight) / pitch),
+    );
+    const focused = this.categories.indexOf(
+      this.list.current as HTMLButtonElement,
+    );
+    if (focused >= 0) {
+      const margin = shown >= 3 ? 1 : 0;
+      if (focused < this.top + margin) this.top = focused - margin;
+      else if (focused > this.top + shown - 1 - margin)
+        this.top = focused - shown + 1 + margin;
+    }
+    this.top = Math.max(0, Math.min(this.top, this.categories.length - shown));
+    this.categoryTrack.style.transform = `translateY(${-this.top * pitch}px)`;
+    this.categories.forEach((button, i) =>
+      button.classList.toggle("is-out", i < this.top || i >= this.top + shown),
+    );
   }
 
   private relist() {

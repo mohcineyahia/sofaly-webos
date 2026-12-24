@@ -101,6 +101,70 @@ test("OK on a category applies it and focuses its first poster; Back returns one
   expect(app.stack.contains(screen)).toBe(false);
 });
 
+test("the category list slides one entry per step, keeping a neighbour past the focus", async () => {
+  const { app } = await open("large");
+  await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
+  // Lay out room for five 52 px entries on a 56 px pitch.
+  const list = document.querySelector(
+    ".section .rail-category-list",
+  ) as HTMLElement;
+  const track = document.querySelector(
+    ".section .rail-category-track",
+  ) as HTMLElement;
+  const entries = [
+    ...document.querySelectorAll<HTMLElement>(".section .rail-category"),
+  ];
+  Object.defineProperty(list, "clientHeight", { value: 276 });
+  entries.forEach((entry, i) => {
+    Object.defineProperty(entry, "offsetTop", { value: i * 56 });
+    Object.defineProperty(entry, "offsetHeight", { value: 52 });
+  });
+  const inView = () =>
+    entries
+      .filter((entry) => !entry.classList.contains("is-out"))
+      .map((entry) => entry.textContent);
+
+  press(app, "down", "down", "down");
+  expect(focused().textContent).toBe("Catégorie 3");
+  expect(track.style.transform).toBe("translateY(0px)");
+  expect(inView()).toEqual([
+    "Tout",
+    "Catégorie 1",
+    "Catégorie 2",
+    "Catégorie 3",
+    "Catégorie 4",
+  ]);
+
+  // Past the last entry but one, the list moves by one entry, not a page.
+  press(app, "down");
+  expect(focused().textContent).toBe("Catégorie 4");
+  expect(track.style.transform).toBe("translateY(-56px)");
+  expect(inView()).toEqual([
+    "Catégorie 1",
+    "Catégorie 2",
+    "Catégorie 3",
+    "Catégorie 4",
+    "Catégorie 5",
+  ]);
+  press(app, "down");
+  expect(track.style.transform).toBe("translateY(-112px)");
+
+  // Up stays put until the focus reaches the first entry but one.
+  press(app, "up", "up");
+  expect(focused().textContent).toBe("Catégorie 3");
+  expect(track.style.transform).toBe("translateY(-112px)");
+  press(app, "up");
+  expect(track.style.transform).toBe("translateY(-56px)");
+
+  // At the end the last category sits on the bottom edge, with no empty room below.
+  const last = entries.length - 1;
+  press(app, ...Array<Key>(last - 2).fill("down"));
+  expect(focused().textContent).toBe(`Catégorie ${last}`);
+  expect(press(app, "down")).toEqual([false]);
+  expect(track.style.transform).toBe(`translateY(${-(last - 4) * 56}px)`);
+  expect(inView().at(-1)).toBe(`Catégorie ${last}`);
+});
+
 test("an explicitly empty category keeps focus on the strip and explains", async () => {
   fake.override("get_vod_categories", {
     body: [

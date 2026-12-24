@@ -640,15 +640,20 @@
   text-transform: uppercase;
 }
 
-/* Room around the entries for the focus lift and ring inside the clipped list. */
+/*
+ * The categories slide by transform, one entry per step, inside a list that never clips:
+ * entries past its height fade out instead, so the focus ring and halo stay whole.
+ */
 .rail-category-list {
+  flex: 1;
+  min-height: 0;
+}
+
+.rail-category-track {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  min-height: 0;
-  margin: -12px -32px -12px -12px;
-  padding: 12px 32px 12px 12px;
-  overflow: hidden;
+  transition: transform var(--duration) var(--ease-out);
 }
 
 .rail-category {
@@ -668,7 +673,15 @@
   font-size: var(--font-body);
   text-align: left;
   white-space: nowrap;
-  transition: transform var(--duration) var(--ease-out);
+  transition:
+    transform var(--duration) var(--ease-out),
+    opacity var(--duration-fast) linear,
+    visibility var(--duration-fast);
+}
+
+.rail-category.is-out {
+  opacity: 0;
+  visibility: hidden;
 }
 
 /* Applied differs from focused by more than color: weight and a terracotta dot. */
