@@ -1,57 +1,67 @@
 # Design
 
-Sofaly should feel like a quiet, well-lit living room at night: dark, warm and calm. The reference is the Apple TV interface: content first, very little chrome, generous spacing and one clear focus at a time. It must look like a finished product, not a template.
+Sofaly should feel like a quiet, well-lit living room at night: dark, warm and calm, with the artwork doing the talking. The direction is called **Galerie + Veilleuse**: a gallery of large posters in horizontal rows, reached from a slim menu on the left, lit like a night light (depth, a soft gold glow on the one focused element, artwork that fades in behind the content). It must hold its own next to the major streaming apps and never look like a template.
 
 ## Principles
 
-- **Remote first.** Exactly one element has focus, and it is obvious from the sofa. Directional keys move focus in a predictable grid; OK activates; Back returns to the previous screen.
-- **Readable at 3 m.** Body text is at least 28 px on a 1920 x 1080 screen, labels at least 24 px. No thin weights below 32 px.
-- **Warm and dark.** Warm black backgrounds, off-white text, gold only for focus, terracotta only for accents and progress.
-- **Restraint.** No gradients beyond a barely visible vignette, no emoji, no decorative borders, no stacked shadows, no filler text. Every word on screen tells the viewer something.
+- **Remote first.** Exactly one element has focus, and it is obvious from the sofa. Directional keys move focus predictably; OK activates; Back closes exactly one layer.
+- **Readable at 3 m.** Body text is at least 28 px on a 1920 x 1080 screen, captions at least 24 px. No thin weights below 32 px.
+- **Warm and dark.** Warm black background, cream text, gold only for focus, terracotta only for accents and progress.
+- **Artwork first.** Posters and backdrops carry the color. Chrome stays neutral: no garish gradients, no emoji, no decorative borders, no stacked shadows, no filler text. Every word on screen tells the viewer something.
 - **French interface.** All visible text is French; code, comments and documentation stay in English.
 
 ## Tokens
 
-The tokens live in `src/ui/tokens.css` as CSS custom properties. Screens use the tokens, never raw values.
+The tokens live in `src/ui/tokens.css` as CSS custom properties. Screens use the tokens, never raw values. Sizes are px on the 1920 x 1080 layout webOS renders.
 
-| Token                     | Value                            | Use                                          |
-| ------------------------- | -------------------------------- | -------------------------------------------- |
-| `--color-bg`              | `#0E0C0B`                        | Page background (warm black)                 |
-| `--color-surface`         | `#1A1614`                        | Panels, rows, cards                          |
-| `--color-surface-raised`  | `#241E1B`                        | Focused or raised surfaces                   |
-| `--color-text`            | `#F4EDE4`                        | Primary text                                 |
-| `--color-text-muted`      | `#B8ADA2`                        | Secondary text, captions                     |
-| `--color-focus`           | `#D4A857`                        | Focus ring and glow (gold)                   |
-| `--color-accent`          | `#C2643F`                        | Accents, progress, active state (terracotta) |
-| `--color-ok`              | `#8FAF7A`                        | Result: supported                            |
-| `--color-ko`              | `#C2643F`                        | Result: not supported (shares terracotta)    |
-| `--radius`                | `16px`                           | Rounded corners of surfaces                  |
-| `--space-1` … `--space-6` | 8 to 96 px                       | Spacing scale                                |
-| `--font-body`             | 28 px                            | Body text                                    |
-| `--font-title`            | 64 px                            | Screen titles                                |
-| `--font-display`          | 112 px                           | Wordmark on the home screen                  |
-| `--layout-margin`         | `48px`                           | Top and bottom screen margin                 |
-| `--layout-inline`         | `96px`                           | Left and right screen margin                 |
-| `--layout-header`         | `144px`                          | Header and category strip                    |
-| `--layout-row`            | `360px`                          | One poster row, label and outline included   |
-| `--layout-gap`            | `16px`                           | Gap between the two poster rows              |
-| `--layout-footer`         | `104px`                          | Footer with the focused title                |
-| `--grid-columns`          | `6`                              | Poster columns (five is the fallback)        |
-| `--ease`                  | `cubic-bezier(0.2, 0.8, 0.2, 1)` | All transitions                              |
-| `--duration`              | `200ms`                          | Default transition (150 to 250 ms range)     |
-
-Sizes are in px for a 1920 x 1080 layout; webOS renders web apps at that resolution.
+| Token                                    | Value                            | Use                                              |
+| ---------------------------------------- | -------------------------------- | ------------------------------------------------ |
+| `--color-bg`                             | `#0E0C0B`                        | Page background (warm black)                     |
+| `--color-surface`                        | `#1A1614`                        | Panels, menus, resting controls                  |
+| `--color-surface-raised`                 | `#241E1B`                        | Raised surfaces, keys, placeholders              |
+| `--color-text`                           | `#F4EDE4`                        | Primary text; also the fill of a focused control |
+| `--color-text-muted`                     | `#B8ADA2`                        | Secondary text, captions                         |
+| `--color-focus`                          | `#D4A857`                        | Focus ring and halo (gold)                       |
+| `--color-accent`                         | `#C2643F`                        | Accents, progress, active state (terracotta)     |
+| `--color-ok` / `--color-ko`              | `#8FAF7A` / `#C2643F`            | Probe results                                    |
+| `--scrim`                                | `14 12 11`                       | Background channels for scrims over artwork      |
+| `--font-caption` … `--font-display`      | 24, 28, 32, 40, 64, 104 px       | Caption, body, lead, heading, title, display     |
+| `--radius-s` / `--radius` / `--radius-l` | 10 / 16 / 28 px, `--radius-pill` | Keys, posters and fields, panels, buttons        |
+| `--space-1` … `--space-6`                | 8, 16, 24, 40, 64, 96 px         | Spacing on an 8 px rhythm                        |
+| `--safe-x` / `--safe-y`                  | 96 / 64 px                       | Safe area: readable content stays inside it      |
+| `--layout-*`, `--grid-columns`           | see `tokens.css`                 | Section poster grid (U1)                         |
+| `--ease-out`                             | `cubic-bezier(0.16, 1, 0.3, 1)`  | Every transition and animation                   |
+| `--duration-fast` … `--duration-screen`  | 160, 240, 480, 420 ms            | Ring fade, focus lift, panels, screen changes    |
+| `--focus-scale`                          | `1.05`                           | Lift of a focused element (keys use 1.1)         |
 
 ## Focus
 
-A focused element scales to 1.04, lifts onto `--color-surface-raised` and gets a soft gold glow (`0 0 0 3px` gold ring plus a 24 px gold halo at low opacity). The transition uses `--duration` and `--ease`. Focus is never shown by color alone: the scale and ring change too.
+Every focusable control carries the `focusable` class. A focused element lifts with `transform: scale(var(--focus-scale))` and shows a 4 px gold ring 6 px away from its edge plus a soft gold halo. The ring and halo are a static `box-shadow` on an `::after` pseudo-element whose opacity fades in, so moving focus never repaints a blur. Buttons and keys also invert to cream with dark text, so focus is never shown by color alone. A control sets `--focus-radius` when its corners differ from `--radius`.
+
+## Motion
+
+- Only `transform` and `opacity` animate. No layout properties, no animated filters, no blur on large layers.
+- A pushed screen fades in while settling from 101.5 % scale (`is-entering`); the screen revealed by Back settles back from 98.5 % (`is-returning`). Overlays (dialogs, keyboard, menus) only fade, and their panel rises 24 px. `src/ui/stack.ts` plays these classes and removes them on `animationend`.
+- Easing is exponential ease-out; nothing bounces.
+- `prefers-reduced-motion: reduce` shortens every animation and transition to 1 ms: state changes stay, movement goes.
+
+## Typography
+
+Sofaly bundles **Geist** (variable, Latin subset, SIL Open Font License), inlined in the stylesheet so the package keeps one script and one stylesheet. Its license ships with the app as `fonts/OFL.txt` (from `public/fonts/OFL.txt`). It falls back to LG's UI font, then the platform sans-serif. Titles use tight negative tracking (`--tracking-title`, `--tracking-tight` for display sizes); numbers use tabular figures so times do not jitter.
+
+## Imagery
+
+- Posters are 2:3 and load lazily (`loading="lazy"`, decoding async); a missing poster leaves a quiet `--color-surface-raised` tile with the title, never a broken image.
+- Backdrops sit behind content under a scrim built from `--scrim`, strong enough for cream text to stay readable on any artwork.
+- When a title has no backdrop, its poster stands in: blurred once at low resolution (canvas) and scaled up, never with a live CSS `filter: blur()`.
 
 ## Navigation
 
 - Each screen owns its focus; `src/ui/stack.ts` stacks screens and overlays. One Back press closes exactly one layer, and the revealed screen restores its own focus. Back on a root (Home or signed out) is left to the platform.
-- Poster grids use `moveInGrid` (`src/ui/grid.ts`): six columns, two visible rows, no wrap-around, and the followed column survives a short last row until a horizontal move. An edge returns no move, so the screen decides what lies beyond it.
+- No browser scrollbars. A list that overflows its box scrolls itself as focus moves (`FocusList.scroller`): just enough to show the focused item and a neighbour past it, never a page at once, and smoothly unless motion is reduced.
+- Poster grids use `moveInGrid` (`src/ui/grid.ts`): no wrap-around, and an edge returns no move, so the screen decides what lies beyond it.
 - OK activates the focused control. Loading shows Cancel, a recoverable error Retry, an unrecoverable one Return (`src/ui/status.ts`).
 
-## Typography
+## TV performance
 
-The system font stack starts with LG's UI font and falls back to platform sans-serif fonts. No web font is bundled, to keep the package small. Titles use a light negative letter spacing; captions use small caps spacing (`0.08em`) in `--color-text-muted`.
+The LG C5 renders at 1920 x 1080 on a modest CPU. Keep 60 fps by animating only composited properties, keeping the number of live DOM nodes small (rows and grids render only what is near the viewport), loading images lazily and never running per-frame JavaScript for an animation CSS can do.

@@ -1,4 +1,17 @@
+/* Sofaly design tokens (docs/DESIGN.md). Sizes are px on the 1920 x 1080 layout the TV renders. */
+
+@font-face {
+  font-family: "Geist";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: block;
+  src: url("./fonts/geist-latin.woff2") format("woff2");
+}
+
 :root {
+  color-scheme: dark;
+
+  /* Palette: warm black, two surfaces, cream text; gold only for focus, terracotta for accents and progress. */
   --color-bg: #0e0c0b;
   --color-surface: #1a1614;
   --color-surface-raised: #241e1b;
@@ -8,8 +21,27 @@
   --color-accent: #c2643f;
   --color-ok: #8faf7a;
   --color-ko: #c2643f;
+  /* Channels of the background, for scrims over artwork: rgb(var(--scrim) / 60%). */
+  --scrim: 14 12 11;
 
+  /* Type: one variable family, sizes chosen for reading from 3 m. */
+  --font-family: "Geist", "LG Smart UI", system-ui, sans-serif;
+  --font-caption: 24px;
+  --font-body: 28px;
+  --font-lead: 32px;
+  --font-heading: 40px;
+  --font-title: 64px;
+  --font-display: 104px;
+  --tracking-tight: -0.03em;
+  --tracking-title: -0.02em;
+
+  /* Shape */
+  --radius-s: 10px;
   --radius: 16px;
+  --radius-l: 28px;
+  --radius-pill: 999px;
+
+  /* Space: an 8 px rhythm. */
   --space-1: 8px;
   --space-2: 16px;
   --space-3: 24px;
@@ -17,13 +49,11 @@
   --space-5: 64px;
   --space-6: 96px;
 
-  --font-family: "LG Smart UI", "Segoe UI", system-ui, sans-serif;
-  --font-caption: 24px;
-  --font-body: 28px;
-  --font-title: 64px;
-  --font-display: 112px;
+  /* Screen safe area: every readable element stays inside it. */
+  --safe-x: 96px;
+  --safe-y: 64px;
 
-  /* 1920 x 1080 layout (U1): 48 + 144 + 360 + 16 + 360 + 104 + 48 = 1080. */
+  /* Section grid (U1): 48 + 144 + 360 + 16 + 360 + 104 + 48 = 1080. */
   --layout-margin: 48px;
   --layout-inline: 96px;
   --layout-header: 144px;
@@ -32,9 +62,20 @@
   --layout-footer: 104px;
   --grid-columns: 6;
 
-  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --duration: 200ms;
-  --focus-ring: 0 0 0 3px var(--color-focus), 0 0 24px rgb(212 168 87 / 35%);
+  /* Motion: exponential ease-out; only transform and opacity animate. */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease: var(--ease-out);
+  --duration-fast: 160ms;
+  --duration: 240ms;
+  --duration-slow: 480ms;
+  --duration-screen: 420ms;
+
+  /* Focus: slight lift, gold ring and a soft halo of the same gold. */
+  --focus-scale: 1.05;
+  --focus-ring-width: 4px;
+  --focus-ring: 0 0 0 var(--focus-ring-width) var(--color-focus);
+  --focus-gap: 6px;
+  --focus-glow: var(--focus-ring), 0 0 36px 6px rgb(212 168 87 / 30%);
 }
 
 html,
@@ -45,22 +86,111 @@ body {
   color: var(--color-text);
   font-family: var(--font-family);
   font-size: var(--font-body);
+  font-synthesis: none;
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: rgb(212 168 87 / 35%);
+  color: var(--color-text);
 }
 
 :focus {
   outline: none;
 }
 
+/*
+ * No browser scrollbars on a TV: lists that overflow scroll themselves, one step at a
+ * time (see `FocusList.scroller`), smoothly on the compositor.
+ */
+* {
+  scrollbar-width: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
+}
+
+/*
+ * One focus language for every control. The ring and halo are a static shadow on a
+ * pseudo-element whose opacity animates, and the lift is a transform, so a focus change
+ * never repaints a blur.
+ */
 .focusable {
-  transition:
-    transform var(--duration) var(--ease),
-    background-color var(--duration) var(--ease),
-    box-shadow var(--duration) var(--ease);
+  position: relative;
+  transition: transform var(--duration) var(--ease-out);
+}
+
+.focusable::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--focus-gap));
+  border-radius: calc(var(--focus-radius, var(--radius)) + var(--focus-gap));
+  box-shadow: var(--focus-glow);
+  opacity: 0;
+  transition: opacity var(--duration-fast) linear;
+  pointer-events: none;
 }
 
 .focusable:focus {
-  transform: scale(1.04);
-  background-color: var(--color-surface-raised);
-  box-shadow: var(--focus-ring);
+  z-index: 1;
+  transform: scale(var(--focus-scale));
+}
+
+.focusable:focus::after {
+  opacity: 1;
+}
+
+/* Layers enter with a short fade and settle; the revealed layer settles back after Back. */
+@keyframes screen-enter {
+  from {
+    opacity: 0;
+    transform: scale(1.015);
+  }
+}
+
+@keyframes screen-return {
+  from {
+    opacity: 0.4;
+    transform: scale(0.985);
+  }
+}
+
+@keyframes layer-enter {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+
+.is-entering {
+  animation: screen-enter var(--duration-screen) var(--ease-out) both;
+}
+
+.is-returning {
+  animation: screen-return var(--duration-screen) var(--ease-out) both;
+}
+
+.is-entering.overlay-layer,
+.is-returning.overlay-layer {
+  animation: layer-enter var(--duration) linear both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
 }

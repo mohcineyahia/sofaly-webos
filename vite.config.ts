@@ -80,6 +80,8 @@ export default defineConfig({
     target: "chrome132", // Chromium measured on the LG C5 (docs/TV_CAPABILITIES.md).
     cssCodeSplit: false,
     modulePreload: false,
+    // The packaged app opens from file://, so its one typeface travels inside the stylesheet.
+    assetsInlineLimit: (file) => (file.endsWith(".woff2") ? true : undefined),
     rolldownOptions: {
       output: { format: "iife", codeSplitting: false },
     },

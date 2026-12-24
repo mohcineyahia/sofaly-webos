@@ -1,6 +1,21 @@
 import type { Key } from "./keys";
 
 /**
+ * Plays a layer's enter or return animation (transform and opacity only, see tokens.css).
+ * The class is removed when the animation ends so a later visit can play it again.
+ */
+function animate(element: HTMLElement, name: "is-entering" | "is-returning") {
+  element.classList.remove("is-entering", "is-returning");
+  element.classList.add(name);
+  const done = (event: Event) => {
+    if (event.target !== element) return;
+    element.classList.remove(name);
+    element.removeEventListener("animationend", done);
+  };
+  element.addEventListener("animationend", done);
+}
+
+/**
  * One layer of the interface: a full screen, or an overlay such as a warning that keeps
  * the screen below visible. A screen owns its focus and its pending work.
  */
@@ -48,16 +63,20 @@ export class ScreenStack {
 
   push(screen: Screen) {
     this.screens.push(screen);
+    if (screen.overlay) screen.element.classList.add("overlay-layer");
     this.root.append(screen.element);
     this.refresh();
+    animate(screen.element, "is-entering");
     screen.show();
   }
 
   /** Closes the top layer, never the root. Returns whether a layer was closed. */
   pop(): boolean {
     if (this.screens.length <= 1) return false;
+    const covered = !this.top?.overlay;
     this.close(this.screens.length - 1);
     this.refresh();
+    if (covered && this.top) animate(this.top.element, "is-returning");
     this.top?.show();
     return true;
   }
@@ -66,8 +85,10 @@ export class ScreenStack {
   dismiss(screen: Screen): boolean {
     const index = this.screens.indexOf(screen);
     if (index < 1) return false;
+    const covered = this.screens.slice(index).some((layer) => !layer.overlay);
     while (this.screens.length > index) this.close(this.screens.length - 1);
     this.refresh();
+    if (covered && this.top) animate(this.top.element, "is-returning");
     this.top?.show();
     return true;
   }
@@ -116,6 +137,13 @@ export class ScreenStack {
  * own direction keys to `move(-1)` and `move(1)`.
  */
 export class FocusList {
+  /**
+   * The scrolling container the items live in, if any. Focus then moves without the
+   * browser's own scrolling, which centres an item out of view and jumps a whole page:
+   * the container scrolls just enough to show the item and a neighbour past it.
+   */
+  scroller?: HTMLElement;
+
   constructor(
     public items: HTMLElement[],
     public index = 0,
@@ -127,7 +155,14 @@ export class FocusList {
 
   focus() {
     this.index = Math.max(0, Math.min(this.index, this.items.length - 1));
-    this.current?.focus();
+    const item = this.current;
+    if (!item) return;
+    if (!this.scroller) {
+      item.focus();
+      return;
+    }
+    reveal(this.scroller, item);
+    item.focus({ preventScroll: true });
   }
 
   move(delta: number): boolean {
@@ -137,6 +172,25 @@ export class FocusList {
     this.focus();
     return true;
   }
+}
+
+/**
+ * Scrolls `container` vertically by the least amount that shows `item` with room for about
+ * one more item past it, or the container's edge. `container` must be the item's offset
+ * parent (positioned).
+ */
+export function reveal(container: HTMLElement, item: HTMLElement) {
+  const room = container.clientHeight;
+  const height = item.offsetHeight;
+  if (room <= 0 || height <= 0) return;
+  const margin = Math.max(0, Math.min(height, (room - height) / 2));
+  const top = item.offsetTop - margin;
+  const bottom = item.offsetTop + height + margin;
+  let next = container.scrollTop;
+  if (top < next) next = top;
+  else if (bottom > next + room) next = bottom - room;
+  next = Math.max(0, Math.min(next, container.scrollHeight - room));
+  if (next !== container.scrollTop) container.scrollTop = next;
 }
 
 /** Keeps `list().index` on whichever of its items receives focus, by arrows, Tab or click. */
@@ -158,4 +212,12 @@ export function action(
   button.textContent = label;
   button.addEventListener("click", onActivate);
   return button;
+}
+
+/** A label that truncates inside its control, leaving the control's focus ring unclipped. */
+export function clippedLabel(text: string): HTMLSpanElement {
+  const label = document.createElement("span");
+  label.className = "label-clip";
+  label.textContent = text;
+  return label;
 }

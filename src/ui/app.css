@@ -1,4 +1,4 @@
-/* Shared screen layout. Sizes follow the 1920 x 1080 layout in docs/DESIGN.md. */
+/* Shared screen layout and controls. Tokens and the focus language live in tokens.css. */
 
 .screens {
   position: relative;
@@ -22,27 +22,47 @@
 .screen h1 {
   margin: 0;
   font-size: var(--font-title);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.1;
+  font-weight: 650;
+  letter-spacing: var(--tracking-title);
+  line-height: 1.08;
+  text-wrap: balance;
 }
 
 .caption {
   margin: 0;
   color: var(--color-text-muted);
   font-size: var(--font-caption);
-  letter-spacing: 0.08em;
+  line-height: 1.35;
 }
 
+/*
+ * Buttons are pills: dark at rest, cream when focused, so the focused action reads from
+ * the sofa by fill, lift and ring together.
+ */
 .action {
-  padding: var(--space-2) var(--space-4);
+  --focus-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 72px;
+  box-sizing: border-box;
+  padding: 0 var(--space-4);
   border: 0;
-  border-radius: var(--radius);
-  background: var(--color-surface);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-raised);
   color: var(--color-text);
   font: inherit;
   font-size: var(--font-body);
+  font-weight: 600;
+  line-height: 1.2;
   cursor: pointer;
+  transition: transform var(--duration) var(--ease-out);
+}
+
+.action:focus {
+  background: var(--color-text);
+  color: var(--color-bg);
 }
 
 .status-view {
@@ -60,10 +80,10 @@
   margin: 0;
   max-width: 1100px;
   color: var(--color-text-muted);
-  line-height: 1.4;
+  line-height: 1.45;
 }
 
-/* Signed-out root: wordmark centered in the room. */
+/* Signed-out root: the mark and wordmark centered in the room. */
 
 .signed-out {
   display: flex;
@@ -76,34 +96,36 @@
 
 .signed-out h1 {
   font-size: var(--font-display);
-  letter-spacing: -0.03em;
+  font-weight: 700;
+  letter-spacing: var(--tracking-tight);
   line-height: 1;
 }
 
-.signed-out h1::after {
-  content: "";
-  display: block;
-  width: 64px;
-  height: 3px;
-  margin: var(--space-3) auto 0;
-  border-radius: 2px;
-  background: var(--color-accent);
-}
-
 .signed-out .action {
-  margin-top: var(--space-4);
+  margin-top: var(--space-5);
+  min-width: 360px;
 }
 
 .signed-out .status-view {
   align-items: center;
 }
 
-/* Account screen (C1): Replace above Forget. */
+/* Settings screens (Account, Languages, sign-in): one column with a clear title. */
 
-.account {
+.account,
+.language-settings,
+.sign-in {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: var(--space-2);
+  padding: var(--space-6) 240px;
+}
+
+.account > .caption,
+.sign-in > .caption {
+  margin-bottom: var(--space-3);
+  font-size: var(--font-body);
 }
 
 .account-actions {
@@ -114,9 +136,24 @@
   margin-top: var(--space-4);
 }
 
+.account-actions .action,
+.language-settings .action {
+  justify-content: flex-start;
+  min-width: 560px;
+}
+
+.language-settings .status-message {
+  margin-bottom: var(--space-4);
+  font-size: var(--font-caption);
+}
+
+.language-settings .action:last-child {
+  margin-top: var(--space-3);
+  min-width: 0;
+}
+
 .search,
-.search-results,
-.language-settings {
+.search-results {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -125,6 +162,11 @@
 
 .search button {
   max-width: 100%;
+}
+
+/* Long labels truncate inside the control, so its focus ring is never clipped. */
+.label-clip {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -132,39 +174,38 @@
 
 /* Sign-in form (C1): one column of fields, each opening the remote keyboard. */
 
-.sign-in {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
 .form {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-2);
-  margin-top: var(--space-4);
-  width: 960px;
+  width: 1040px;
 }
 
 .field {
+  --focus-radius: var(--radius-l);
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 6px;
   width: 100%;
-  padding: var(--space-2) var(--space-3);
+  padding: 20px var(--space-4);
   border: 0;
-  border-radius: var(--radius);
+  border-radius: var(--radius-l);
   background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
   text-align: left;
+  transition: transform var(--duration) var(--ease-out);
+}
+
+.field:focus {
+  --focus-scale: 1.02;
+  background: var(--color-surface-raised);
 }
 
 .field-label {
   color: var(--color-text-muted);
   font-size: var(--font-caption);
-  letter-spacing: 0.08em;
 }
 
 .field-value {
@@ -176,12 +217,11 @@
 
 .field-value.empty {
   color: var(--color-text-muted);
-  font-style: italic;
 }
 
 .form-error {
   margin: 0;
-  color: var(--color-ko);
+  color: var(--color-accent);
 }
 
 .form-error[hidden] {
@@ -189,17 +229,18 @@
 }
 
 .form .submit {
-  margin-top: var(--space-2);
+  margin-top: var(--space-3);
+  min-width: 320px;
 }
 
-/* Remote keyboard: docked at the bottom, over the dimmed form. */
+/* Remote keyboard and dialogs: a layer that dims the screen below it. */
 
 .keyboard-layer,
 .dialog-layer {
   position: absolute;
   inset: 0;
   display: flex;
-  background: rgb(14 12 11 / 72%);
+  background: rgb(var(--scrim) / 78%);
 }
 
 .keyboard-layer[hidden],
@@ -212,13 +253,18 @@
   justify-content: center;
 }
 
+.keyboard,
+.dialog {
+  animation: rise var(--duration-slow) var(--ease-out) both;
+}
+
 .keyboard {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  margin-bottom: var(--layout-margin);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius);
+  margin-bottom: var(--safe-y);
+  padding: var(--space-4);
+  border-radius: var(--radius-l);
   background: var(--color-surface);
 }
 
@@ -226,48 +272,57 @@
   margin: 0;
   color: var(--color-text-muted);
   font-size: var(--font-caption);
-  letter-spacing: 0.08em;
 }
 
 .keyboard-preview {
   min-height: 1.4em;
-  margin: 0;
-  padding: var(--space-1) var(--space-2);
-  border-radius: calc(var(--radius) / 2);
+  margin: 0 0 var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
   background: var(--color-bg);
+  font-size: var(--font-lead);
   overflow-wrap: anywhere;
 }
 
 .keyboard-grid {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 10px;
 }
 
 .keyboard-row {
   display: flex;
-  gap: var(--space-1);
+  gap: 10px;
 }
 
 .key {
-  min-width: 72px;
-  height: 64px;
+  --focus-radius: var(--radius);
+  --focus-scale: 1.1;
+  min-width: 84px;
+  height: 72px;
+  padding: 0 var(--space-2);
   border: 0;
-  border-radius: calc(var(--radius) / 2);
+  border-radius: var(--radius);
   background: var(--color-surface-raised);
   color: var(--color-text);
   font: inherit;
+  font-weight: 500;
+  transition: transform var(--duration) var(--ease-out);
+}
+
+.key:focus {
+  background: var(--color-text);
+  color: var(--color-bg);
 }
 
 .key-wide {
   flex: 1;
+  --focus-scale: 1.04;
 }
 
-.key[aria-pressed="true"] {
+.key[aria-pressed="true"]:not(:focus) {
   color: var(--color-focus);
 }
-
-/* Dialogs: verification status and loss warnings, centered over the screen below. */
 
 .dialog-layer {
   align-items: center;
@@ -278,31 +333,31 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  max-width: 1100px;
-  padding: var(--space-4);
-  border-radius: var(--radius);
+  width: 1040px;
+  box-sizing: border-box;
+  padding: var(--space-5);
+  border-radius: var(--radius-l);
   background: var(--color-surface);
 }
 
 .dialog h2 {
   margin: 0;
-  font-size: var(--font-title);
-  font-weight: 600;
+  font-size: 48px;
+  font-weight: 650;
+  letter-spacing: var(--tracking-title);
+  line-height: 1.1;
 }
 
 .dialog-message {
   margin: 0;
   color: var(--color-text-muted);
-  line-height: 1.4;
+  line-height: 1.45;
 }
 
 .dialog-actions {
   display: flex;
   gap: var(--space-2);
-}
-
-.dialog .action {
-  background: var(--color-surface-raised);
+  margin-top: var(--space-3);
 }
 
 /* Home (U1, R2): two large sections, a quiet secondary row below. */
@@ -325,20 +380,6 @@
   filter: blur(48px) brightness(0.35);
 }
 
-/* Barely visible vignette so text stays readable over bright artwork. */
-.home::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  background: radial-gradient(
-    ellipse at center,
-    transparent 40%,
-    rgb(14 12 11 / 70%) 100%
-  );
-  pointer-events: none;
-}
-
 .home-header {
   position: absolute;
   top: var(--layout-margin);
@@ -356,20 +397,24 @@
 }
 
 .home-section {
+  --focus-radius: var(--radius-l);
   width: 560px;
   height: 300px;
-  display: flex;
   align-items: flex-end;
+  justify-content: flex-start;
   padding: var(--space-4);
-  box-sizing: border-box;
+  border-radius: var(--radius-l);
   font-size: var(--font-title);
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font-weight: 650;
+  letter-spacing: var(--tracking-title);
   text-align: left;
 }
 
 .home-section.is-current {
-  box-shadow: inset 0 -4px 0 var(--color-accent);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
 }
 
 .home-entry {
@@ -388,6 +433,7 @@
   justify-content: center;
   align-items: flex-start;
   gap: var(--space-3);
+  padding: var(--space-6) 240px;
 }
 
 .home-placeholder p {
@@ -396,30 +442,6 @@
 }
 
 .home-placeholder .action {
-  margin-top: var(--space-4);
-}
-
-/* Simulated playback (U4): unmistakably not a player. */
-
-.playback-simulated {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: flex-start;
-  gap: var(--space-3);
-}
-
-.playback-simulated .caption {
-  color: var(--color-accent);
-  text-transform: uppercase;
-}
-
-.playback-simulated p:not(.caption) {
-  margin: 0;
-  color: var(--color-text-muted);
-}
-
-.playback-simulated .action {
   margin-top: var(--space-4);
 }
 
@@ -474,24 +496,31 @@
 .strip {
   display: flex;
   gap: var(--space-2);
-  padding: 6px;
-  margin: -6px;
+  padding: 10px;
+  margin: -10px;
   overflow: hidden;
 }
 
 .chip {
+  --focus-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
   flex: none;
   max-width: 480px;
-  padding: 10px var(--space-3);
+  box-sizing: border-box;
+  padding: 0 var(--space-3);
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: rgb(26 22 20 / 80%);
   color: var(--color-text-muted);
   font: inherit;
   font-size: var(--font-caption);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+/* The label carries the vertical padding so the applied underline stays inside its clip. */
+.chip > .label-clip {
+  padding-block: 10px;
 }
 
 /* Applied differs from focused by more than color: text weight and an underline bar. */
@@ -503,7 +532,8 @@
 }
 
 .chip:focus {
-  color: var(--color-text);
+  background: var(--color-text);
+  color: var(--color-bg);
 }
 
 .poster-grid {
@@ -522,6 +552,7 @@
 }
 
 .tile {
+  --focus-radius: var(--radius);
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -544,8 +575,6 @@
   overflow: hidden;
   border-radius: var(--radius);
   background: var(--color-surface);
-  outline: 1px solid rgb(244 237 228 / 12%);
-  outline-offset: -1px;
 }
 
 .poster img {
@@ -569,7 +598,7 @@
 .tile-label {
   padding: 2px var(--space-1);
   border-radius: 6px;
-  background: rgb(14 12 11 / 70%);
+  background: rgb(var(--scrim) / 70%);
   font-size: var(--font-caption);
   white-space: nowrap;
   overflow: hidden;
@@ -605,11 +634,11 @@
   position: absolute;
   z-index: 10;
   left: 50%;
-  bottom: var(--layout-margin);
+  bottom: var(--safe-y);
   transform: translateX(-50%);
   margin: 0;
   padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius);
+  border-radius: var(--radius-pill);
   background: var(--color-surface-raised);
   color: var(--color-text);
   font-size: var(--font-body);

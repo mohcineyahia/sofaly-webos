@@ -87,6 +87,9 @@ test.each([false, true])(
         expect(document.activeElement?.getAttribute("aria-label")).toBe(
           "Titre : lip",
         );
+        expect(
+          document.activeElement?.querySelector(".label-clip")?.textContent,
+        ).toBe("lip");
         press("down");
         expect(focused()).toBe(result);
         expect(status()).toContain("1–1 / 1");
