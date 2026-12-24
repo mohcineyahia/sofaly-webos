@@ -25,7 +25,7 @@ import {
   sha256,
 } from "./webos.mjs";
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 const NAME = `${APP_ID}_${VERSION}_all.ipk`;
 const DELIVERED = `delivery/1234567890-1/${NAME}`;
 const MARKER = "SOFALY-SYNTHETIC-MARKER-7F3A";
