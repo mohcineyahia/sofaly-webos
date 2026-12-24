@@ -22,7 +22,8 @@ const TAG_WORDS = new Set(
  */
 export function stripProviderTags(name: string) {
   let rest = name;
-  for (let i = 0; i < 4; i++) {
+  // Each pass removes at least one character, so the loop ends within the name.
+  for (;;) {
     const pipe = PIPE_TAG.exec(rest);
     const word = pipe ? null : WORD_TAG.exec(rest);
     const tag =
