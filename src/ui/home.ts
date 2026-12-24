@@ -547,14 +547,19 @@ export function home(app: App, options: HomeOptions = {}): Screen {
   /** Takes a list that Search read: its rows, and its failure notice or the end of it. */
   function adopt(shelf: Shelf<Kind>) {
     shelves[shelf.kind] = shelf;
-    const problem = shelf.refreshError ?? shelf.categoryError ?? null;
-    if (problem)
+    const problemOf = (item: Shelf<Kind>) =>
+      item.refreshError ?? item.categoryError ?? null;
+    // The notice moves to another list that still has a problem, if any.
+    const next = [shelf, ...Object.values(shelves)].find(
+      (item) => item && problemOf(item),
+    );
+    if (next)
       failed = {
-        kind: shelf.kind,
-        error: problem,
-        partial: !shelf.refreshError,
+        kind: next.kind,
+        error: problemOf(next)!,
+        partial: !next.refreshError,
       };
-    else if (failed?.kind === shelf.kind) failed = null;
+    else if (failed && shelves[failed.kind]) failed = null;
     reloaded = true;
   }
 
