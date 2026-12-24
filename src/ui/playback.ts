@@ -545,10 +545,13 @@ export function playback(
     else if (!held) scrub.heldSince = now;
     scrub.direction = direction;
     const step = held ? scrubStep(now - scrub.heldSince) : JUMP_SECONDS;
-    scrub.request = Math.min(
+    // Each press starts inside the current outer bounds; the result stays as asked, so
+    // the seek can still reach it if the ranges grow before it happens.
+    const from = Math.min(
       ranges.end(ranges.length - 1),
-      Math.max(ranges.start(0), scrub.request + direction * step),
+      Math.max(ranges.start(0), scrub.request),
     );
+    scrub.request = from + direction * step;
     scrub.target = nearestSeekable(scrub.request) ?? scrub.request;
     scrub.last = now;
     heldArrow = direction < 0 ? "left" : "right";
@@ -593,7 +596,8 @@ export function playback(
       if (ended) finished();
       return;
     }
-    // Past the end, only a jump back to an earlier time plays on.
+    // Past the end, only a jump back by more than a second plays on: a target in the last
+    // second would end again at once.
     if (ended && target >= video.currentTime - 1) {
       updateClock();
       finished();

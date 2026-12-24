@@ -996,11 +996,13 @@ test("releasing the other arrow does not end a hold on the pending direction", a
 });
 
 test("a jump back asked for just before the end plays from there once the presses stop", async () => {
-  const { video, press } = mounted([track("fr", "FR", true)]);
+  const { video, press, setPaused } = mounted([track("fr", "FR", true)]);
   await vi.advanceTimersByTimeAsync(50);
   video.currentTime = 119.8;
   press("left");
+  // A media element that ends is paused.
   video.currentTime = 120;
+  setPaused(true);
   video.dispatchEvent(new Event("ended"));
   expect(video.currentTime).toBe(120);
   await vi.advanceTimersByTimeAsync(600);
@@ -1115,6 +1117,23 @@ test("a jump resolves its requested time against the ranges of the moment it see
     "0:25+0:05",
   );
   gap = false;
+  await vi.advanceTimersByTimeAsync(600);
+  expect(video.currentTime).toBe(30);
+});
+
+test("a jump past the end of what is reachable seeks there if the range grows first", async () => {
+  const { screen, video, press } = mounted([track("fr", "FR", true)]);
+  let end = 25;
+  Object.defineProperty(video, "seekable", {
+    get: () => ({ length: 1, start: () => 0, end: () => end }),
+  });
+  await vi.advanceTimersByTimeAsync(50);
+  video.currentTime = 20;
+  press("right");
+  expect(screen.element.querySelector(".player-scrub")?.textContent).toBe(
+    "0:25+0:05",
+  );
+  end = 120;
   await vi.advanceTimersByTimeAsync(600);
   expect(video.currentTime).toBe(30);
 });
