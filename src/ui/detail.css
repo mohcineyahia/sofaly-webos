@@ -135,10 +135,6 @@
   outline-offset: var(--space-1);
 }
 
-.detail-summary-cue {
-  font-size: var(--font-caption);
-}
-
 .detail-controls {
   display: flex;
   flex: 0 0 auto;
@@ -146,6 +142,30 @@
   align-items: flex-start;
   gap: var(--space-2);
   min-height: 0;
+}
+
+.detail-user-action {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+
+.detail-user-action[hidden] {
+  display: none;
+}
+
+.detail-favorite svg {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+}
+
+.detail-favorite[aria-pressed="true"] svg {
+  fill: currentColor;
 }
 
 /* The primary action carries a play mark drawn by CSS, in the text colour. */

@@ -9,6 +9,7 @@ import { XtreamError } from "../api/errors";
 import type { App } from "./app";
 import { detailRequest, detailView } from "./detail";
 import { episodeLabel, episodePlayable, seasonLabel } from "./episode";
+import { favoriteControls } from "./favorites";
 import { playTitle } from "./resume";
 import { FocusList, action, type Screen } from "./stack";
 
@@ -24,11 +25,14 @@ export function seriesDetail(app: App, series: Series): Screen {
   seasonRow.setAttribute("role", "group");
   seasonRow.setAttribute("aria-label", "Saisons");
   seasonRow.hidden = true;
-  const summaryCue = document.createElement("p");
-  summaryCue.className = "status-message detail-summary-cue";
-  summaryCue.hidden = true;
-  summaryCue.textContent = "Haut : lire le résumé";
-  view.summary.tabIndex = -1;
+  const favorite = favoriteControls(
+    app,
+    { kind: "series", id: series.id },
+    view.summary,
+    () => {
+      if (!view.status.focus()) seasons.focus();
+    },
+  );
   const omitted = document.createElement("p");
   omitted.className = "status-message detail-omitted";
   omitted.hidden = true;
@@ -38,7 +42,7 @@ export function seriesDetail(app: App, series: Series): Screen {
   episodeColumn.setAttribute("aria-label", "Épisodes");
   episodeColumn.hidden = true;
   view.controls.replaceChildren(
-    summaryCue,
+    favorite.element,
     seasonRow,
     omitted,
     view.status.element,
@@ -52,32 +56,27 @@ export function seriesDetail(app: App, series: Series): Screen {
   const leave = () => app.stack.dismiss(screen);
   let applied: number | null = null;
   let inEpisodes = false;
-  let readingSummary = false;
   let details: SeriesDetails | undefined;
   let returning: { details: SeriesDetails; episode: Episode } | undefined;
 
-  function summaryOverflows() {
-    return !!details && view.summary.scrollHeight > view.summary.clientHeight;
-  }
-
-  function updateSummaryCue() {
-    summaryCue.hidden = !readingSummary && (inEpisodes || !summaryOverflows());
-    summaryCue.textContent = readingSummary
-      ? "Haut / Bas : défiler · OK ou Retour : quitter le résumé"
-      : "Haut : lire le résumé";
-  }
+  view.element.addEventListener("focusin", (event) => {
+    if (!(event.target instanceof HTMLElement)) return;
+    const episode = episodes.items.indexOf(event.target);
+    inEpisodes = episode >= 0;
+    if (inEpisodes) episodes.index = episode;
+    const season = seasons.items.indexOf(event.target);
+    if (season >= 0) seasons.index = season;
+  });
 
   function focusSeason() {
     if (applied !== null) seasons.index = applied;
     inEpisodes = false;
-    updateSummaryCue();
     seasons.focus();
   }
 
   function enterEpisodes() {
     if (episodes.items.length === 0) return false;
     inEpisodes = true;
-    updateSummaryCue();
     episodes.focus();
     return true;
   }
@@ -188,7 +187,7 @@ export function seriesDetail(app: App, series: Series): Screen {
           return;
         }
       }
-      updateSummaryCue();
+      favorite.show();
       if (inEpisodes) {
         episodes.focus();
       } else if (!view.status.focus()) {
@@ -196,20 +195,6 @@ export function seriesDetail(app: App, series: Series): Screen {
       }
     },
     handleKey(key) {
-      if (readingSummary) {
-        if (key === "back" || key === "ok") {
-          readingSummary = false;
-          updateSummaryCue();
-          if (!view.status.focus()) seasons.focus();
-          return true;
-        }
-        if (key === "up" || key === "down") {
-          const before = view.summary.scrollTop;
-          view.summary.scrollTop += key === "down" ? 160 : -160;
-          return view.summary.scrollTop !== before;
-        }
-        return false;
-      }
       if (inEpisodes) {
         if (key === "back" || (key === "up" && episodes.index === 0)) {
           focusSeason();
@@ -226,12 +211,12 @@ export function seriesDetail(app: App, series: Series): Screen {
           }
           return moved;
         }
-      } else if (key === "up" && summaryOverflows()) {
-        readingSummary = true;
-        updateSummaryCue();
-        view.summary.focus({ preventScroll: true });
+      } else if (favorite.handleKey(key)) {
         return true;
-      } else if (seasons.current) {
+      } else if (
+        seasons.current &&
+        seasonRow.contains(document.activeElement)
+      ) {
         if (key === "left" || key === "right") {
           return seasons.move(key === "left" ? -1 : 1);
         }

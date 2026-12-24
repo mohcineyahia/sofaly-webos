@@ -155,7 +155,7 @@ test("unknown lists and omitted episodes are disclosed separately, and unknown f
   );
 });
 
-test("Up opens a clipped summary for remote scrolling and Back restores the strip", async () => {
+test("the favorite stop keeps the exact season and access to a clipped synopsis", async () => {
   const { app, fake } = fixture;
   fake.override("get_series_info", {
     body: {
@@ -174,6 +174,9 @@ test("Up opens a clipped summary for remote scrolling and Back restores the stri
   await expectFocus("Saison 1");
   const season = document.activeElement;
   const press = app.stack.handleKey.bind(app.stack);
+  expect(press("up")).toBe(true);
+  const favorite = document.activeElement;
+  expect(favorite?.textContent).toBe("Favori");
   expect(detail.element.querySelector(".detail-summary-cue")?.textContent).toBe(
     "Haut : lire le résumé",
   );
@@ -182,9 +185,44 @@ test("Up opens a clipped summary for remote scrolling and Back restores the stri
   expect(press("down")).toBe(true);
   expect(summary.scrollTop).toBeGreaterThan(0);
   expect(press("back")).toBe(true);
+  expect(document.activeElement).toBe(favorite);
+  expect(press("down")).toBe(true);
   expect(document.activeElement).toBe(season);
   press("back");
   expect(document.activeElement).toBe(poster);
+});
+
+test("moving focus directly from an episode to Favori leaves episode navigation", async () => {
+  const { app } = fixture;
+  const detail = seriesDetail(app, series);
+  openFromPoster(app, detail);
+  await expectFocus("Bonus");
+  const press = app.stack.handleKey.bind(app.stack);
+  press("up");
+  press("down");
+  press("right");
+  press("right");
+  const season = document.activeElement;
+  press("ok");
+  press("down");
+  const episode = document.activeElement;
+  expect(episode?.textContent).toContain("Épisode 2");
+
+  const favorite =
+    detail.element.querySelector<HTMLButtonElement>(".detail-favorite")!;
+  const summary = detail.element.querySelector("header")!;
+  Object.defineProperties(summary, {
+    clientHeight: { value: 300 },
+    scrollHeight: { value: 960 },
+  });
+  favorite.focus();
+  press("up");
+  expect(document.activeElement).toBe(summary);
+  press("back");
+  expect(document.activeElement).toBe(favorite);
+  press("down");
+  expect(document.activeElement).toBe(season);
+  expect(app.stack.top).toBe(detail);
 });
 
 test("a reply arriving after Back cannot populate the dismissed series or steal focus", async () => {
