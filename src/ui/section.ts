@@ -276,7 +276,12 @@ export function section(
         apply(wanted, true);
       // Home's "Tout voir" still lands on the posters when its category is gone.
       else apply(0, options.category !== undefined);
-      if (destination && app.stack.isTop(screen)) rail.focusAt(destination);
+      // The explored entry keeps focus, even under a screen it opened: Back returns to it.
+      if (destination) {
+        zone = "menu";
+        if (app.stack.isTop(screen)) rail.focusAt(destination);
+        updateFooter();
+      }
     } catch (error) {
       if (controller.signal.aborted || !app.stack.contains(screen)) return;
       if (error instanceof XtreamError && error.kind === "canceled") return;

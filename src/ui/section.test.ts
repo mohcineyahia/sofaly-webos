@@ -10,7 +10,7 @@ import { MemoryStorage } from "../store/memory-storage";
 import type { App } from "./app";
 import type { Key } from "./keys";
 import { testLayer } from "./detail-fixture";
-import { age, section } from "./section";
+import { age, section, type SectionOptions } from "./section";
 import type { Title } from "./tile";
 import { startShell } from "./shell";
 
@@ -25,6 +25,7 @@ async function open(
   account: keyof typeof FAKE_ACCOUNTS,
   onOpen?: (title: Title) => void,
   category?: string | null,
+  extra: Partial<SectionOptions> = {},
 ) {
   const storage = new MemoryStorage();
   await replaceAccount(
@@ -48,6 +49,7 @@ async function open(
       return testLayer(`Fiche : ${title.name ?? ""}`);
     },
     category,
+    ...extra,
   });
   app.stack.push(screen);
   return { app, screen };
@@ -491,6 +493,28 @@ test("a menu entry focused during the first load keeps focus", async () => {
     expect(document.querySelectorAll(".rail-category")).toHaveLength(3),
   );
   expect(focused().dataset.destination).toBe("home");
+});
+
+test("Back from a screen opened in the menu during Tout voir's first load returns to its entry", async () => {
+  fake.override("get_vod_categories", { body: twoCategories });
+  fake.override("get_vod_streams", {
+    body: [inCategory(1, "1")],
+    delayMs: 300,
+  });
+  const { app } = await open("a", undefined, null, {
+    openAccount: () => testLayer("Compte"),
+  });
+  expect(focused().textContent).toBe("Annuler");
+  press(app, "left", "up", "up", "up", "up", "up", "down", "down", "down");
+  expect(focused().dataset.destination).toBe("account");
+  press(app, "ok");
+  expect(focused().textContent).toBe("Compte");
+  // The list arrives while Account covers the section.
+  await vi.waitFor(() =>
+    expect(document.querySelectorAll(".rail-category")).toHaveLength(3),
+  );
+  press(app, "back");
+  expect(focused().dataset.destination).toBe("account");
 });
 
 test("a status action focused without the remote answers Left like the remote", async () => {
