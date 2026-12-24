@@ -27,9 +27,9 @@ export interface Screen {
   /**
    * Handles a key while the screen is on top. Return true only when the key had an effect
    * (focus moved, an action ran, a layer closed). An unhandled Back closes the screen, and an
-   * unhandled OK activates the focused control.
+   * unhandled OK activates the focused control. `repeat` is true when the key is held down.
    */
-  handleKey(key: Key): boolean;
+  handleKey(key: Key, repeat?: boolean): boolean;
   /** Called once when the screen leaves the stack; cancel pending requests here. */
   dispose?(): void;
 }
@@ -100,10 +100,10 @@ export class ScreenStack {
   }
 
   /** Routes one key press; returns whether it had an effect. */
-  handleKey(key: Key): boolean {
+  handleKey(key: Key, repeat = false): boolean {
     const top = this.top;
     if (!top) return false;
-    if (top.handleKey(key)) return true;
+    if (top.handleKey(key, repeat)) return true;
     if (key === "back") return this.pop();
     if (key === "ok") {
       const focused = document.activeElement;

@@ -73,6 +73,13 @@ Sofaly bundles **Geist** (variable, Latin subset, SIL Open Font License), inline
 - Poster grids use `moveInGrid` (`src/ui/grid.ts`): no wrap-around, and an edge returns no move, so the screen decides what lies beyond it.
 - OK activates the focused control. Loading shows Cancel, a recoverable error Retry, an unrecoverable one Return (`src/ui/status.ts`).
 
+## Player
+
+- The video owns the screen. OK, Blue or a colour key brings up the chrome: the title over a top scrim, then a round Play/Pause pictogram on the left and Audio and Subtitles pills on the right edge, above a slim timeline (elapsed, track, remaining) over a bottom scrim. Panels open as a full-height sheet on the right: title and status fixed, options scrolling beneath one step at a time with a terracotta check on the current choice, and the subtitle diagnostic small at the foot. Timing is an entry of the Subtitles panel showing the current offset. The chrome paints under captions and notices, and its bottom block stays below the caption line.
+- Left/Right on the bare video or the timeline move a jump target by 10 s per press; a held key speeds up (30 s, then 60 s per repeat) and a turn the other way starts again at 10 s. A label above the playhead shows the target time and the distance while the buttons step aside, and a lighter preview segment spans from the position to the target in both directions. One seek follows 600 ms after the presses stop (after the key release where the TV reports it), or at once on OK. Back first drops a pending target, then hides the chrome.
+- While the video plays, the chrome hides after 5 s without a press; paused, it stays. It fades in (opacity only).
+- The progress fill is terracotta; the focused timeline thickens and rings its cream playhead in gold.
+
 ## TV performance
 
 The LG C5 renders at 1920 x 1080 on a modest CPU. Keep 60 fps by animating only composited properties, keeping the number of live DOM nodes small (rows and grids render only what is near the viewport), loading images lazily and never running per-frame JavaScript for an animation CSS can do. On Home the column and its rows stay on their own compositor layers (`will-change`), so moving between rows re-composites them instead of re-rastering, and a press only builds the rows on screen: the rows one step away get their tiles once the slide is over. Measure a change of this kind with a Chromium performance trace at 1920 x 1080 and a 4x CPU slowdown, comparing a press between rows with a press along a row.

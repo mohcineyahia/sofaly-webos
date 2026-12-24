@@ -46,12 +46,16 @@ function stubMedia(
     readyState: { get: () => 1 },
     paused: { get: () => paused },
     currentTime: {
+      configurable: true,
       get: () => time,
       set: (value: number) => {
         time = value;
       },
     },
-    seekable: { get: () => ({ length: 1, start: () => 0, end: () => 120 }) },
+    seekable: {
+      configurable: true,
+      get: () => ({ length: 1, start: () => 0, end: () => 120 }),
+    },
   });
   const play = vi.spyOn(video, "play").mockImplementation(async () => {
     paused = false;
@@ -110,7 +114,13 @@ function mounted(
   };
 }
 
-const focused = () => document.activeElement?.textContent;
+// Play/Pause is a pictogram: its label is what OK does.
+const focused = () => {
+  const active = document.activeElement;
+  return active?.classList.contains("player-toggle")
+    ? active.getAttribute("aria-label")
+    : active?.textContent;
+};
 
 function stubPalm(
   hold = false,
@@ -189,8 +199,9 @@ test("embedded text hidden from the web falls back to the TV pipeline without of
   await vi.advanceTimersByTimeAsync(2000);
   expect(sent).toHaveLength(reapplied);
   press("ok");
+  press("down");
   press("right");
-  expect(focused()).toBe("+10 s");
+  // OK on the timeline seeks to the prepared target at once.
   press("ok");
   // A TV event delivered while the jump is still seeking must not consume it.
   Object.defineProperty(video, "seeking", { configurable: true, value: true });
@@ -320,10 +331,9 @@ test("Sofaly draws an ASS track without the TV's text ever being turned on", asy
   press("back");
 
   // A jump must not make the TV draw its own text.
-  press("left");
-  press("left");
-  press("left");
-  expect(focused()).toBe("+10 s");
+  press("down");
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Position");
+  press("right");
   press("ok");
   seeked(video.currentTime);
   await vi.advanceTimersByTimeAsync(2500);
@@ -445,7 +455,6 @@ test("after the video stops, playback resumes with the TV's text and no extra re
 test("a jump that never lands brings the TV's text back once it is retried", async () => {
   const { commands, press, request, seeked, until, video } = await playingAss();
   await until(9);
-  press("ok");
   press("right");
   press("ok");
   Object.defineProperty(video, "seeking", { configurable: true, value: true });
@@ -475,7 +484,6 @@ test("a jump that fails while an external file loads also brings the TV's text b
     },
   );
   await until(9);
-  press("ok");
   press("right");
   press("ok");
   Object.defineProperty(video, "seeking", { configurable: true, value: true });
@@ -604,7 +612,9 @@ test("a TV that refuses the track back is not asked again unasked", async () => 
   await until(300);
   // One attempt, then the text is confirmed off, twice.
   expect(commands()).toEqual([SHOW_FR[0], HIDE, HIDE]);
-  expect(notice()).toContain("Français · intégré (TV) : changement impossible");
+  expect(notice()).toContain(
+    "Sous-titres · Français · intégré (TV) : changement impossible",
+  );
   // The lines already read are still drawn.
   await until(301);
   expect(caption().textContent).toBe("L75");
@@ -716,9 +726,8 @@ test("switching to TV-drawn text shows one layer and a seek cannot undo a pendin
   const off = sent.at(-1)!;
   // A viewer's own +10 s while Off is unanswered must not turn the text back on.
   press("back");
-  press("left");
-  press("left");
-  expect(focused()).toBe("+10 s");
+  press("down");
+  press("right");
   press("ok");
   seeked(21);
   await vi.advanceTimersByTimeAsync(1000);
@@ -785,7 +794,6 @@ test("the Subtitles panel shows a title-free track diagnostic", async () => {
   press("ok");
   press("right");
   press("right");
-  press("right");
   expect(focused()).toBe("Sous-titres");
   press("ok");
   const line = document.querySelector(".player-diagnostic");
@@ -840,10 +848,12 @@ test("Resume buffers with a fresh watchdog after a paused seek", async () => {
   await vi.advanceTimersByTimeAsync(50);
   press("ok");
   press("ok");
+  press("down");
   press("right");
   press("ok");
   seeked(10);
-  press("left");
+  press("up");
+  expect(focused()).toBe("Reprendre");
   play.mockImplementationOnce(() => {
     setPaused(false);
     video.dispatchEvent(new Event("waiting"));
@@ -865,8 +875,8 @@ test("OK reveals controls without pausing, skips once and Back unwinds each laye
   press("ok");
   expect(focused()).toBe("Pause");
   expect(pause).not.toHaveBeenCalled();
+  press("down");
   press("right");
-  press("ok");
   press("ok");
   expect(video.currentTime).toBe(10);
   seeked(10);
@@ -884,6 +894,409 @@ test("OK reveals controls without pausing, skips once and Back unwinds each laye
   expect(app.stack.depth).toBe(1);
   expect(focused()).toBe("Lire");
   expect(video.getAttribute("src")).toBeNull();
+});
+
+test("Left and Right on the video prepare one jump that seeks when presses stop", async () => {
+  const { screen, video, press, seeked } = mounted([track("fr", "FR", true)]);
+  Object.defineProperty(video, "seekable", {
+    get: () => ({ length: 1, start: () => 0, end: () => 7200 }),
+  });
+  await vi.advanceTimersByTimeAsync(50);
+  const progress = screen.element.querySelector(".player-progress")!;
+  const label = () =>
+    screen.element.querySelector(".player-scrub")?.textContent;
+  press("right");
+  expect(document.activeElement).toBe(progress);
+  expect(label()).toBe("0:10+0:10");
+  await vi.advanceTimersByTimeAsync(300);
+  press("right");
+  expect(label()).toBe("0:20+0:20");
+  expect(video.currentTime).toBe(0);
+  await vi.advanceTimersByTimeAsync(600);
+  expect(video.currentTime).toBe(20);
+  seeked(20);
+  expect(progress.classList.contains("is-scrubbing")).toBe(false);
+  // A held key moves further the longer it is held, and still seeks only once.
+  press("right");
+  for (let i = 0; i < 20; i++) {
+    await vi.advanceTimersByTimeAsync(100);
+    press("right", true);
+  }
+  expect(label()).toBe("5:50+5:30");
+  expect(video.currentTime).toBe(20);
+  // OK seeks at once; Back first drops a pending target, then hides the controls.
+  press("ok");
+  expect(video.currentTime).toBe(350);
+  seeked(350);
+  press("left");
+  press("back");
+  await vi.advanceTimersByTimeAsync(600);
+  expect(video.currentTime).toBe(350);
+  expect(progress.classList.contains("is-scrubbing")).toBe(false);
+  press("back");
+  expect(document.activeElement).toBe(video);
+});
+
+test("a turn the other way restarts at the base step, and presses that cancel out never seek", async () => {
+  const { screen, video, press, seeked } = mounted([track("fr", "FR", true)]);
+  Object.defineProperty(video, "seekable", {
+    get: () => ({ length: 1, start: () => 0, end: () => 7200 }),
+  });
+  await vi.advanceTimersByTimeAsync(50);
+  const progress = screen.element.querySelector(".player-progress")!;
+  const label = () =>
+    screen.element.querySelector(".player-scrub")?.textContent;
+  press("right");
+  for (let i = 0; i < 20; i++) {
+    await vi.advanceTimersByTimeAsync(100);
+    press("right", true);
+  }
+  expect(label()).toBe("5:30+5:30");
+  expect(progress.getAttribute("aria-valuenow")).toBe("5");
+  await vi.advanceTimersByTimeAsync(100);
+  press("left");
+  expect(label()).toBe("5:20+5:20");
+  press("ok");
+  expect(video.currentTime).toBe(320);
+  seeked(320);
+  // Playback moves on while Right then Left bring the target back to its start.
+  press("right");
+  video.currentTime = 321;
+  await vi.advanceTimersByTimeAsync(300);
+  press("left");
+  await vi.advanceTimersByTimeAsync(600);
+  expect(video.currentTime).toBe(321);
+});
+
+test("where the TV sends keyup, a held arrow seeks once on release even with a late first repeat", async () => {
+  const { video, press } = mounted([track("fr", "FR", true)]);
+  await vi.advanceTimersByTimeAsync(50);
+  const keyup = (key: string) =>
+    document.dispatchEvent(new KeyboardEvent("keyup", { key }));
+  keyup("Enter");
+  press("right");
+  await vi.advanceTimersByTimeAsync(700);
+  expect(video.currentTime).toBe(0);
+  press("right", true);
+  await vi.advanceTimersByTimeAsync(700);
+  expect(video.currentTime).toBe(0);
+  keyup("ArrowRight");
+  await vi.advanceTimersByTimeAsync(200);
+  expect(video.currentTime).toBe(20);
+});
+
+test("releasing the other arrow does not end a hold on the pending direction", async () => {
+  const { video, press } = mounted([track("fr", "FR", true)]);
+  await vi.advanceTimersByTimeAsync(50);
+  const keyup = (key: string) =>
+    document.dispatchEvent(new KeyboardEvent("keyup", { key }));
+  keyup("Enter");
+  video.currentTime = 30;
+  press("right");
+  press("left");
+  press("left", true);
+  keyup("ArrowRight");
+  await vi.advanceTimersByTimeAsync(700);
+  expect(video.currentTime).toBe(30);
+  keyup("ArrowLeft");
+  await vi.advanceTimersByTimeAsync(200);
+  expect(video.currentTime).toBe(20);
+});
+
+test("a jump back asked for just before the end plays from there once the presses stop", async () => {
+  const { video, press, setPaused } = mounted([track("fr", "FR", true)]);
+  await vi.advanceTimersByTimeAsync(50);
+  video.currentTime = 119.8;
+  press("left");
+  // A media element that ends is paused.
+  video.currentTime = 120;
+  setPaused(true);
+  video.dispatchEvent(new Event("ended"));
+  expect(video.currentTime).toBe(120);
+  await vi.advanceTimersByTimeAsync(600);
+  expect(video.currentTime).toBe(109.8);
+  expect(video.paused).toBe(false);
+  expect(document.body.textContent).not.toContain("Revoir");
+});
+
+test("playback ending under a jump that nets no movement shows the end", async () => {
+  const { video, press, play } = mounted([track("fr", "FR", true)]);
+  await vi.advanceTimersByTimeAsync(50);
+  video.currentTime = 115;
+  press("left");
+  await vi.advanceTimersByTimeAsync(300);
+  press("right");
+  video.currentTime = 120;
+  video.dispatchEvent(new Event("ended"));
+  await vi.advanceTimersByTimeAsync(600);
+  expect(video.currentTime).toBe(120);
+  expect(play).toHaveBeenCalledOnce();
+  expect(document.body.textContent).toContain("Revoir");
+});
+
+test("Back on a jump pending when playback ended shows the end", async () => {
+  const { video, press } = mounted([track("fr", "FR", true)]);
+  await vi.advanceTimersByTimeAsync(50);
+  video.currentTime = 119.8;
+  press("left");
+  video.currentTime = 120;
+  video.dispatchEvent(new Event("ended"));
+  press("back");
+  await vi.advanceTimersByTimeAsync(600);
+  expect(video.currentTime).toBe(120);
+  expect(document.body.textContent).toContain("Revoir");
+});
+
+test("a tap just after releasing a held arrow moves the target by the base step", async () => {
+  const { screen, video, press } = mounted([track("fr", "FR", true)]);
+  Object.defineProperty(video, "seekable", {
+    get: () => ({ length: 1, start: () => 0, end: () => 7200 }),
+  });
+  await vi.advanceTimersByTimeAsync(50);
+  const label = () =>
+    screen.element.querySelector(".player-scrub")?.textContent;
+  press("right");
+  for (let i = 0; i < 20; i++) {
+    await vi.advanceTimersByTimeAsync(100);
+    press("right", true);
+  }
+  expect(label()).toBe("5:30+5:30");
+  document.dispatchEvent(new KeyboardEvent("keyup", { key: "ArrowRight" }));
+  await vi.advanceTimersByTimeAsync(50);
+  press("right");
+  expect(label()).toBe("5:40+5:40");
+});
+
+test("a target left in a gap of the seekable ranges seeks to the nearest reachable time", async () => {
+  const { video, press } = mounted([track("fr", "FR", true)]);
+  await vi.advanceTimersByTimeAsync(50);
+  video.currentTime = 20;
+  press("right");
+  Object.defineProperty(video, "seekable", {
+    get: () => ({
+      length: 2,
+      start: (i: number) => [0, 40][i],
+      end: (i: number) => [25, 120][i],
+    }),
+  });
+  await vi.advanceTimersByTimeAsync(600);
+  expect(video.currentTime).toBe(25);
+});
+
+test("Right carries the requested time across a gap in the seekable ranges", async () => {
+  const { screen, video, press } = mounted([track("fr", "FR", true)]);
+  Object.defineProperty(video, "seekable", {
+    get: () => ({
+      length: 2,
+      start: (i: number) => [0, 40][i],
+      end: (i: number) => [25, 120][i],
+    }),
+  });
+  await vi.advanceTimersByTimeAsync(50);
+  const label = () =>
+    screen.element.querySelector(".player-scrub")?.textContent;
+  video.currentTime = 20;
+  press("right");
+  expect(label()).toBe("0:25+0:05");
+  await vi.advanceTimersByTimeAsync(300);
+  press("right");
+  expect(label()).toBe("0:40+0:20");
+  await vi.advanceTimersByTimeAsync(600);
+  expect(video.currentTime).toBe(40);
+});
+
+test("a jump resolves its requested time against the ranges of the moment it seeks", async () => {
+  const { screen, video, press } = mounted([track("fr", "FR", true)]);
+  let gap = true;
+  Object.defineProperty(video, "seekable", {
+    get: () =>
+      gap
+        ? {
+            length: 2,
+            start: (i: number) => [0, 40][i],
+            end: (i: number) => [25, 120][i],
+          }
+        : { length: 1, start: () => 0, end: () => 120 },
+  });
+  await vi.advanceTimersByTimeAsync(50);
+  video.currentTime = 20;
+  press("right");
+  expect(screen.element.querySelector(".player-scrub")?.textContent).toBe(
+    "0:25+0:05",
+  );
+  gap = false;
+  await vi.advanceTimersByTimeAsync(600);
+  expect(video.currentTime).toBe(30);
+});
+
+test("a jump past the end of what is reachable seeks there if the range grows first", async () => {
+  const { screen, video, press } = mounted([track("fr", "FR", true)]);
+  let end = 25;
+  Object.defineProperty(video, "seekable", {
+    get: () => ({ length: 1, start: () => 0, end: () => end }),
+  });
+  await vi.advanceTimersByTimeAsync(50);
+  video.currentTime = 20;
+  press("right");
+  expect(screen.element.querySelector(".player-scrub")?.textContent).toBe(
+    "0:25+0:05",
+  );
+  end = 120;
+  await vi.advanceTimersByTimeAsync(600);
+  expect(video.currentTime).toBe(30);
+});
+
+test("a jump asked for during a seek waits for it to land, then seeks once", async () => {
+  const { video, press } = mounted([track("fr", "FR", true)]);
+  await vi.advanceTimersByTimeAsync(50);
+  const writes: number[] = [];
+  let time = 0;
+  Object.defineProperty(video, "currentTime", {
+    get: () => time,
+    set: (value: number) => {
+      time = value;
+      writes.push(value);
+    },
+  });
+  press("right");
+  await vi.advanceTimersByTimeAsync(600);
+  expect(writes).toEqual([10]);
+  press("right");
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(writes).toEqual([10]);
+  video.dispatchEvent(new Event("seeked"));
+  await vi.advanceTimersByTimeAsync(600);
+  expect(writes).toEqual([10, 20]);
+});
+
+test("controls stay up while focus moves without the remote, and arrows restore the timeline", async () => {
+  const { screen, video, press } = mounted([track("fr", "FR", true)]);
+  await vi.advanceTimersByTimeAsync(50);
+  const chrome = screen.element.querySelector<HTMLElement>(".player-chrome")!;
+  const progress =
+    screen.element.querySelector<HTMLElement>(".player-progress")!;
+  press("ok");
+  await vi.advanceTimersByTimeAsync(4_000);
+  video.currentTime = 4;
+  video.dispatchEvent(new Event("timeupdate"));
+  // Tab onto the timeline restarts the five seconds.
+  progress.focus();
+  await vi.advanceTimersByTimeAsync(4_000);
+  expect(chrome.hidden).toBe(false);
+  // A click on the video takes focus; the next arrow puts it back on the timeline.
+  video.focus();
+  press("right");
+  expect(document.activeElement).toBe(progress);
+});
+
+test("a jump clamped at the start still rewinds", async () => {
+  const { video, press } = mounted([track("fr", "FR", true)]);
+  await vi.advanceTimersByTimeAsync(50);
+  video.currentTime = 0.3;
+  press("left");
+  await vi.advanceTimersByTimeAsync(600);
+  expect(video.currentTime).toBe(0);
+});
+
+test("a jump the player refuses after the end stays on the error", async () => {
+  const { video, press, play } = mounted([track("fr", "FR", true)]);
+  await vi.advanceTimersByTimeAsync(50);
+  video.currentTime = 119.8;
+  press("left");
+  Object.defineProperty(video, "currentTime", {
+    get: () => 120,
+    set: () => {
+      throw new DOMException("refused", "InvalidStateError");
+    },
+  });
+  video.dispatchEvent(new Event("ended"));
+  await vi.advanceTimersByTimeAsync(600);
+  expect(document.body.textContent).toContain(
+    "Le saut a été refusé par le lecteur.",
+  );
+  expect(play).toHaveBeenCalledOnce();
+});
+
+test("arrows on a video that cannot seek keep the controls up while pressed", async () => {
+  const { screen, video, press } = mounted([track("fr", "FR", true)]);
+  Object.defineProperty(video, "seekable", {
+    get: () => ({ length: 0, start: () => 0, end: () => 0 }),
+  });
+  await vi.advanceTimersByTimeAsync(50);
+  const chrome = screen.element.querySelector<HTMLElement>(".player-chrome")!;
+  press("ok");
+  press("down");
+  for (let i = 0; i < 3; i++) {
+    await vi.advanceTimersByTimeAsync(3_000);
+    press("right");
+  }
+  expect(chrome.hidden).toBe(false);
+  expect(document.body.textContent).toContain(
+    "Le saut n’est pas disponible pour cette vidéo.",
+  );
+});
+
+test("the controls hide after 5 s of playback but stay while paused", async () => {
+  const { screen, video, press } = mounted([track("fr", "FR", true)]);
+  await vi.advanceTimersByTimeAsync(50);
+  const chrome = screen.element.querySelector<HTMLElement>(".player-chrome")!;
+  press("ok");
+  await vi.advanceTimersByTimeAsync(4_000);
+  video.currentTime = 4;
+  video.dispatchEvent(new Event("timeupdate"));
+  press("right");
+  expect(focused()).toBe("Audio");
+  await vi.advanceTimersByTimeAsync(4_999);
+  expect(chrome.hidden).toBe(false);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(chrome.hidden).toBe(true);
+  expect(document.activeElement).toBe(video);
+  press("ok");
+  expect(focused()).toBe("Pause");
+  press("ok");
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(chrome.hidden).toBe(false);
+  expect(focused()).toBe("Reprendre");
+  // Resuming with a pointer click still lets the controls fade out.
+  (document.activeElement as HTMLElement).click();
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(chrome.hidden).toBe(true);
+});
+
+test("Reprendre behind a slow seek still lets the controls fade out once playing", async () => {
+  const { screen, video, press } = mounted([track("fr", "FR", true)]);
+  await vi.advanceTimersByTimeAsync(50);
+  const chrome = screen.element.querySelector<HTMLElement>(".player-chrome")!;
+  const writes: number[] = [];
+  let time = 0;
+  Object.defineProperty(video, "currentTime", {
+    get: () => time,
+    set: (value: number) => {
+      time = value;
+      writes.push(value);
+    },
+  });
+  press("ok");
+  press("ok");
+  expect(focused()).toBe("Reprendre");
+  press("down");
+  press("right");
+  await vi.advanceTimersByTimeAsync(600);
+  expect(writes).toEqual([10]);
+  press("right");
+  press("up");
+  expect(focused()).toBe("Reprendre");
+  // The next jump, and so the resume, waits for a seek that takes six seconds.
+  press("ok");
+  await vi.advanceTimersByTimeAsync(6_000);
+  expect(video.paused).toBe(true);
+  video.dispatchEvent(new Event("seeked"));
+  await vi.advanceTimersByTimeAsync(200);
+  expect(writes).toEqual([10, 20]);
+  expect(video.paused).toBe(false);
+  video.dispatchEvent(new Event("seeked"));
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(chrome.hidden).toBe(true);
 });
 
 test("multiple main tracks with no matching language wait for an explicit choice", async () => {
@@ -1345,4 +1758,248 @@ test("a sidecar replying after timeout cannot replace the current text", async (
   ).not.toContain("Late EN");
   press("back");
   expect(focused()).toBe("Désactiver");
+});
+
+test("Play/Pause is a pictogram, and the subtitle timing opens from the Subtitles panel", async () => {
+  const { screen, press } = mounted([track("fr", "FR", true)]);
+  await vi.advanceTimersByTimeAsync(50);
+  press("ok");
+  const toggle = screen.element.querySelector<HTMLElement>(".player-toggle")!;
+  expect(toggle.querySelector("svg")).not.toBeNull();
+  expect(
+    [
+      ...screen.element.querySelectorAll<HTMLElement>(
+        ".player-buttons .action",
+      ),
+    ].map((button) => button.getAttribute("aria-label") ?? button.textContent),
+  ).toEqual(["Pause", "Audio", "Sous-titres"]);
+  press("ok");
+  expect(focused()).toBe("Reprendre");
+  expect(toggle.classList.contains("is-paused")).toBe(true);
+
+  press("right");
+  press("right");
+  press("ok");
+  press("down");
+  expect(focused()).toBe("Décalage");
+  press("ok");
+  expect(document.querySelector(".player-panel h2")?.textContent).toBe(
+    "Décalage",
+  );
+  // Back from the timing returns to Subtitles on its timing entry, then to the controls.
+  press("back");
+  expect(document.querySelector(".player-panel h2")?.textContent).toBe(
+    "Sous-titres",
+  );
+  expect(focused()).toBe("Décalage");
+  press("back");
+  expect(document.querySelector(".player-panel")).toBeNull();
+  expect(focused()).toBe("Sous-titres");
+
+  // The yellow key still opens the timing at once; Back leaves it on Subtitles.
+  press("yellow");
+  expect(document.querySelector(".player-panel h2")?.textContent).toBe(
+    "Décalage",
+  );
+  press("back");
+  expect(document.querySelector(".player-panel")).toBeNull();
+  expect(focused()).toBe("Sous-titres");
+});
+
+test("Reprendre on a jump back prepared as playback ended lands the jump first", async () => {
+  const { screen, video, press, play, setPaused } = mounted([
+    track("fr", "FR", true),
+  ]);
+  await vi.advanceTimersByTimeAsync(50);
+  // Like a media element, play() on an ended video starts over.
+  play.mockImplementation(async () => {
+    if (video.currentTime >= 120) video.currentTime = 0;
+    setPaused(false);
+    video.dispatchEvent(new Event("playing"));
+  });
+  video.currentTime = 119.8;
+  press("left");
+  video.currentTime = 120;
+  setPaused(true);
+  video.dispatchEvent(new Event("ended"));
+  screen.element.querySelector<HTMLElement>(".player-toggle")!.click();
+  await vi.advanceTimersByTimeAsync(600);
+  expect(video.currentTime).toBe(109.8);
+  expect(video.paused).toBe(false);
+  expect(document.body.textContent).not.toContain("Revoir");
+});
+
+function seekableRanges(video: HTMLVideoElement, ranges: () => number[][]) {
+  Object.defineProperty(video, "seekable", {
+    get: () => ({
+      length: ranges().length,
+      start: (i: number) => ranges()[i][0],
+      end: (i: number) => ranges()[i][1],
+    }),
+  });
+}
+
+test("a prepared jump previews what the seek would reach as the ranges change", async () => {
+  const { screen, video, press } = mounted([track("fr", "FR", true)]);
+  let ranges = [
+    [0, 20],
+    [60, 120],
+  ];
+  seekableRanges(video, () => ranges);
+  await vi.advanceTimersByTimeAsync(50);
+  video.currentTime = 15;
+  const label = () =>
+    screen.element.querySelector(".player-scrub")?.textContent;
+  press("right");
+  expect(label()).toBe("0:20+0:05");
+  ranges = [[0, 120]];
+  video.dispatchEvent(new Event("timeupdate"));
+  expect(label()).toBe("0:25+0:10");
+});
+
+test("taps far apart at the edge of a wide gap still cross it", async () => {
+  const { video, press } = mounted([track("fr", "FR", true)]);
+  seekableRanges(video, () => [
+    [0, 20],
+    [60, 120],
+  ]);
+  await vi.advanceTimersByTimeAsync(50);
+  video.currentTime = 20;
+  for (let i = 0; i < 2; i++) {
+    press("right");
+    await vi.advanceTimersByTimeAsync(700);
+    expect(video.currentTime).toBe(20);
+  }
+  press("right");
+  await vi.advanceTimersByTimeAsync(700);
+  expect(video.currentTime).toBe(60);
+});
+
+test("presses that cancel out leave playback alone even if the ranges move", async () => {
+  const { video, press } = mounted([track("fr", "FR", true)]);
+  let start = 0;
+  seekableRanges(video, () => [[start, 120]]);
+  await vi.advanceTimersByTimeAsync(50);
+  video.currentTime = 20;
+  press("right");
+  press("left");
+  start = 24;
+  await vi.advanceTimersByTimeAsync(700);
+  expect(video.currentTime).toBe(20);
+});
+
+test("OK after a pointer moved focus off the timeline brings Play/Pause back without acting", async () => {
+  const { video, press } = mounted([track("fr", "FR", true)]);
+  await vi.advanceTimersByTimeAsync(50);
+  expect(video.paused).toBe(false);
+  press("ok");
+  press("down");
+  video.focus();
+  press("ok");
+  expect(focused()).toBe("Pause");
+  expect(video.paused).toBe(false);
+});
+
+test("a jump snapped back at the end of the reachable range adds nothing to the next one", async () => {
+  const { video, press } = mounted([track("fr", "FR", true)]);
+  let end = 20;
+  seekableRanges(video, () => [[0, end]]);
+  await vi.advanceTimersByTimeAsync(50);
+  video.currentTime = 20;
+  press("right");
+  await vi.advanceTimersByTimeAsync(700);
+  expect(video.currentTime).toBe(20);
+  end = 60;
+  press("right");
+  await vi.advanceTimersByTimeAsync(700);
+  expect(video.currentTime).toBe(30);
+});
+
+test("a turn back into a gap does not hold up the next jump back", async () => {
+  const { video, press } = mounted([track("fr", "FR", true)]);
+  seekableRanges(video, () => [
+    [0, 20],
+    [60, 120],
+  ]);
+  await vi.advanceTimersByTimeAsync(50);
+  video.currentTime = 20;
+  press("right");
+  press("right");
+  press("left");
+  await vi.advanceTimersByTimeAsync(700);
+  expect(video.currentTime).toBe(20);
+  press("left");
+  await vi.advanceTimersByTimeAsync(700);
+  expect(video.currentTime).toBe(10);
+});
+
+test("a jump carried across a gap applies only where it was asked for", async () => {
+  const { video, press } = mounted([track("fr", "FR", true)]);
+  seekableRanges(video, () => [
+    [0, 20],
+    [60, 120],
+  ]);
+  await vi.advanceTimersByTimeAsync(50);
+  video.currentTime = 20;
+  press("right");
+  // The TV moves past the gap by itself before the jump is resolved.
+  video.currentTime = 60;
+  await vi.advanceTimersByTimeAsync(700);
+  expect(video.currentTime).toBe(60);
+  press("right");
+  await vi.advanceTimersByTimeAsync(700);
+  expect(video.currentTime).toBe(70);
+});
+
+test("the paused timeline follows a longer reachable range and a corrected duration", async () => {
+  const { screen, video, press } = mounted([track("fr", "FR", true)]);
+  let end = 60;
+  seekableRanges(video, () => [[0, end]]);
+  await vi.advanceTimersByTimeAsync(50);
+  video.currentTime = 20;
+  press("ok");
+  press("ok");
+  expect(video.paused).toBe(true);
+  const times = () =>
+    [...screen.element.querySelectorAll(".player-time")].map(
+      ({ textContent }) => textContent,
+    );
+  expect(times()).toEqual(["0:20", "−0:40"]);
+  end = 120;
+  video.dispatchEvent(new Event("progress"));
+  expect(times()).toEqual(["0:20", "−1:40"]);
+  Object.defineProperty(video, "duration", { configurable: true, value: 150 });
+  video.dispatchEvent(new Event("durationchange"));
+  expect(times()).toEqual(["0:20", "−2:10"]);
+});
+
+test("Back from the timing returns to the subtitle list the viewer had, past a dismissed failure", async () => {
+  const url = `${fixture.fake.origin}/fixture/en.vtt`;
+  const { panel, press, until } = await playingAss(
+    () =>
+      vi.mocked(fetch).mock.calls.at(-1)![0] === url
+        ? new Response("no", { status: 500 })
+        : undefined,
+    undefined,
+    {
+      status: "listed",
+      eligible: [{ language: "en", format: "vtt", url }],
+      ineligible: 0,
+    },
+  );
+  await until(1.5);
+  press("green");
+  for (let i = 0; i < 10 && focused() !== "Anglais · fichier externe"; i++)
+    press("up");
+  expect(focused()).toBe("Anglais · fichier externe");
+  press("ok");
+  await until(12);
+  expect(focused()).toBe("Réessayer");
+  press("back");
+  for (let i = 0; i < 10 && !focused()?.startsWith("Décalage"); i++)
+    press("down");
+  press("ok");
+  expect(panel()).toContain("Gauche : trop tard");
+  press("back");
+  expect(focused()).toMatch(/^Décalage/);
 });

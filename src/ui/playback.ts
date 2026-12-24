@@ -32,6 +32,7 @@ import {
 } from "../player/native-text";
 import { LANGUAGES, readLanguages } from "../store/languages";
 import type { App } from "./app";
+import { toKey } from "./keys";
 import { action, FocusList, followFocus, type Screen } from "./stack";
 
 interface Playable {
@@ -57,8 +58,56 @@ type Selection = {
 };
 
 const NAMES = { audio: "Audio", subtitles: "Sous-titres", timing: "Décalage" };
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+/** Play/Pause as a pictogram: two bars while playing, a triangle while paused. */
+function transportIcon(): SVGSVGElement {
+  const icon = document.createElementNS(SVG_NS, "svg");
+  icon.setAttribute("viewBox", "0 0 24 24");
+  icon.setAttribute("aria-hidden", "true");
+  icon.classList.add("player-icon");
+  for (const [name, d] of [
+    ["pause", "M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z"],
+    [
+      "play",
+      "M8 4.9v14.2a1 1 0 0 0 1.5.86l11.6-7.1a1 1 0 0 0 0-1.72L9.5 4.04A1 1 0 0 0 8 4.9z",
+    ],
+  ]) {
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", d);
+    path.classList.add(`player-icon-${name}`);
+    icon.append(path);
+  }
+  return icon;
+}
 const MEDIA_TIMEOUT_MS = 10_000;
 const REASON_MS = 10_000;
+/** One press moves the target this far; a held key speeds up (see scrubStep). */
+const JUMP_SECONDS = 10;
+/** The seek starts once presses have stopped for this long. */
+const SCRUB_IDLE_MS = 600;
+/** How often a pending target checks whether the previous seek has landed. */
+const SCRUB_RETRY_MS = 200;
+/** Presses closer than this count as one held key when the TV does not flag repeats. */
+const HOLD_GAP_MS = 150;
+/** A held arrow with no keyup after this long counts as released. */
+const HOLD_MAX_MS = 1_500;
+const CHROME_HIDE_MS = 5_000;
+
+function scrubStep(heldMs: number) {
+  return heldMs < 1_500 ? JUMP_SECONDS : heldMs < 4_000 ? 30 : 60;
+}
+
+/** "m:ss", or "h:mm:ss" from one hour. */
+function clock(seconds: number) {
+  const total = Math.max(0, Math.floor(seconds));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const rest = String(total % 60).padStart(2, "0");
+  return hours
+    ? `${hours}:${String(minutes).padStart(2, "0")}:${rest}`
+    : `${minutes}:${rest}`;
+}
 
 function trackLabel(
   track: { language: string; label?: string },
@@ -149,14 +198,58 @@ export function playback(
   message.setAttribute("role", "status");
   const openingActions = document.createElement("div");
   overlay.append(title, message, openingActions);
+  // The chrome: the title at the top, then a slim timeline and the buttons at the bottom.
   const bar = document.createElement("div");
-  bar.className = "player-transport";
-  const position = document.createElement("p");
-  position.className = "caption";
+  bar.className = "player-chrome";
+  const top = document.createElement("div");
+  top.className = "player-top";
+  const chromeTitle = document.createElement("h2");
+  chromeTitle.className = "player-title";
+  chromeTitle.textContent = item.title;
+  top.append(chromeTitle);
+  const bottom = document.createElement("div");
+  bottom.className = "player-transport";
+  const timeline = document.createElement("div");
+  timeline.className = "player-timeline";
+  const elapsed = document.createElement("span");
+  elapsed.className = "player-time";
+  const remaining = document.createElement("span");
+  remaining.className = "player-time";
+  const progress = document.createElement("div");
+  progress.className = "player-progress";
+  progress.tabIndex = 0;
+  progress.setAttribute("role", "slider");
+  progress.setAttribute("aria-label", "Position");
+  progress.setAttribute("aria-valuemin", "0");
+  progress.setAttribute("aria-valuemax", "100");
+  const track = document.createElement("div");
+  track.className = "player-progress-track";
+  const fill = document.createElement("div");
+  fill.className = "player-progress-fill";
+  const ghost = document.createElement("div");
+  ghost.className = "player-progress-ghost";
+  const head = document.createElement("div");
+  head.className = "player-progress-head";
+  const thumb = document.createElement("span");
+  thumb.className = "player-progress-thumb";
+  const scrubLabel = document.createElement("span");
+  scrubLabel.className = "player-scrub";
+  const scrubTime = document.createElement("span");
+  const scrubDelta = document.createElement("span");
+  scrubDelta.className = "player-scrub-delta";
+  scrubLabel.append(scrubTime, scrubDelta);
+  head.append(thumb, scrubLabel);
+  // The preview paints above the played fill so a jump back stays visible.
+  track.append(fill, ghost);
+  progress.append(track, head);
+  timeline.append(elapsed, progress, remaining);
   const row = document.createElement("div");
-  bar.append(position, row);
+  row.className = "player-buttons";
+  bottom.append(row, timeline);
+  bar.append(top, bottom);
   bar.hidden = true;
-  element.append(video, caption, notice, bar, overlay);
+  // The chrome paints under the captions and notices, so its scrims never dim them.
+  element.append(video, bar, caption, notice, overlay);
 
   const opening = new FocusList([]);
   followFocus(openingActions, () => opening);
@@ -210,20 +303,67 @@ export function playback(
       }
     | undefined;
 
-  const playPause = action("Pause", togglePause);
-  const transport = new FocusList(
-    [
-      action("−10 s", () => jump(-10)),
-      playPause,
-      action("+10 s", () => jump(10)),
-      action(NAMES.audio, () => openPanel("audio")),
-      action(NAMES.subtitles, () => openPanel("subtitles")),
-      action(NAMES.timing, () => openPanel("timing")),
-    ],
-    1,
-  );
+  const playPause = action("", togglePause);
+  playPause.classList.add("player-toggle");
+  playPause.append(transportIcon());
+  /** Play/Pause shows what OK does: Pause while playing, Reprendre while paused. */
+  const showPlaying = (playing: boolean) => {
+    playPause.setAttribute("aria-label", playing ? "Pause" : "Reprendre");
+    playPause.classList.toggle("is-paused", !playing);
+  };
+  showPlaying(true);
+  const tracksStart = action(NAMES.audio, () => openPanel("audio"));
+  tracksStart.classList.add("player-tracks-start");
+  // Play/Pause on the left, the track panels on the right edge; the colour keys open the
+  // panels at their own index. The subtitle timing lives in the Subtitles panel.
+  const transport = new FocusList([
+    playPause,
+    tracksStart,
+    action(NAMES.subtitles, () => openPanel("subtitles")),
+  ]);
   followFocus(row, () => transport);
   row.append(...transport.items);
+  /** Whether the timeline, rather than a button, holds the chrome's focus. */
+  let onTimeline = false;
+  progress.addEventListener("focus", () => (onTimeline = true));
+  row.addEventListener("focusin", () => (onTimeline = false));
+  // Focus moved without the remote (Tab, pointer) is activity too.
+  bar.addEventListener("focusin", () => {
+    if (!bar.hidden) scheduleHide();
+  });
+  let hideTimer: ReturnType<typeof setTimeout> | undefined;
+  /** A jump being prepared: presses move the target, one seek follows when they stop. */
+  let scrub:
+    | {
+        origin: number;
+        /** The time asked for, which carries across gaps between seekable ranges. */
+        request: number;
+        /** The reachable time nearest to `request`: what the preview shows and the seek uses. */
+        target: number;
+        direction: -1 | 1;
+        heldSince: number;
+        last: number;
+      }
+    | undefined;
+  let scrubTimer: ReturnType<typeof setTimeout> | undefined;
+  // Where the TV reports key releases, a held arrow seeks only once it is let go, however
+  // late its first repeat comes; without keyup the idle delay alone decides.
+  let keyupSeen = false;
+  // The arrow behind the latest press, until that same arrow is released.
+  let heldArrow: "left" | "right" | undefined;
+  // Playback that ends while a jump is prepared waits for that jump to settle.
+  let endedDuringScrub = false;
+  // Reprendre pressed while a jump is prepared: playback resumes once the jump lands.
+  let resumeAfterScrub = false;
+  // A jump that a gap in the reachable ranges snapped back to where it started: the next
+  // press the same way from there carries on from the time asked for.
+  let gapCarry: { at: number; request: number; direction: -1 | 1 } | undefined;
+  const doc = element.ownerDocument;
+  const onKeyup = (event: KeyboardEvent) => {
+    keyupSeen = true;
+    if (toKey(event) === heldArrow) heldArrow = undefined;
+  };
+  doc.addEventListener("keyup", onKeyup);
 
   function showOpening(text: string, buttons: HTMLButtonElement[], index = 0) {
     overlay.hidden = false;
@@ -252,7 +392,8 @@ export function playback(
     const active = panel;
     if (active) app.stack.dismiss(active.screen);
     video.pause();
-    bar.hidden = true;
+    cancelScrub();
+    hideChrome();
     caption.hidden = true;
     notice.textContent = "";
     showOpening(
@@ -301,23 +442,61 @@ export function playback(
     });
   }
 
-  function showTransport() {
+  /** Shows the chrome, focused on Play/Pause or on the timeline, and restarts its hide delay. */
+  function showChrome(focus: "pause" | "timeline" = "pause") {
     bar.hidden = false;
-    transport.index = 1;
-    transport.focus();
+    element.classList.add("player-chrome-open");
+    updateClock();
+    if (focus === "timeline") {
+      onTimeline = true;
+      progress.focus({ preventScroll: true });
+    } else {
+      onTimeline = false;
+      transport.index = 0;
+      transport.focus();
+    }
+    scheduleHide();
+  }
+
+  function hideChrome() {
+    clearTimeout(hideTimer);
+    hideTimer = undefined;
+    bar.hidden = true;
+    element.classList.remove("player-chrome-open");
+    if (app.stack.isTop(screen)) video.focus();
+  }
+
+  /** While the video plays, the chrome fades out after a pause in the viewer's presses. */
+  function scheduleHide() {
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => {
+      hideTimer = undefined;
+      if (bar.hidden || disposed || phase !== "ready" || video.paused) return;
+      if (!app.stack.isTop(screen)) return;
+      if (scrub || seekTarget !== undefined) scheduleHide();
+      else hideChrome();
+    }, CHROME_HIDE_MS);
   }
 
   function togglePause() {
     if (!video.paused) {
       resumeAttempt++;
       video.pause();
+    } else if (scrub) {
+      // A prepared jump lands first: resuming before it would restart an ended video
+      // from the beginning.
+      resumeAfterScrub = true;
+      commitScrub(true);
     } else resumeVideo();
   }
 
   function resumeVideo() {
     const attempt = ++resumeAttempt;
     wasPlaying = true;
-    playPause.textContent = "Pause";
+    showPlaying(true);
+    // Any resume, even one that waited for a seek or came from a pointer, lets visible
+    // controls fade out again: a delay that ran out while paused did not hide them.
+    if (!bar.hidden) scheduleHide();
     if (seekTarget === undefined) watchPlayback();
     void video.play().catch((error: unknown) => {
       if (disposed || phase !== "ready" || attempt !== resumeAttempt) return;
@@ -331,28 +510,214 @@ export function playback(
     });
   }
 
-  function updateClock() {
-    const seconds = Math.floor(seekTarget ?? video.currentTime);
-    const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-    position.textContent =
-      seekTarget === undefined ? time : `Saut vers ${time}…`;
+  /** The length the timeline spans: the duration, or the end of what can be reached. */
+  function span() {
+    if (Number.isFinite(video.duration) && video.duration > 0)
+      return video.duration;
+    const ranges = video.seekable;
+    return ranges.length ? ranges.end(ranges.length - 1) : 0;
   }
 
-  function jump(delta: number) {
-    if (video.seeking || seekTarget !== undefined) return;
-    const ranges = video.seekable;
+  function updateClock() {
+    if (bar.hidden) return;
     const now = video.currentTime;
-    for (let i = 0; i < ranges.length; i++) {
-      const start = ranges.start(i);
-      const end = ranges.end(i);
-      if (now < start || now > end) continue;
-      const target = Math.min(end, Math.max(start, now + delta));
-      if (target === now) return;
-      seekTo(target);
+    // The reachable ranges may change while a jump is prepared: preview what the seek
+    // would reach now.
+    if (scrub) scrub.target = nearestSeekable(scrub.request) ?? scrub.request;
+    const target = scrub?.target ?? seekTarget;
+    const shown = target ?? now;
+    const total = span();
+    const ratio = (time: number) =>
+      total > 0 ? Math.min(1, Math.max(0, time / total)) : 0;
+    elapsed.textContent = clock(now);
+    remaining.textContent = total > 0 ? `−${clock(total - now)}` : "";
+    progress.setAttribute(
+      "aria-valuenow",
+      String(Math.round(ratio(shown) * 100)),
+    );
+    progress.setAttribute("aria-valuetext", clock(shown));
+    fill.style.transform = `scaleX(${ratio(now)})`;
+    head.style.transform = `translateX(${ratio(shown) * 100}%)`;
+    const moving = target !== undefined;
+    progress.classList.toggle("is-scrubbing", moving);
+    bar.classList.toggle("is-scrubbing", moving);
+    if (!moving) return;
+    const from = Math.min(ratio(now), ratio(target));
+    const to = Math.max(ratio(now), ratio(target));
+    ghost.style.transform = `translateX(${from * 100}%) scaleX(${to - from})`;
+    const delta = Math.round(target - (scrub?.origin ?? now));
+    scrubTime.textContent = clock(target);
+    scrubDelta.textContent =
+      delta === 0 ? "" : `${delta > 0 ? "+" : "−"}${clock(Math.abs(delta))}`;
+    // Keep the label inside the timeline at both ends, clear of the times beside it.
+    const width = progress.clientWidth;
+    const half = scrubLabel.offsetWidth / 2;
+    const at = ratio(target) * width;
+    const shift = Math.min(Math.max(at, half), width - half) - at;
+    scrubLabel.style.setProperty("--shift", `${shift}px`);
+  }
+
+  /**
+   * Moves the pending target by one press. A held key or quick presses move further each
+   * time; the seek itself happens once, after the presses stop.
+   */
+  function nudge(direction: -1 | 1, repeat: boolean) {
+    const now = Date.now();
+    const ranges = video.seekable;
+    if (ranges.length === 0) {
+      playbackNote = "Le saut n’est pas disponible pour cette vidéo.";
+      updateNotice();
+      // A press is still activity: the visible controls stay up.
+      if (!bar.hidden) scheduleHide();
       return;
     }
-    playbackNote = "Le saut n’est pas disponible pour cette vidéo.";
-    updateNotice();
+    const origin = scrub?.request ?? seekTarget ?? video.currentTime;
+    // Quick presses count as a hold only while the arrow has not been released.
+    const held =
+      scrub?.direction === direction &&
+      (repeat || (heldArrow !== undefined && now - scrub.last < HOLD_GAP_MS));
+    if (!scrub) {
+      const carried =
+        gapCarry?.direction === direction &&
+        seekTarget === undefined &&
+        Math.abs(video.currentTime - gapCarry.at) < 1e-3
+          ? gapCarry.request
+          : origin;
+      scrub = {
+        origin,
+        request: carried,
+        target: origin,
+        direction,
+        heldSince: now,
+        last: now,
+      };
+    }
+    // A turn the other way starts a fresh hold at the base step.
+    else if (!held) scrub.heldSince = now;
+    gapCarry = undefined;
+    scrub.direction = direction;
+    const step = held ? scrubStep(now - scrub.heldSince) : JUMP_SECONDS;
+    // Each press starts inside the current outer bounds; the result stays as asked, so
+    // the seek can still reach it if the ranges grow before it happens.
+    const from = Math.min(
+      ranges.end(ranges.length - 1),
+      Math.max(ranges.start(0), scrub.request),
+    );
+    scrub.request = from + direction * step;
+    scrub.target = nearestSeekable(scrub.request) ?? scrub.request;
+    scrub.last = now;
+    heldArrow = direction < 0 ? "left" : "right";
+    // A pointer may have moved focus off the timeline: put its ring back.
+    if (bar.hidden || doc.activeElement !== progress) showChrome("timeline");
+    else scheduleHide();
+    updateClock();
+    clearTimeout(scrubTimer);
+    scrubTimer = setTimeout(commitScrub, SCRUB_IDLE_MS);
+  }
+
+  /** Seeks to the pending target, once any seek still in flight has landed. */
+  function commitScrub(now = false) {
+    clearTimeout(scrubTimer);
+    scrubTimer = undefined;
+    if (!scrub || disposed) return;
+    if (phase !== "ready") {
+      cancelScrub();
+      return;
+    }
+    const waiting =
+      !now &&
+      keyupSeen &&
+      heldArrow !== undefined &&
+      Date.now() - scrub.last < HOLD_MAX_MS;
+    if (waiting || video.seeking || seekTarget !== undefined) {
+      scrubTimer = setTimeout(() => commitScrub(now), SCRUB_RETRY_MS);
+      return;
+    }
+    const { origin, request, direction } = scrub;
+    scrub = undefined;
+    const ended = endedDuringScrub;
+    endedDuringScrub = false;
+    const resume = resumeAfterScrub;
+    resumeAfterScrub = false;
+    // The reachable ranges may have changed since the presses: resolve the requested time
+    // against the current ones.
+    const reachable = nearestSeekable(request);
+    const target = reachable ?? request;
+    // Presses that cancel each other out leave playback where it is, even if the ranges
+    // moved meanwhile; the tolerance only absorbs floating-point noise, so a jump clamped
+    // at either end still seeks.
+    const cancelled = Math.abs(request - origin) < 1e-3;
+    if (cancelled || Math.abs(target - origin) < 1e-3) {
+      // Only a request inside a gap, ahead in the direction of the last press, carries
+      // over: one past the outer ends or behind the start would add to the next jump.
+      if (
+        !cancelled &&
+        reachable !== undefined &&
+        insideGap(request) &&
+        direction * (request - origin) > 0
+      )
+        gapCarry = { at: origin, request, direction };
+      updateClock();
+      if (ended) finished();
+      else if (resume) resumeVideo();
+      return;
+    }
+    // Past the end, only a jump back by more than a second plays on: a target in the last
+    // second would end again at once.
+    if (ended && target >= video.currentTime - 1) {
+      updateClock();
+      finished();
+      return;
+    }
+    if (reachable === undefined) {
+      playbackNote = "Le saut n’est pas disponible pour cette vidéo.";
+      updateNotice();
+      updateClock();
+      if (ended) finished();
+      else if (resume) resumeVideo();
+      return;
+    }
+    seekTo(reachable);
+    // A seek the player refused has already ended on the error screen.
+    if ((ended || resume) && phase === "ready") resumeVideo();
+  }
+
+  /** Whether `time` falls between two reachable ranges, not past their outer ends. */
+  function insideGap(time: number) {
+    const ranges = video.seekable;
+    if (ranges.length < 2) return false;
+    if (time <= ranges.start(0) || time >= ranges.end(ranges.length - 1))
+      return false;
+    for (let i = 0; i < ranges.length; i++)
+      if (time >= ranges.start(i) && time <= ranges.end(i)) return false;
+    return true;
+  }
+
+  /** The reachable time closest to `time`, if seeking is possible at all. */
+  function nearestSeekable(time: number) {
+    const ranges = video.seekable;
+    let best: number | undefined;
+    for (let i = 0; i < ranges.length; i++) {
+      const point = Math.min(ranges.end(i), Math.max(ranges.start(i), time));
+      if (best === undefined || Math.abs(point - time) < Math.abs(best - time))
+        best = point;
+    }
+    return best;
+  }
+
+  function cancelScrub() {
+    clearTimeout(scrubTimer);
+    scrubTimer = undefined;
+    scrub = undefined;
+    resumeAfterScrub = false;
+    const ended = endedDuringScrub;
+    endedDuringScrub = false;
+    updateClock();
+    if (ended && phase === "ready") finished();
+  }
+
+  function finished() {
+    fail("Lecture terminée.", () => restart(), true);
   }
 
   function seekTo(target: number) {
@@ -378,7 +743,7 @@ export function playback(
     phase = "ready";
     seekTarget = undefined;
     overlay.hidden = true;
-    showTransport();
+    showChrome();
     returnToTv();
   }
 
@@ -451,7 +816,7 @@ export function playback(
         panel?.name === channel
       )
         continue;
-      messages.push(`${NAMES[channel]} — ${selectionMessage(channel)}`);
+      messages.push(`${NAMES[channel]} · ${selectionMessage(channel)}`);
       if (updates[channel]?.state !== "pending")
         messages.push(`Ouvrez ${NAMES[channel]} pour Réessayer ou Retour.`);
     }
@@ -984,7 +1349,12 @@ export function playback(
     );
   }
 
-  function openPanel(name: PanelName) {
+  /**
+   * Opens a panel. Timing opened `from` Subtitles goes back there on Back, and Subtitles
+   * reopened `from` Timing starts on its timing entry; the round trip carries the failure
+   * the viewer already `dismissed` there, so it does not take over again.
+   */
+  function openPanel(name: PanelName, from?: PanelName, dismissed?: Selection) {
     if (panel || phase !== "ready") return;
     const layer = document.createElement("section");
     layer.className = "player-panel-layer";
@@ -995,6 +1365,7 @@ export function playback(
     const info = document.createElement("p");
     info.setAttribute("role", "status");
     const buttons = document.createElement("div");
+    buttons.className = "player-panel-list";
     const diagnostic = document.createElement("small");
     diagnostic.className = "player-diagnostic";
     diagnostic.hidden = name !== "subtitles";
@@ -1016,6 +1387,7 @@ export function playback(
     content.append(heading, info, diagnostic, buttons);
     layer.append(content);
     const list = new FocusList([]);
+    list.scroller = buttons;
     type TrackOption =
       | AudioTrack
       | TextTrack
@@ -1025,6 +1397,7 @@ export function playback(
       | "preferred"
       | "native-retry"
       | "retry"
+      | "timing"
       | "back";
     const trackOptions = new WeakMap<HTMLElement, TrackOption>();
     const trackOption = (button: HTMLButtonElement, key: TrackOption) => {
@@ -1033,9 +1406,14 @@ export function playback(
     };
     followFocus(buttons, () => list);
     const leave = () => app.stack.dismiss(layerScreen);
+    const goBack = () => {
+      leave();
+      if (name === "timing" && from === "subtitles")
+        openPanel("subtitles", "timing", errorDismissed);
+    };
     let first = true;
     let adjustment = false;
-    let errorDismissed: Selection | undefined;
+    let errorDismissed = dismissed;
     const hideError = () => {
       if (name !== "timing") errorDismissed = updates[name];
       list.items = [];
@@ -1062,7 +1440,10 @@ export function playback(
         selection !== errorDismissed;
       const clock = `${offset > 0 ? "+" : ""}${(offset / 10).toFixed(1).replace(".", ",")} s`;
       const next: HTMLButtonElement[] = [];
-      const previousOption = list.current && trackOptions.get(list.current);
+      const previousOption =
+        first && from === "timing"
+          ? "timing"
+          : list.current && trackOptions.get(list.current);
       let activeIndex = -1;
       adjustment = false;
       if (name === "subtitles") renderDiagnostic();
@@ -1142,6 +1523,21 @@ export function playback(
               "native-retry",
             ),
           );
+        // The timing of the text lives here, after the tracks it applies to.
+        const timing = trackOption(
+          action(NAMES.timing, () => {
+            leave();
+            openPanel("timing", "subtitles", errorDismissed);
+          }),
+          "timing",
+        );
+        if (subtitles && subtitles.kind !== "native") {
+          const value = document.createElement("span");
+          value.className = "player-panel-value";
+          value.textContent = clock;
+          timing.append(value);
+        }
+        next.push(timing);
       } else if (subtitles?.kind === "native") {
         info.textContent =
           "Le décalage n’est pas disponible pour les sous-titres intégrés affichés par la TV.";
@@ -1168,7 +1564,7 @@ export function playback(
         next.push(action("Réessayer", () => refresh(true)));
       }
       if (!troublesome && !adjustment) {
-        const back = action("Retour", leave);
+        const back = action("Retour", goBack);
         next.push(name === "timing" ? back : trackOption(back, "back"));
       }
       const restore =
@@ -1202,6 +1598,10 @@ export function playback(
             list.index === 1 &&
             adjust(key === "left" ? -step : step)
           );
+        if (key === "back" && name === "timing" && from === "subtitles") {
+          goBack();
+          return true;
+        }
         if (key === "back" && name !== "timing") {
           const selection = updates[name];
           if (
@@ -1242,32 +1642,65 @@ export function playback(
         start();
       } else if (phase !== "ready") opening.focus();
       else if (bar.hidden) video.focus();
-      else transport.focus();
+      else {
+        if (onTimeline) progress.focus({ preventScroll: true });
+        else transport.focus();
+        scheduleHide();
+      }
     },
-    handleKey(key) {
+    handleKey(key, repeat = false) {
       if (phase !== "ready") {
         if (key === "up" || key === "down")
           return opening.move(key === "up" ? -1 : 1);
         return false;
       }
       if (key === "red" || key === "green" || key === "yellow") {
-        showTransport();
+        showChrome();
         const name =
           key === "red" ? "audio" : key === "green" ? "subtitles" : "timing";
-        transport.index = key === "red" ? 3 : key === "green" ? 4 : 5;
+        // Timing belongs to Subtitles: closing it leaves focus on that button.
+        transport.index = key === "red" ? 1 : 2;
         openPanel(name);
         return true;
       }
-      if (bar.hidden && (key === "ok" || key === "blue")) {
-        showTransport();
+      if (key === "left" || key === "right") {
+        // On the bare video or the timeline, Left/Right move through the video.
+        if (bar.hidden || onTimeline) {
+          nudge(key === "left" ? -1 : 1, repeat);
+          return true;
+        }
+        scheduleHide();
+        return transport.move(key === "left" ? -1 : 1);
+      }
+      if (bar.hidden) {
+        if (key !== "ok" && key !== "blue") return false;
+        showChrome();
         return true;
       }
-      if (bar.hidden) return false;
-      if (key === "left" || key === "right")
-        return transport.move(key === "left" ? -1 : 1);
+      // A pointer may have moved focus off the chrome: OK brings Play/Pause back without
+      // acting, as on the bare video.
+      if (key === "ok" && !bar.contains(doc.activeElement)) {
+        showChrome();
+        return true;
+      }
+      scheduleHide();
+      if (key === "down" && !onTimeline) {
+        progress.focus({ preventScroll: true });
+        return true;
+      }
+      if (key === "up" && onTimeline) {
+        transport.focus();
+        return true;
+      }
+      if (key === "ok" && onTimeline) {
+        if (scrub) commitScrub(true);
+        else togglePause();
+        return true;
+      }
       if (key === "back") {
-        bar.hidden = true;
-        video.focus();
+        // A pending target is cancelled first; the next Back hides the chrome.
+        if (scrub) cancelScrub();
+        else hideChrome();
         return true;
       }
       return false;
@@ -1275,6 +1708,9 @@ export function playback(
     dispose() {
       disposed = true;
       clearWatchdog();
+      clearTimeout(hideTimer);
+      clearTimeout(scrubTimer);
+      doc.removeEventListener("keyup", onKeyup);
       inventory.abort();
       reader?.close();
       native?.dispose();
@@ -1304,6 +1740,9 @@ export function playback(
     updateClock();
     renderCaption();
   });
+  // Paused, no timeupdate comes: a corrected duration or a longer reachable range must still show.
+  for (const event of ["durationchange", "progress"])
+    video.addEventListener(event, () => updateClock());
   video.addEventListener("seeked", () => {
     if (phase !== "ready") return;
     // An older event delivered while a newer jump is still seeking must not consume that jump.
@@ -1333,13 +1772,13 @@ export function playback(
   video.addEventListener("playing", () => {
     if (phase === "ready" && seekTarget === undefined) watchPlayback();
     wasPlaying = true;
-    playPause.textContent = "Pause";
+    showPlaying(true);
     if (frame === undefined) draw();
   });
   video.addEventListener("pause", () => {
     if (phase === "ready" && video.paused) {
       wasPlaying = false;
-      playPause.textContent = "Reprendre";
+      showPlaying(false);
       if (seekTarget === undefined) clearWatchdog();
     }
     renderCaption();
@@ -1351,9 +1790,15 @@ export function playback(
         : "La vidéo n’est pas accessible.",
     );
   });
-  video.addEventListener("ended", () =>
-    fail("Lecture terminée.", () => restart(), true),
-  );
+  video.addEventListener("ended", () => {
+    // A jump prepared as playback ends decides, once it settles, between playing on
+    // from an earlier time and the end screen.
+    if (scrub) {
+      endedDuringScrub = true;
+      return;
+    }
+    finished();
+  });
 
   return screen;
 }
