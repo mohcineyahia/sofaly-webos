@@ -548,3 +548,48 @@ test("Home keeps a notice for a list Search could not read either", async () => 
     await fake.close();
   }
 });
+
+test("the keyboard's text input takes typing from the TV keyboard or a phone", async () => {
+  const { app, fake } = await detailFixture();
+  const press = app.stack.handleKey.bind(app.stack);
+  try {
+    fake.override("get_vod_streams", { body: [film] });
+    app.stack.push(
+      section(app, "movies", {
+        open: (title) => movieDetail(app, title as Movie),
+      }),
+    );
+    await expectFocus("Tout");
+    press("up");
+    press("up");
+    press("up");
+    press("ok");
+    press("ok");
+    // Up from the first row of keys reaches the input; Left and Right stay in its text.
+    expect(press("up")).toBe(true);
+    const input = document.activeElement as HTMLInputElement;
+    expect(input.tagName).toBe("INPUT");
+    expect(input.getAttribute("aria-label")).toBe("Titre");
+    expect(press("left")).toBe(false);
+    expect(press("up")).toBe(false);
+    input.value = "lip";
+    input.dispatchEvent(new Event("input"));
+    expect(status()).toContain("1 titre trouvé.");
+    press("down");
+    expect(focused()).toBe("1");
+    // The remote keys keep editing the same value, Tout effacer included.
+    typePrefix("Effacer");
+    expect(input.value).toBe("li");
+    typePrefix("Tout effacer");
+    expect(input.value).toBe("");
+    expect(status()).toContain("Saisissez");
+    press("up");
+    expect(document.activeElement).toBe(input);
+    press("back");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(
+      "Saisir un mot ou une partie du titre",
+    );
+  } finally {
+    await fake.close();
+  }
+});

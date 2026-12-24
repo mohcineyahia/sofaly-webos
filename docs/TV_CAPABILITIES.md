@@ -107,3 +107,4 @@ Chromium's decoder byte counters stayed at 0 for every clip, including working o
 - Clips are tiny synthetic files; 4K HDR, high bitrates, long files and seeks deep into large MKV files are untested.
 - Behavior with the real server's files, HLS streams and cross-origin subtitle files is untested (M2/M4).
 - The probe report JSON stays local (`probe-results/`, ignored by Git); this document records its content.
+- Text entry from the system keyboard and the LG ThinQ phone app is unverified (M6, [#146](https://github.com/mohcineyahia/sofaly-webos/issues/146)). LG documents that the system keyboard opens when a text input has focus; Search's keyboard layer offers such an input, but the C5 behavior, the phone keyboard and how Back and Enter reach the app while the system keyboard shows are still to check.

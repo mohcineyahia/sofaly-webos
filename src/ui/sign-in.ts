@@ -29,21 +29,31 @@ function conceal(value: string): string {
 interface FieldEditor {
   label: string;
   concealed: boolean;
+  /**
+   * Shows the value in a real text input above the keys, which the TV's own keyboard and
+   * the LG ThinQ phone app can type into once it has focus. Never for a concealed value.
+   */
+  native?: boolean;
   get(): string;
   set(value: string): void;
 }
 
 /**
  * On-screen keyboard for one field, driven by arrows and OK. Edits apply as they are typed;
- * Back or "Terminé" closes the keyboard and returns focus to the field.
+ * Back or "Terminé" closes the keyboard and returns focus to the field. With `native`, Up
+ * from the first row of keys focuses the text input; Down returns to the keys.
  */
 export function keyboard(app: App, field: FieldEditor): Screen {
   const layer = element("section", "keyboard-layer");
   const panel = element("div", "keyboard");
   const label = element("p", "keyboard-label", field.label);
-  const preview = element("p", "keyboard-preview");
+  const native = field.native === true && !field.concealed;
+  const input = native ? element("input", "keyboard-preview") : null;
+  const preview = input ?? element("p", "keyboard-preview");
+  const entry = input ? element("div", "keyboard-entry") : preview;
+  if (input) entry.append(input);
   const grid = element("div", "keyboard-grid");
-  panel.append(label, preview, grid);
+  panel.append(label, entry, grid);
   layer.append(panel);
 
   let page: keyof typeof PAGES = "letters";
@@ -51,10 +61,25 @@ export function keyboard(app: App, field: FieldEditor): Screen {
   let rows: HTMLButtonElement[][] = [];
   let row = 0;
   let column = 0;
+  let onInput = false;
+
+  if (input) {
+    input.type = "text";
+    input.maxLength = MAX_LENGTH;
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.setAttribute("aria-label", field.label);
+    input.placeholder = "Clavier du téléviseur ou appli LG ThinQ";
+    // Typing from the TV's keyboard or a phone applies as it goes, like the keys.
+    input.addEventListener("input", () => field.set(input.value));
+    input.addEventListener("focus", () => (onInput = true));
+  }
 
   const refresh = () => {
     const value = field.get();
-    preview.textContent = field.concealed ? conceal(value) : value;
+    if (input) {
+      if (input.value !== value) input.value = value;
+    } else preview.textContent = field.concealed ? conceal(value) : value;
   };
   const type = (text: string) => {
     const value = field.get();
@@ -121,13 +146,29 @@ export function keyboard(app: App, field: FieldEditor): Screen {
   }
 
   function focus() {
+    if (onInput && input) {
+      input.focus();
+      return;
+    }
     row = Math.min(row, rows.length - 1);
     column = Math.min(column, rows[row].length - 1);
     rows[row][column].focus();
   }
 
   function move(rowDelta: number, columnDelta: number): boolean {
+    if (onInput) {
+      // Left and Right belong to the text being typed.
+      if (rowDelta <= 0) return false;
+      onInput = false;
+      focus();
+      return true;
+    }
     const nextRow = row + rowDelta;
+    if (nextRow < 0 && input) {
+      onInput = true;
+      focus();
+      return true;
+    }
     if (nextRow < 0 || nextRow >= rows.length) return false;
     if (rowDelta === 0) {
       const nextColumn = column + columnDelta;
@@ -145,6 +186,7 @@ export function keyboard(app: App, field: FieldEditor): Screen {
   }
 
   grid.addEventListener("focusin", (event) => {
+    onInput = false;
     rows.forEach((buttons, index) => {
       const found = buttons.indexOf(event.target as HTMLButtonElement);
       if (found >= 0) {
