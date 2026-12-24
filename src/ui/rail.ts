@@ -1,5 +1,5 @@
 import { nameContent } from "./names";
-import { FocusList } from "./stack";
+import { clippedLabel, FocusList } from "./stack";
 
 /** Where a rail lives, and where its entries lead. */
 export type Place = "home" | "movies" | "series";
@@ -155,10 +155,7 @@ export class Rail {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "rail-category focusable";
-      const label = document.createElement("span");
-      label.className = "label-clip";
-      label.append(...nameContent(text));
-      button.append(label);
+      button.append(clippedLabel(...nameContent(text)));
       button.addEventListener("click", () => apply(index));
       return button;
     });

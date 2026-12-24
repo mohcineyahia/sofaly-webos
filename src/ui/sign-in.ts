@@ -68,6 +68,10 @@ export function keyboard(app: App, field: FieldEditor): Screen {
     field.set(chars.join(""));
     refresh();
   };
+  const clear = () => {
+    field.set("");
+    refresh();
+  };
   const key = (text: string, onActivate: () => void, wide = false) => {
     const button = action(text, onActivate);
     button.className = `key focusable${wide ? " key-wide" : ""}`;
@@ -104,6 +108,7 @@ export function keyboard(app: App, field: FieldEditor): Screen {
       ),
       key("Espace", () => type(" "), true),
       key("Effacer", erase),
+      key("Tout effacer", clear),
       key("Terminé", () => app.stack.dismiss(screen)),
     ]);
     grid.replaceChildren(

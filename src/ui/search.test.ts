@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { expect, test, vi } from "vitest";
+import type { Movie } from "../api/catalog";
 import { detailFixture, expectFocus } from "./detail-fixture";
 import { home } from "./home";
 import { movieDetail } from "./movie";
@@ -18,6 +19,10 @@ function typePrefix(...labels: string[]) {
 }
 
 const focused = () => document.activeElement?.textContent;
+const focusedTitle = () =>
+  document.activeElement?.querySelector(".tile-label")?.textContent;
+const position = () =>
+  document.querySelector(".search-footer .caption")?.textContent;
 const status = () =>
   document.querySelector(".search .status-message")?.textContent;
 
@@ -70,8 +75,8 @@ test.each([false, true])(
       );
       press("left");
       for (const [result, detail, oppositeAction] of [
-        ["Film : |FR| Éclipse boréale", "Lire", "get_series"],
-        ["Série : |EN| Éclipse australe", "Bonus", "get_vod_streams"],
+        ["FR Éclipse boréale", "Lire", "get_series"],
+        ["EN Éclipse australe", "Bonus", "get_vod_streams"],
       ]) {
         const oppositeReads = fake.received(oppositeAction);
         // The Home menu leads to Films, then Séries.
@@ -94,7 +99,8 @@ test.each([false, true])(
         expect(status()).toContain("Aucun titre trouvé");
         expect(document.querySelector(".search small")).toBeNull();
         press("ok");
-        typePrefix("Effacer", "Effacer", "l", "i", "p", "Terminé");
+        // Clear all empties the query at once, whatever its length.
+        typePrefix("Effacer", "l", "Tout effacer", "l", "i", "p", "Terminé");
         expect(document.activeElement?.getAttribute("aria-label")).toBe(
           "Titre : lip",
         );
@@ -102,14 +108,15 @@ test.each([false, true])(
           document.activeElement?.querySelector(".label-clip")?.textContent,
         ).toBe("lip");
         press("down");
-        expect(focused()).toBe(result);
-        expect(status()).toContain("1–1 / 1");
+        expect(focusedTitle()).toBe(result);
+        expect(status()).toContain("1 titre trouvé.");
+        expect(position()).toBe("1 sur 1");
         if (categoryOnly)
           expect(status()).toContain("liste complète non confirmée");
         press("ok");
         await expectFocus(detail);
         press("back");
-        expect(focused()).toBe(result);
+        expect(focusedTitle()).toBe(result);
         press("back");
         expect(focused()).toBe("Recherche");
         press("back");
@@ -124,6 +131,114 @@ test.each([false, true])(
     }
   },
 );
+
+test("native focus on a passed result redraws the row so the poster shows", async () => {
+  const { app, fake } = await detailFixture();
+  const press = app.stack.handleKey.bind(app.stack);
+  try {
+    fake.override("get_vod_streams", {
+      body: [film, { ...film, stream_id: 16, name: "|FR| Éclipse totale" }],
+    });
+    fake.override("get_series", { body: [] });
+    app.stack.push(
+      home(app, {
+        openSection: (owner, kind) =>
+          section(owner, kind, {
+            open: (title: Title) => movieDetail(owner, title as Movie),
+          }),
+      }),
+    );
+    await vi.waitFor(() =>
+      expect(document.querySelector(".home-row")).not.toBeNull(),
+    );
+    press("left");
+    press("down");
+    press("ok");
+    await expectFocus("Tout");
+    press("up");
+    press("up");
+    press("up");
+    expect(focused()).toBe("Recherche");
+    press("ok");
+    press("ok");
+    typePrefix("l", "i", "p", "Terminé");
+    press("down");
+    press("right");
+    expect(position()).toBe("2 sur 2");
+    const passed = document.querySelector<HTMLElement>(
+      '.search .tile[data-index="0"]',
+    )!;
+    expect(passed.classList.contains("is-past")).toBe(true);
+    passed.focus();
+    expect(passed.classList.contains("is-past")).toBe(false);
+    expect(position()).toBe("1 sur 2");
+  } finally {
+    await fake.close();
+  }
+});
+
+test("returning to a result whose poster failed asks for no ambient artwork", async () => {
+  const broken = "https://art.invalid/broken.jpg";
+  const { app, fake } = await detailFixture();
+  const press = app.stack.handleKey.bind(app.stack);
+  const descriptor = Object.getOwnPropertyDescriptor(
+    HTMLImageElement.prototype,
+    "src",
+  )!;
+  const ambientLoads: string[] = [];
+  try {
+    fake.override("get_vod_streams", {
+      body: [
+        { ...film, stream_icon: broken },
+        { ...film, stream_id: 16, name: "|FR| Éclipse totale" },
+      ],
+    });
+    fake.override("get_series", { body: [] });
+    app.stack.push(
+      home(app, {
+        openSection: (owner, kind) =>
+          section(owner, kind, {
+            open: (title: Title) => movieDetail(owner, title as Movie),
+          }),
+      }),
+    );
+    await vi.waitFor(() =>
+      expect(document.querySelector(".home-row")).not.toBeNull(),
+    );
+    press("left");
+    press("down");
+    press("ok");
+    await expectFocus("Tout");
+    press("up");
+    press("up");
+    press("up");
+    press("ok");
+    press("ok");
+    typePrefix("l", "i", "p", "Terminé");
+    press("down");
+    document
+      .querySelector('.search .tile[data-index="0"] img')!
+      .dispatchEvent(new Event("error"));
+    press("right");
+    // Let the section underneath settle its own light first.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    // Tiles load lazily; the ambient light's offscreen image does not.
+    Object.defineProperty(HTMLImageElement.prototype, "src", {
+      ...descriptor,
+      set(this: HTMLImageElement, value: string) {
+        if (this.loading !== "lazy") ambientLoads.push(value);
+        descriptor.set!.call(this, value);
+      },
+    });
+    press("left");
+    expect(position()).toBe("1 sur 2");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(ambientLoads).not.toContain(broken);
+  } finally {
+    Object.defineProperty(HTMLImageElement.prototype, "src", descriptor);
+    await fake.close();
+  }
+});
 
 test("a failed retry removes the final ambiguous title from Search and the section", async () => {
   const { app, fake } = await detailFixture();
@@ -150,8 +265,11 @@ test("a failed retry removes the final ambiguous title from Search and the secti
     press("ok");
     press("ok");
     typePrefix("s", "Terminé");
+    // Retry sits under the status, above the results.
     press("down");
-    expect(focused()).toBe("Série : Série A");
+    expect(focused()).toBe("Réessayer le chargement");
+    press("down");
+    expect(focusedTitle()).toBe("Série A");
 
     fake.override("get_series", (id) => ({
       body:
@@ -162,13 +280,13 @@ test("a failed retry removes the final ambiguous title from Search and the secti
               { series_id: "2", name: "Série B" },
             ],
     }));
-    press("down");
+    press("up");
     press("ok");
     await vi.waitFor(() =>
       expect(status()).toBe("Le catalogue est indisponible."),
     );
     expect(document.querySelector(".search")?.textContent).not.toContain(
-      "Série : Série A",
+      "Série A",
     );
     press("back");
     expect(focused()).toBe("Recherche");
@@ -182,7 +300,7 @@ test("a failed retry removes the final ambiguous title from Search and the secti
 });
 
 test.each([false, true])(
-  "a retry preserves a result moved to another page while detail is open (%s)",
+  "a retry preserves a result moved along the row while detail is open (%s)",
   async (openDetail) => {
     const { app, fake } = await detailFixture();
     const press = app.stack.handleKey.bind(app.stack);
@@ -212,7 +330,8 @@ test.each([false, true])(
       press("ok");
       typePrefix("s", "Terminé");
       press("down");
-      expect(focused()).toBe("Série : Série A");
+      press("down");
+      expect(focusedTitle()).toBe("Série A");
       fake.override("get_series", {
         delayMs: 200,
         body: [
@@ -223,19 +342,20 @@ test.each([false, true])(
           category,
         ],
       });
-      press("down");
-      press("ok");
       press("up");
+      press("ok");
+      press("down");
       if (openDetail) {
         press("ok");
         await expectFocus("Bonus");
       }
-      await vi.waitFor(() => expect(status()).toContain("7–8 / 8"));
+      await vi.waitFor(() => expect(status()).toContain("8 titres trouvés."));
+      expect(position()).toBe("8 sur 8");
       if (openDetail) {
         expect(focused()).toBe("Bonus");
         press("back");
       }
-      expect(focused()).toBe("Série : Série A");
+      expect(focusedTitle()).toBe("Série A");
       press("back");
       expect(focused()).toBe("Recherche");
       press("right");
@@ -250,7 +370,17 @@ test.each([false, true])(
       expect(status()).not.toContain("n’ont pas pu être actualisées");
       press("ok");
       typePrefix("s", "Terminé");
-      expect(status()).toContain("1–6 / 8");
+      expect(status()).toContain("8 titres trouvés.");
+      expect(position()).toBe("1 sur 8");
+      press("down");
+      expect(press("left")).toBe(false);
+      expect(press("right")).toBe(true);
+      expect(position()).toBe("2 sur 8");
+      // The focused result is named once, under its poster; the footer only counts.
+      expect(focusedTitle()).toBeTruthy();
+      expect(document.querySelector(".search-footer")?.textContent).toBe(
+        "2 sur 8",
+      );
     } finally {
       await fake.close();
     }
