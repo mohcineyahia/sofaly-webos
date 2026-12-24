@@ -174,7 +174,8 @@ export interface NativeText {
   /** Sends the confirmed track again, for example after a seek. */
   reapply(): void;
   /**
-   * Sets the look of TV-drawn text, now if any may be on screen and after each activation.
+   * Sets the look of TV-drawn text: now if the TV confirmed that it is on, and after each
+   * activation.
    * Best effort: a refusal only shows in the diagnostic line.
    */
   style(wanted: NativeStyle): void;
@@ -218,6 +219,9 @@ export function nativeText(
   let callSequence = 0;
   let reapplied = 0;
   let look: NativeStyle | undefined;
+  let sentLook: NativeStyle | undefined;
+  /** What the TV confirmed, unlike `shown`: the look is only sent while its text is on. */
+  let confirmed: "off" | "on" | "stopping" = "off";
   /** How the TV answered each call of the latest styling. */
   let styled: { name: string; answer: string }[] = [];
   const pending = new Set<() => void>();
@@ -293,6 +297,7 @@ export function nativeText(
    */
   function applyStyle() {
     if (!look) return;
+    sentLook = look;
     const answers: typeof styled = [];
     styled = answers;
     const send = (
@@ -469,6 +474,7 @@ export function nativeText(
       if (!live()) return;
       note("activation", enabled);
       if (!enabled) return done?.(false);
+      confirmed = "on";
       applyStyle();
       later(() => {
         if (!other) return finish();
@@ -483,9 +489,19 @@ export function nativeText(
   /** Turns text off. It counts as off until the TV refuses the latest request. */
   function disable(done: (ok: boolean) => void) {
     off = true;
+    if (confirmed === "on") confirmed = "stopping";
     const run = generation;
     request("setSubtitleEnable", { enable: false }, (ok) => {
-      if (!ok && run === generation) off = false;
+      if (run === generation) {
+        if (ok) confirmed = "off";
+        else {
+          off = false;
+          if (confirmed === "stopping") {
+            confirmed = "on";
+            if (sentLook !== look) applyStyle();
+          }
+        }
+      }
       done(ok);
     });
   }
@@ -575,7 +591,7 @@ export function nativeText(
     },
     style(wanted) {
       look = wanted;
-      if (shown) applyStyle();
+      if (confirmed === "on") applyStyle();
     },
     retry() {
       if (!this.canRetry) return;

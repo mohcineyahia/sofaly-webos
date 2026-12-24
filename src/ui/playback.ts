@@ -1351,7 +1351,7 @@ export function playback(
           renderCaption();
           committed = true;
           confirm();
-          if (panel?.name === "timing") panel.refresh();
+          if (panel && !isChannel(panel.name)) panel.refresh();
           if (
             !readsText &&
             (choice?.kind === "native" || choice?.kind === "mkv") &&
@@ -1582,9 +1582,9 @@ export function playback(
         );
         const labels = distinctLabels(choices.map(subtitleLabel));
         info.textContent =
-          selectionMessage(name) ||
-          styleNote ||
-          textNote ||
+          [selectionMessage(name) || textNote, styleNote]
+            .filter(Boolean)
+            .join(" ") ||
           (subtitles ? subtitleLabel(subtitles, 0) : "Sous-titres désactivés");
         const off = trackOption(
           action("Désactiver", () => chooseText(null)),

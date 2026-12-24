@@ -2208,3 +2208,48 @@ test("a style that cannot be saved still applies to this playback and says so", 
   press("green");
   expect(status()).toBe("Sous-titres désactivés");
 });
+
+test("a dismissed subtitle failure does not hide that a style was not saved", async () => {
+  const url = `${fixture.fake.origin}/fixture/en.vtt`;
+  const { app, panel, press, until } = await playingAss(
+    () =>
+      vi.mocked(fetch).mock.calls.at(-1)![0] === url
+        ? new Response("no", { status: 500 })
+        : undefined,
+    undefined,
+    {
+      status: "listed",
+      eligible: [{ language: "en", format: "vtt", url }],
+      ineligible: 0,
+    },
+  );
+  await until(1.5);
+  press("green");
+  reach(press, "Anglais · fichier externe");
+  press("ok");
+  await until(12);
+  expect(focused()).toBe("Réessayer");
+  press("back");
+  vi.spyOn(app.storage, "setItem").mockImplementation(() => {
+    throw new Error("full");
+  });
+  reach(press, "Fond noir");
+  press("ok");
+  expect(panel()).toContain("changement impossible");
+  expect(panel()).toContain("mais non enregistré");
+});
+
+test("the size panel tells the TV's limit once a track still being confirmed is shown", async () => {
+  const { panel, press, until } = await playingAss();
+  await until(9);
+  press("green");
+  reach(press, "Anglais");
+  press("ok");
+  reach(press, "Taille");
+  press("ok");
+  expect(focused()).toBe("Moyenne");
+  expect(panel()).not.toContain("La TV affiche");
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(panel()).toContain("La TV affiche ces sous-titres");
+  expect(focused()).toBe("Moyenne");
+});

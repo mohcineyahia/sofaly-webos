@@ -594,3 +594,52 @@ test("the look follows every activation, and a TV that refuses it changes nothin
   expect(text.detail).toContain("dernier selectTrack ok");
   expect(text.detail).toContain("style TV [taille 1 attente, fond 0 attente]");
 });
+
+test("a look changed while the TV turns its text on or off waits for the answer", async () => {
+  vi.useFakeTimers();
+  const luna = fakeLuna((method) =>
+    method === "subscribe"
+      ? {
+          sourceInfo: {
+            programInfo: [{ subtitleTrackInfo: [{ language: "fr" }] }],
+          },
+        }
+      : method === "setSubtitleEnable"
+        ? undefined
+        : { returnValue: true },
+  );
+  const video = { mediaId: "_m10", currentTime: 0 } as HTMLVideoElement & {
+    mediaId?: string;
+  };
+  const text = nativeText(video, () => {}, luna.call);
+  const answer = (returnValue: boolean) =>
+    luna.listeners.get("setSubtitleEnable")?.({ returnValue });
+  text.style({ size: 0, background: 0 });
+  await vi.advanceTimersByTimeAsync(300);
+
+  let from = luna.calls.length;
+  const sizes = () =>
+    luna.calls
+      .slice(from)
+      .flatMap(({ body }) => ("fontSize" in body ? [body.fontSize] : []));
+  text.select(text.tracks[0], () => {});
+  text.style({ size: 1, background: 0 });
+  expect(sizes()).toEqual([]);
+  answer(true);
+  await vi.advanceTimersByTimeAsync(500);
+  expect(sizes()).toEqual([1]);
+
+  from = luna.calls.length;
+  text.select(null, () => {});
+  text.style({ size: 0, background: 0 });
+  expect(sizes()).toEqual([]);
+  // Refused: the TV still shows its text, which then takes the look chosen meanwhile.
+  answer(false);
+  expect(sizes()).toEqual([0]);
+
+  from = luna.calls.length;
+  text.select(null, () => {});
+  answer(true);
+  text.style({ size: 1, background: 0 });
+  expect(sizes()).toEqual([]);
+});
