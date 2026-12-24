@@ -24,6 +24,7 @@ This document supplements [the Sofaly specification](SPEC.md). It consolidates t
 | Owner decision | D4: normal playback should need no adjustment. Use guided steps of 0.1 or 0.5 seconds, bounded from -5 to +5 seconds inclusive, without wrapping. Preserve the offset across seeks and reset on a subtitle track change. Defer speech-based alignment beyond v1. |
 | Owner decision | M4 exception to L1/D4 (option A): when the web player exposes no embedded text, embedded subtitles drawn by the TV pipeline (`com.webos.media`) offer language choice and Off only, without offset. An eligible external file in the requested language comes first and keeps the offset. This unsupported API may be blocked by LG's ACG enforcement (March 2027); see `TV_CAPABILITIES.md`. |
 | Owner decision | M4.1: the TV pipeline omits lines of embedded ASS. For embedded ASS and SSA only, Sofaly reads the text from the MKV during playback and draws it itself as plain text, with the full D4 offset. SRT and other formats stay with the TV pipeline. One subtitle request at a time, never repeated automatically, except once after a `429` that names a short wait; the first refusal returns the track to the TV with a notice. |
+| Assumed | Change to M4.1 after a TV retest, to be confirmed by the owner: once a track is known to be ASS or SSA, the TV never draws it, even after the reading stops. The lines already read stay, with a notice. This replaces the return to the TV above, except while the format is unknown. |
 | Owner decision | The fixtures, measurement tolerances, defaults, remote mapping, catalog budgets, resume rules and delivery safeguards in sections 1-5 are acceptance criteria, not measurements. |
 | Assumed | The synthetic fixtures isolate each behavior. Success with them does not establish compatibility with personal titles or the provider. |
 | Unresolved | Actual runtime, remote events, media capabilities, provider contracts, device storage and supported renewal mechanism. Establish each separately under E2. |
@@ -58,10 +59,10 @@ A subtitle pass never compensates for failed audio switching. A local renderer n
 | Jump forward, then back | The right lines resume near the new position. |
 | Video during ten minutes of reading | No interruption caused by the subtitle requests, and the lines go on for the whole ten minutes. |
 | Pause | No subtitle request while paused (checked on PC with the fake server). |
-| Refused or unexpected answer | Reading stops, the TV's text is **seen** again on the screen, the notice offers Réessayer and Retour, and no further request is sent by itself. The PC only checks the commands; the TV answering `ok` does not prove that text is visible. |
+| Refused or unexpected answer | Reading stops and no further request is sent by itself. The lines already read are still shown, the TV's text stays off (`texte TV jamais activé`), and the notice leads to Réessayer and Retour. |
 | A title whose embedded track is SRT | `intégré (TV)` once its format is known, with every line shown. |
 
-A refusal that correctly returns to the TV is a safe result, not a subtitle pass: the TV may still omit lines.
+A refusal that correctly stops the reading is a safe result, not a subtitle pass: the lines not read yet are missing until the viewer chooses Réessayer.
 
 **Platform boundary.** [LG's webOS TV 25 format list](https://webostv.developer.lge.com/develop/specifications/video-audio-250#subtitle-format) and [developer forum clarification](https://forum.webostv.developer.lge.com/t/subtitles-and-native-player/27908) identify external WebVTT as the officially supported app subtitle format. Treat embedded access and local SRT handling as separate capabilities to investigate, not consequences of MKV video playback.
 
