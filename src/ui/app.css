@@ -146,9 +146,15 @@
 }
 
 .account > .caption,
+.language-settings > .caption,
 .sign-in > .caption {
   margin-bottom: var(--space-3);
   font-size: var(--font-body);
+}
+
+.language-settings > .caption {
+  max-width: 1040px;
+  line-height: 1.45;
 }
 
 .account-actions {
@@ -166,11 +172,39 @@
 }
 
 .language-settings .status-message {
-  margin-bottom: var(--space-4);
+  margin-bottom: var(--space-3);
   font-size: var(--font-caption);
 }
 
-.language-settings .action:last-child {
+/* A setting row: its name on the left, its value and a chevron on the right; OK opens a sheet. */
+.language-settings .setting-row {
+  gap: var(--space-4);
+  min-width: 800px;
+}
+
+.setting-value {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+  color: var(--color-text-muted);
+  font-weight: 500;
+}
+
+.setting-value::after {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border: solid currentColor;
+  border-width: 3px 3px 0 0;
+  transform: rotate(45deg);
+}
+
+.action:focus .setting-value {
+  color: inherit;
+}
+
+.language-settings .language-save {
   margin-top: var(--space-3);
   min-width: 0;
 }
@@ -435,6 +469,93 @@
   display: flex;
   gap: var(--space-2);
   margin-top: var(--space-3);
+}
+/*
+ * Sheets: a list of choices on the right edge, full height, like the player's track
+ * panels. The current value carries a terracotta check, the list scrolls one step at a
+ * time (`FocusList.scroller`) and its halo is tighter so the scrolling edge never cuts it.
+ */
+.sheet-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: flex-end;
+  background: rgb(var(--scrim) / 55%);
+}
+
+.sheet-layer[hidden] {
+  display: none;
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 640px;
+  min-height: 0;
+  box-sizing: border-box;
+  margin: var(--layout-margin);
+  padding: var(--space-4) var(--space-4) var(--space-3);
+  border-radius: var(--radius-l);
+  background: var(--color-surface);
+  animation: rise var(--duration-slow) var(--ease-out) both;
+}
+
+.sheet h2 {
+  margin: 0;
+  font-size: var(--font-heading);
+  font-weight: 650;
+  letter-spacing: var(--tracking-title);
+}
+
+.sheet-list {
+  --focus-glow: var(--focus-ring), 0 0 14px 2px rgb(212 168 87 / 30%);
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: 0;
+  margin: 0 calc(-1 * var(--space-4));
+  padding: var(--space-3) var(--space-4);
+  overflow-y: auto;
+  scroll-behavior: smooth;
+}
+
+.sheet-list .action {
+  --focus-radius: var(--radius);
+  --focus-scale: 1.02;
+  flex: none;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 64px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius);
+  background: transparent;
+  font-weight: 500;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.sheet-list .action:focus {
+  background: var(--color-text);
+}
+
+.sheet-list .action[aria-pressed="true"] {
+  font-weight: 650;
+}
+
+/* The check sits on ::before (::after carries the focus ring), moved to the row's end. */
+.sheet-list .action[aria-pressed="true"]::before {
+  content: "";
+  order: 2;
+  flex: none;
+  width: 10px;
+  height: 20px;
+  margin: -6px 6px 0 auto;
+  border: solid var(--color-accent);
+  border-width: 0 4px 4px 0;
+  transform: rotate(45deg);
 }
 
 /*
