@@ -17,7 +17,11 @@ interface Setting<T extends Value> {
   set(value: T): void;
 }
 
-const audioOptions = Object.keys(LANGUAGES) as Language[];
+/**
+ * The defaults offered. The store still reads any language saved from the wider list
+ * before M5; the row shows it as-is until the viewer picks one of these.
+ */
+const audioOptions: readonly Language[] = ["fr", "en"];
 const subtitleOptions: readonly Value[] = ["off", ...audioOptions];
 let sheets = 0;
 

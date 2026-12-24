@@ -6,7 +6,7 @@ import {
   type FakeXtream,
 } from "../../scripts/fake-xtream.mjs";
 import { replaceAccount, scopeKey } from "../store/account";
-import { readLanguages } from "../store/languages";
+import { readLanguages, saveLanguages } from "../store/languages";
 import { MemoryStorage } from "../store/memory-storage";
 import type { Key } from "./keys";
 import { startShell } from "./shell";
@@ -138,14 +138,49 @@ test("language defaults are picked in a sheet, saved explicitly, and Back discar
   await settleHome();
   openLanguages();
   expect(value()).toBe("Anglais");
-  press("ok", "down", "ok");
-  expect(value()).toBe("Espagnol");
+  press("ok", "up", "ok");
+  expect(value()).toBe("Français");
   press("back");
   expect(focused()).toBe("Langues");
   press("ok");
   expect(value()).toBe("Anglais");
   press("down");
   expect(value()).toBe("Français");
+});
+
+test("only French and English are offered, and a language saved from the older list shows as-is until changed", async () => {
+  const { app, storage, press } = await signedIn();
+  const scope = app.account!.scope;
+  saveLanguages(storage, scope, { audio: "es", subtitles: "de" });
+  const value = () =>
+    document.activeElement?.querySelector(".setting-value")?.textContent;
+  const options = () =>
+    [...document.querySelectorAll(".sheet-list .action")].map(
+      (option) => option.textContent,
+    );
+  await settleHome();
+  press("left", "down", "down", "down", "down", "ok");
+  expect(value()).toBe("Espagnol");
+  press("ok");
+  expect(options()).toEqual(["Français", "Anglais"]);
+  expect(document.querySelector('.sheet-list [aria-pressed="true"]')).toBe(
+    null,
+  );
+  expect(focused()).toBe("Français");
+  press("back");
+  expect(value()).toBe("Espagnol");
+  press("down");
+  expect(value()).toBe("Allemand");
+  press("ok");
+  expect(options()).toEqual(["Désactivés", "Français", "Anglais"]);
+  press("down", "down", "ok");
+  expect(value()).toBe("Anglais");
+  press("down", "ok");
+  expect(focused()).toBe("Langues");
+  expect(readLanguages(storage, scope).value).toEqual({
+    audio: "es",
+    subtitles: "en",
+  });
 });
 function snapshot(storage: MemoryStorage) {
   const entries: Record<string, string | null> = {};
