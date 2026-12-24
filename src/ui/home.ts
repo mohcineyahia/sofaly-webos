@@ -68,6 +68,7 @@ const TOP = 128;
 const STATUS_HEIGHT = 400;
 const ROW_HEIGHT = 450;
 const ROW_STRIDE = 480;
+const ROW_NOTE_EXTRA = 40;
 const NOTICE_HEIGHT = 160;
 const NOTICE_STRIDE = 200;
 /** A line below the focus shows only when at least this much of it fits on screen. */
@@ -453,6 +454,7 @@ export function home(app: App, options: HomeOptions = {}): Screen {
             },
             missing,
           }),
+          personal.titles.some(({ note }) => note) ? ROW_NOTE_EXTRA : 0,
         ),
       );
     }
@@ -517,12 +519,12 @@ export function home(app: App, options: HomeOptions = {}): Screen {
     };
   }
 
-  function rowLine(row: PosterRow): Line {
+  function rowLine(row: PosterRow, extra = 0): Line {
     return {
       key: row.key,
       element: row.element,
-      height: ROW_HEIGHT,
-      stride: ROW_STRIDE,
+      height: ROW_HEIGHT + extra,
+      stride: ROW_STRIDE + extra,
       focus: () => row.focus(),
       move: (step) => row.move(step),
       row,
