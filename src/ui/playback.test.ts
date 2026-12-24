@@ -163,6 +163,13 @@ function stubPalm(
   return sent;
 }
 
+/** The default look asked of the TV each time its text is turned on. */
+const LOOK = [
+  { mediaId: "_media", fontSize: 0 },
+  { mediaId: "_media", bgColor: "black" },
+  { mediaId: "_media", bgOpacity: 219 },
+];
+
 test("embedded text hidden from the web falls back to the TV pipeline without offset", async () => {
   const sent = stubPalm();
   const { press, video } = mounted([track("fr", "FR", true)], {
@@ -177,6 +184,9 @@ test("embedded text hidden from the web falls back to the TV pipeline without of
     "luna://com.webos.media/subscribe",
     "luna://com.webos.media/unsubscribe",
     "luna://com.webos.media/setSubtitleEnable",
+    "luna://com.webos.media/setSubtitleFontSize",
+    "luna://com.webos.media/setSubtitleBackgroundColor",
+    "luna://com.webos.media/setSubtitleBackgroundOpacity",
   ]);
   await vi.advanceTimersByTimeAsync(500);
   expect(sent.map(({ uri, body }) => [uri, body])).toEqual([
@@ -189,6 +199,9 @@ test("embedded text hidden from the web falls back to the TV pipeline without of
       "luna://com.webos.media/setSubtitleEnable",
       { mediaId: "_media", enable: true },
     ],
+    ["luna://com.webos.media/setSubtitleFontSize", LOOK[0]],
+    ["luna://com.webos.media/setSubtitleBackgroundColor", LOOK[1]],
+    ["luna://com.webos.media/setSubtitleBackgroundOpacity", LOOK[2]],
     [
       "luna://com.webos.media/selectTrack",
       { mediaId: "_media", type: "text", index: 1 },
@@ -213,6 +226,7 @@ test("embedded text hidden from the web falls back to the TV pipeline without of
   await vi.advanceTimersByTimeAsync(2000);
   expect(sent.slice(reapplied).map(({ body }) => body)).toEqual([
     { mediaId: "_media", enable: true },
+    ...LOOK,
   ]);
   press("yellow");
   expect(document.querySelector(".player-panel")?.textContent).toContain(
@@ -223,7 +237,7 @@ test("embedded text hidden from the web falls back to the TV pipeline without of
   const panel = () => document.querySelector(".player-panel")?.textContent;
   expect(panel()).toContain("intégré (TV)");
   expect(panel()).toContain(
-    "natif pistes 2 [eng, fre/srt] champs language,codec +1 autres · texte TV activé · abonnement fermé · messages 1 · dernier setSubtitleEnable ok 0:10 · réapplications 1 · sauts non demandés 2",
+    "natif pistes 2 [eng, fre/srt] champs language,codec +1 autres · texte TV activé · abonnement fermé · messages 1 · dernier setSubtitleEnable ok 0:10 · réapplications 1 · style TV [taille 0 ok, noir ok, fond 219 ok] · sauts non demandés 2",
   );
   expect(focused()).toBe("Français · intégré (TV)");
   const focusedButton = document.activeElement;
@@ -293,10 +307,12 @@ async function playingAss(
 
 const SHOW_EN = [
   { mediaId: "_media", enable: true },
+  ...LOOK,
   { mediaId: "_media", type: "text", index: 0 },
 ];
 const SHOW_FR = [
   { mediaId: "_media", enable: true },
+  ...LOOK,
   { mediaId: "_media", type: "text", index: 1 },
 ];
 const HIDE = { mediaId: "_media", enable: false };
@@ -442,7 +458,7 @@ test("a track in another format goes to the TV once the file tells, and is not e
   expect(focused()).toBe("Français · intégré (TV)");
   press("ok");
   await vi.advanceTimersByTimeAsync(5000);
-  expect(commands().slice(4)).toEqual([HIDE]);
+  expect(commands().slice(2 * SHOW_EN.length)).toEqual([HIDE]);
   expect(focused()).toBe("Français · intégré (Sofaly)");
   expect(panel()).toMatch(/texte TV coupé · .*dernier setSubtitleEnable ok/);
 });
@@ -854,7 +870,12 @@ test("an unusable external file leaves the TV-drawn track on screen", async () =
   await vi.advanceTimersByTimeAsync(50);
   Object.assign(video, { mediaId: "_media" });
   await vi.advanceTimersByTimeAsync(800);
-  expect(sent).toHaveLength(4);
+  const settled = sent.length;
+  expect(sent.at(-1)?.body).toEqual({
+    mediaId: "_media",
+    type: "text",
+    index: 1,
+  });
   press("green");
   expect(focused()).toBe("Français · intégré (TV)");
   press("up");
@@ -862,7 +883,7 @@ test("an unusable external file leaves the TV-drawn track on screen", async () =
   expect(focused()).toBe("Anglais · fichier externe");
   press("ok");
   await vi.advanceTimersByTimeAsync(0);
-  expect(sent).toHaveLength(4);
+  expect(sent).toHaveLength(settled);
   expect(document.querySelector(".player-panel")?.textContent).toContain(
     "changement impossible",
   );
@@ -2090,4 +2111,100 @@ test("Back from the timing returns to the subtitle list the viewer had, past a d
   expect(panel()).toContain("Gauche : trop tard");
   press("back");
   expect(focused()).toMatch(/^Décalage/);
+});
+
+/** Moves to an entry of the open panel by its label. */
+function reach(press: (key: "up" | "down") => unknown, label: string) {
+  for (let i = 0; i < 12; i++) press("up");
+  for (let i = 0; i < 12 && !focused()?.startsWith(label); i++) press("down");
+  expect(focused()).toContain(label);
+}
+
+test("size and background restyle Sofaly's text at once, are kept for the next title, and never wake the TV's text", async () => {
+  const { app, caption, commands, press, screen, until } = await playingAss();
+  await until(9);
+  expect(caption().textContent).toBe("L2");
+  expect(caption().className).toBe("player-caption is-medium");
+
+  press("green");
+  reach(press, "Taille");
+  expect(focused()).toBe("TailleMoyenne");
+  press("ok");
+  expect(document.querySelector(".player-panel h2")?.textContent).toBe(
+    "Taille",
+  );
+  expect(focused()).toBe("Moyenne");
+  press("down");
+  press("ok");
+  expect(caption().className).toBe("player-caption is-large");
+  expect(focused()).toBe("Grande");
+  expect(document.activeElement?.getAttribute("aria-pressed")).toBe("true");
+  press("back");
+  expect(focused()).toBe("TailleGrande");
+
+  press("down");
+  expect(focused()).toBe("Fond noirActivé");
+  press("ok");
+  expect(focused()).toBe("Fond noirDésactivé");
+  expect(document.activeElement?.getAttribute("aria-checked")).toBe("false");
+  expect(caption().className).toBe("player-caption is-large is-bare");
+  expect(caption().textContent).toBe("L2");
+  await until(20);
+  expect(commands()).toEqual([]);
+
+  press("back");
+  app.stack.dismiss(screen);
+  const next = mounted([track("fr", "FR", true)]);
+  expect(next.caption().className).toBe("player-caption is-large is-bare");
+});
+
+test("size and background go to the TV while it draws the text, which says where they stop", async () => {
+  const { commands, panel, press } = await playingAss(
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    "en",
+  );
+  await vi.advanceTimersByTimeAsync(5000);
+  const before = commands().length;
+  expect(commands()).toEqual(SHOW_EN);
+  press("green");
+  reach(press, "Taille");
+  press("ok");
+  expect(panel()).toContain("Petite et Moyenne y ont la même taille");
+  press("down");
+  press("ok");
+  press("back");
+  press("down");
+  press("ok");
+  expect(commands().slice(before)).toEqual([
+    { mediaId: "_media", fontSize: 1 },
+    LOOK[1],
+    LOOK[2],
+    { mediaId: "_media", fontSize: 1 },
+    { mediaId: "_media", bgOpacity: 0 },
+  ]);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(panel()).toContain("style TV [taille 1 ok, fond 0 ok]");
+});
+
+test("a style that cannot be saved still applies to this playback and says so", async () => {
+  const { app, caption, press } = mounted([track("fr", "FR", true)]);
+  await vi.advanceTimersByTimeAsync(50);
+  vi.spyOn(app.storage, "setItem").mockImplementation(() => {
+    throw new Error("full");
+  });
+  press("green");
+  reach(press, "Fond noir");
+  press("ok");
+  expect(caption().className).toBe("player-caption is-medium is-bare");
+  const status = () =>
+    document.querySelector('.player-panel [role="status"]')?.textContent;
+  expect(status()).toBe(
+    "Réglage appliqué à cette lecture, mais non enregistré.",
+  );
+  press("back");
+  press("green");
+  expect(status()).toBe("Sous-titres désactivés");
 });

@@ -31,6 +31,13 @@ import {
   type NativeTextTrack,
 } from "../player/native-text";
 import { LANGUAGES, readLanguages } from "../store/languages";
+import {
+  readSubtitleStyle,
+  saveSubtitleStyle,
+  SUBTITLE_SIZES,
+  type SubtitleSize,
+  type SubtitleStyle,
+} from "../store/subtitle-style";
 import type { App } from "./app";
 import { toKey } from "./keys";
 import { action, FocusList, followFocus, type Screen } from "./stack";
@@ -44,7 +51,9 @@ interface Playable {
 }
 
 type Channel = "audio" | "subtitles";
-type PanelName = Channel | "timing";
+/** Panels opened from an entry of Subtitles; Back returns to that entry. */
+type SubtitleSetting = "timing" | "size";
+type PanelName = Channel | SubtitleSetting;
 type AudioIdentity = Pick<AudioTrack, "language" | "label" | "kind">;
 type Selection = {
   label: string;
@@ -57,7 +66,23 @@ type Selection = {
   quiet?: boolean;
 };
 
-const NAMES = { audio: "Audio", subtitles: "Sous-titres", timing: "Décalage" };
+const NAMES = {
+  audio: "Audio",
+  subtitles: "Sous-titres",
+  timing: "Décalage",
+  size: "Taille",
+};
+/**
+ * The TV's own size step for each choice, nearest to the caption sizes in player.css. Its
+ * smallest one is already as large as Sofaly's medium, so Small cannot go below it.
+ */
+const TV_SIZES: Record<SubtitleSize, number> = {
+  small: 0,
+  medium: 0,
+  large: 1,
+};
+/** As dark as the box of Sofaly's own captions: 86 % of 255. */
+const TV_BACKGROUND = 219;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 /** Play/Pause as a pictogram: two bars while playing, a triangle while paused. */
@@ -157,6 +182,10 @@ function tvIndex(choice: SubtitleChoice | null) {
     : undefined;
 }
 
+function isChannel(name: PanelName): name is Channel {
+  return name === "audio" || name === "subtitles";
+}
+
 function sameSubtitle(a: SubtitleChoice | null, b: SubtitleChoice | null) {
   if (a?.kind === "embedded" && b?.kind === "embedded")
     return a.track === b.track;
@@ -187,7 +216,6 @@ export function playback(
   video.muted = true;
   video.setAttribute("aria-label", item.title);
   const caption = document.createElement("p");
-  caption.className = "player-caption";
   caption.hidden = true;
   const notice = document.createElement("p");
   notice.className = "player-notice";
@@ -294,6 +322,8 @@ export function playback(
     if (subtitles?.kind === "native" && updates.subtitles?.state !== "pending")
       native?.reapply();
   }
+  let style = readSubtitleStyle(app.storage, scope);
+  let styleNote = "";
   let native: NativeText | undefined;
   let reader: MkvText | undefined;
   const inventory = new AbortController();
@@ -309,6 +339,25 @@ export function playback(
         detail?: () => void;
       }
     | undefined;
+
+  /** One look for both kinds of text: Sofaly's caption, and the TV's as far as it obeys. */
+  function applyStyle() {
+    caption.className = `player-caption is-${style.size}${style.background ? "" : " is-bare"}`;
+    native?.style({
+      size: TV_SIZES[style.size],
+      background: style.background ? TV_BACKGROUND : 0,
+    });
+  }
+  applyStyle();
+
+  function changeStyle(change: Partial<SubtitleStyle>) {
+    style = { ...style, ...change };
+    styleNote = saveSubtitleStyle(app.storage, scope, style)
+      ? ""
+      : "Réglage appliqué à cette lecture, mais non enregistré.";
+    applyStyle();
+    panel?.refresh(true);
+  }
 
   const playPause = action("", togglePause);
   playPause.classList.add("player-toggle");
@@ -447,6 +496,7 @@ export function playback(
     native = nativeText(video, onNativeTracks, undefined, () => {
       if (panel?.name === "subtitles") panel.detail?.();
     });
+    applyStyle();
   }
 
   /** Shows the chrome, focused on Play/Pause or on the timeline, and restarts its hide delay. */
@@ -1378,12 +1428,13 @@ export function playback(
   }
 
   /**
-   * Opens a panel. Timing opened `from` Subtitles goes back there on Back, and Subtitles
-   * reopened `from` Timing starts on its timing entry; the round trip carries the failure
-   * the viewer already `dismissed` there, so it does not take over again.
+   * Opens a panel. A setting opened `from` Subtitles goes back there on Back, and Subtitles
+   * reopened `from` a setting starts on its entry; the round trip carries the failure the
+   * viewer already `dismissed` there, so it does not take over again.
    */
   function openPanel(name: PanelName, from?: PanelName, dismissed?: Selection) {
     if (panel || phase !== "ready") return;
+    if (!from) styleNote = "";
     const layer = document.createElement("section");
     layer.className = "player-panel-layer";
     const content = document.createElement("div");
@@ -1425,7 +1476,9 @@ export function playback(
       | "preferred"
       | "native-retry"
       | "retry"
-      | "timing"
+      | SubtitleSetting
+      | "background"
+      | SubtitleSize
       | "back";
     const trackOptions = new WeakMap<HTMLElement, TrackOption>();
     const trackOption = (button: HTMLButtonElement, key: TrackOption) => {
@@ -1436,18 +1489,39 @@ export function playback(
     const leave = () => app.stack.dismiss(layerScreen);
     const goBack = () => {
       leave();
-      if (name === "timing" && from === "subtitles")
-        openPanel("subtitles", "timing", errorDismissed);
+      if (!isChannel(name) && from === "subtitles")
+        openPanel("subtitles", name, errorDismissed);
     };
     let first = true;
     let adjustment = false;
     let errorDismissed = dismissed;
     const hideError = () => {
-      if (name !== "timing") errorDismissed = updates[name];
+      if (isChannel(name)) errorDismissed = updates[name];
       list.items = [];
       list.index = 0;
       refresh(true);
     };
+
+    const withValue = (button: HTMLButtonElement, text: string) => {
+      if (!text) return button;
+      const value = document.createElement("span");
+      value.className = "player-panel-value";
+      value.textContent = text;
+      button.append(value);
+      return button;
+    };
+    /** An entry of Subtitles showing its value, which opens its own panel on OK. */
+    const setting = (key: SubtitleSetting, value: string) =>
+      withValue(
+        trackOption(
+          action(NAMES[key], () => {
+            leave();
+            openPanel(key, "subtitles", errorDismissed);
+          }),
+          key,
+        ),
+        value,
+      );
 
     function adjust(delta: number) {
       if (!subtitles) return false;
@@ -1461,7 +1535,7 @@ export function playback(
 
     function refresh(forceFocus = false) {
       if (!app.stack.isTop(layerScreen)) return;
-      const selection = name === "timing" ? undefined : updates[name];
+      const selection = isChannel(name) ? updates[name] : undefined;
       const troublesome =
         selection &&
         selection.state !== "pending" &&
@@ -1469,8 +1543,8 @@ export function playback(
       const clock = `${offset > 0 ? "+" : ""}${(offset / 10).toFixed(1).replace(".", ",")} s`;
       const next: HTMLButtonElement[] = [];
       const previousOption =
-        first && from === "timing"
-          ? "timing"
+        first && from && !isChannel(from)
+          ? from
           : list.current && trackOptions.get(list.current);
       let activeIndex = -1;
       adjustment = false;
@@ -1509,6 +1583,7 @@ export function playback(
         const labels = distinctLabels(choices.map(subtitleLabel));
         info.textContent =
           selectionMessage(name) ||
+          styleNote ||
           textNote ||
           (subtitles ? subtitleLabel(subtitles, 0) : "Sous-titres désactivés");
         const off = trackOption(
@@ -1551,21 +1626,38 @@ export function playback(
               "native-retry",
             ),
           );
-        // The timing of the text lives here, after the tracks it applies to.
-        const timing = trackOption(
-          action(NAMES.timing, () => {
-            leave();
-            openPanel("timing", "subtitles", errorDismissed);
-          }),
-          "timing",
+        // The timing and the look of the text live here, after the tracks they apply to.
+        const background = trackOption(
+          action("Fond noir", () =>
+            changeStyle({ background: !style.background }),
+          ),
+          "background",
         );
-        if (subtitles && subtitles.kind !== "native") {
-          const value = document.createElement("span");
-          value.className = "player-panel-value";
-          value.textContent = clock;
-          timing.append(value);
+        background.setAttribute("role", "switch");
+        background.setAttribute("aria-checked", String(style.background));
+        next.push(
+          setting(
+            "timing",
+            subtitles && subtitles.kind !== "native" ? clock : "",
+          ),
+          setting("size", SUBTITLE_SIZES[style.size]),
+          withValue(background, style.background ? "Activé" : "Désactivé"),
+        );
+      } else if (name === "size") {
+        info.textContent =
+          styleNote ||
+          (subtitles?.kind === "native"
+            ? "La TV affiche ces sous-titres : Petite et Moyenne y ont la même taille."
+            : "");
+        for (const size of Object.keys(SUBTITLE_SIZES) as SubtitleSize[]) {
+          const button = trackOption(
+            action(SUBTITLE_SIZES[size], () => changeStyle({ size })),
+            size,
+          );
+          button.setAttribute("aria-pressed", String(size === style.size));
+          if (size === style.size) activeIndex = next.length;
+          next.push(button);
         }
-        next.push(timing);
       } else if (subtitles?.kind === "native") {
         info.textContent =
           "Le décalage n’est pas disponible pour les sous-titres intégrés affichés par la TV.";
@@ -1593,7 +1685,7 @@ export function playback(
       }
       if (!troublesome && !adjustment) {
         const back = action("Retour", goBack);
-        next.push(name === "timing" ? back : trackOption(back, "back"));
+        next.push(isChannel(name) ? trackOption(back, "back") : back);
       }
       const restore =
         first || forceFocus || buttons.contains(document.activeElement);
@@ -1626,11 +1718,11 @@ export function playback(
             list.index === 1 &&
             adjust(key === "left" ? -step : step)
           );
-        if (key === "back" && name === "timing" && from === "subtitles") {
+        if (key === "back" && !isChannel(name) && from === "subtitles") {
           goBack();
           return true;
         }
-        if (key === "back" && name !== "timing") {
+        if (key === "back" && isChannel(name)) {
           const selection = updates[name];
           if (
             selection &&

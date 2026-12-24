@@ -15,6 +15,7 @@ Audio and subtitles reportedly work on another device. PC simulations can check 
 - Play and pause. Move a jump target 10 s per press, faster while the key is held, stopping at the seekable limits; seek once when the presses stop. Never scan continuously (U3).
 - Select audio and subtitles independently, with an Off option for subtitles.
 - Adjust subtitle timing in steps of 0.1 or 0.5 seconds, bounded from -5 to +5 seconds.
+- Choose one subtitle look for every title: small, medium or large text, with or without a black background.
 - Save preferred audio and subtitle languages and resume previously watched content.
 - Support the remote's directional, OK, Back and color buttons. Provide an ordinary-key alternative to every color shortcut.
 
@@ -74,6 +75,8 @@ Investigate `HTMLMediaElement.audioTracks` and native `textTracks` on the C5 in 
 Honor **Off**. Otherwise, match the requested subtitle language first and prefer usable embedded text in that language. If none qualifies, the only fallback is to automatically select an eligible external file already available in that language for the same title and cut (L1, L2 and C2). Identify the source and show one synchronized layer that the viewer can select, adjust and turn off. Never download subtitles or use a third-party subtitle service.
 
 On the C5, embedded subtitles of MKV files do not reach `textTracks`; the TV pipeline draws them, without offset. It omits lines of embedded ASS. For ASS and SSA only (owner decision, M4.1), Sofaly therefore reads the text from the playing MKV itself: a few long ranged requests on the same stream address, one at a time, each covering up to five minutes ahead of playback, located with the file's own index. The video in those stretches is received again and dropped, because the provider refused one small request per line; this roughly doubles the data of such a title. It draws plain text in the same layer as external files, with the offset. The TV's text stays off while Sofaly examines or reads such a track, because the TV keeps drawing for a while after being told to stop. The account may allow only one connection, so the first refusal or unexpected answer, or a video that freezes, ends the reading, with a notice. Once the file has said that the track is ASS or SSA, the TV never draws it, even then: the lines already read stay, and the viewer may choose Réessayer. A track whose format is still unknown is given to the TV. Only a `429` naming a wait of at most 60 seconds is retried, once per playback, and an answer cut on the way is continued from there at the usual pace, unless this is the third cut within a minute. This is not a download from another source: no other address is used. Details and limits are in [TV capabilities](TV_CAPABILITIES.md).
+
+One subtitle look applies to every title and is kept per account on the TV (M6): Petite, Moyenne or Grande, and a black background on or off. The defaults are Moyenne and on. Text drawn by Sofaly always follows it. Text drawn by the TV receives the same request, best effort: the TV cannot draw smaller than Moyenne, and a refusal leaves its own look without touching the subtitles. Unlike the offset, the look is not reset at each playback.
 
 ## TV constraints
 
