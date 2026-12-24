@@ -47,7 +47,7 @@ Every focusable control carries the `focusable` class. A focused element lifts w
 
 ## Typography
 
-Sofaly bundles **Geist** (variable, Latin subset, SIL Open Font License, see `src/ui/fonts/OFL.txt`), inlined in the stylesheet so the package keeps one script and one stylesheet. It falls back to LG's UI font, then the platform sans-serif. Titles use tight negative tracking (`--tracking-title`, `--tracking-tight` for display sizes); numbers use tabular figures so times do not jitter.
+Sofaly bundles **Geist** (variable, Latin subset, SIL Open Font License), inlined in the stylesheet so the package keeps one script and one stylesheet. Its license ships with the app as `fonts/OFL.txt` (from `public/fonts/OFL.txt`). It falls back to LG's UI font, then the platform sans-serif. Titles use tight negative tracking (`--tracking-title`, `--tracking-tight` for display sizes); numbers use tabular figures so times do not jitter.
 
 ## Imagery
 

@@ -57,10 +57,7 @@
   font-weight: 600;
   line-height: 1.2;
   cursor: pointer;
-  transition:
-    transform var(--duration) var(--ease-out),
-    background-color var(--duration-fast) linear,
-    color var(--duration-fast) linear;
+  transition: transform var(--duration) var(--ease-out);
 }
 
 .action:focus {
@@ -198,9 +195,7 @@
   color: var(--color-text);
   font: inherit;
   text-align: left;
-  transition:
-    transform var(--duration) var(--ease-out),
-    background-color var(--duration-fast) linear;
+  transition: transform var(--duration) var(--ease-out);
 }
 
 .field:focus {
@@ -312,10 +307,7 @@
   color: var(--color-text);
   font: inherit;
   font-weight: 500;
-  transition:
-    transform var(--duration) var(--ease-out),
-    background-color var(--duration-fast) linear,
-    color var(--duration-fast) linear;
+  transition: transform var(--duration) var(--ease-out);
 }
 
 .key:focus {

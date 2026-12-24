@@ -56,7 +56,7 @@ export function search(
         get: () => query,
         set(value) {
           query = value;
-          field.textContent = value || titleLabel;
+          field.replaceChildren(clippedLabel(value || titleLabel));
           field.setAttribute(
             "aria-label",
             value.trim() ? `${titleLabel} : ${value}` : searchPrompt,
