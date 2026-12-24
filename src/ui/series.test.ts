@@ -57,6 +57,40 @@ test("poster 2, season 2, episode 2: Back restores each control without wrapping
   expect(document.activeElement).toBe(poster);
 });
 
+test("the episode column scrolls itself one step at a time instead of letting the browser jump", async () => {
+  const { app } = fixture;
+  const detail = seriesDetail(app, series);
+  openFromPoster(app, detail);
+  await expectFocus("Bonus");
+  const press = app.stack.handleKey.bind(app.stack);
+  press("right");
+  press("right");
+  press("ok");
+  const column = detail.element.querySelector<HTMLElement>(".detail-episodes")!;
+  const rows = [...column.querySelectorAll<HTMLElement>(".action")];
+  expect(rows).toHaveLength(2);
+  let scrollTop = 0;
+  const layout = (element: HTMLElement, values: Record<string, number>) => {
+    for (const [name, value] of Object.entries(values))
+      Object.defineProperty(element, name, { configurable: true, value });
+  };
+  layout(column, { clientHeight: 100, scrollHeight: 200 });
+  Object.defineProperty(column, "scrollTop", {
+    configurable: true,
+    get: () => scrollTop,
+    set: (value: number) => (scrollTop = value),
+  });
+  rows.forEach((row, i) =>
+    layout(row, { offsetTop: i * 100, offsetHeight: 80 }),
+  );
+  const focus = vi.spyOn(rows[1], "focus");
+  press("down");
+  expect(document.activeElement).toBe(rows[1]);
+  expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+  expect(scrollTop).toBe(90);
+  press("up");
+  expect(scrollTop).toBe(0);
+});
 test("an explicitly empty season explains why Down stays on the strip", async () => {
   const { app } = fixture;
   const detail = seriesDetail(app, series);

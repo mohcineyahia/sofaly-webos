@@ -55,6 +55,7 @@ export function seriesDetail(app: App, series: Series): Screen {
 
   const seasons = new FocusList([]);
   const episodes = new FocusList([]);
+  episodes.scroller = episodeColumn;
   const episodeVisits = new Map<number, Episode["id"]>();
   const leave = () => app.stack.dismiss(screen);
   let applied: number | null = null;
