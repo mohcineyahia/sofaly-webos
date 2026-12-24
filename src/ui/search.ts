@@ -317,7 +317,8 @@ export function search(app: App, options: SearchOptions): Screen {
     for (const other of groups)
       if (other !== group && other.row)
         indexes.set(other.kind, other.row.index);
-    const previous = zone === group.kind ? group.row?.title : undefined;
+    // Each row keeps its own title across a reload, wherever the focus is.
+    const previous = group.row?.title;
     group.loaded = true;
     group.failed = !!(shelf.refreshError || shelf.categoryError);
     group.categoryOnly = shelf.titles.categoryOnly === true;

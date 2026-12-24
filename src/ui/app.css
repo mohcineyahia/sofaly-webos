@@ -264,6 +264,8 @@
   position: absolute;
   inset: 0;
   transition: transform var(--duration-slide) var(--ease-out);
+  /* Slid up, the column covers the header; only the row in view takes the pointer. */
+  pointer-events: none;
 }
 
 .search-column > .home-row {
@@ -271,11 +273,13 @@
   left: 0;
   right: 0;
   transition: opacity var(--duration-slow) var(--ease-out);
+  pointer-events: auto;
 }
 
 .search-column > .is-above,
 .search-column > .is-below {
   opacity: 0;
+  pointer-events: none;
 }
 
 .search-footer {

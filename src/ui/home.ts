@@ -185,6 +185,8 @@ export function home(app: App, options: HomeOptions = {}): Screen {
   // Set when another screen's request replaced Home's, so Home loads again when shown.
   let interrupted = false;
   let settling: ReturnType<typeof setTimeout> | undefined;
+  // Set when Search read a list for Home, so Home redraws its rows when shown again.
+  let reloaded = false;
 
   // Focus moved by other means (pointer, Tab) updates the remembered position.
   element.addEventListener("focusin", (event) => {
@@ -221,7 +223,9 @@ export function home(app: App, options: HomeOptions = {}): Screen {
         return;
       }
       // The viewer's own rows may have changed meanwhile; the lists are already loaded.
-      if (Object.keys(shelves).length > 0 && options.personal) build();
+      if (Object.keys(shelves).length > 0 && (options.personal || reloaded))
+        build();
+      reloaded = false;
       if (zone === "menu") rail.focus();
       else focusLine();
       // Rows on screen stay, each in its place, while their lists load again.
@@ -535,8 +539,23 @@ export function home(app: App, options: HomeOptions = {}): Screen {
         kinds: KINDS,
         shelves: { ...shelves },
         open: (kind, title) => openDetail(kind, title),
+        onReload: adopt,
       }),
     );
+  }
+
+  /** Takes a list that Search read: its rows, and its failure notice or the end of it. */
+  function adopt(shelf: Shelf<Kind>) {
+    shelves[shelf.kind] = shelf;
+    const problem = shelf.refreshError ?? shelf.categoryError ?? null;
+    if (problem)
+      failed = {
+        kind: shelf.kind,
+        error: problem,
+        partial: !shelf.refreshError,
+      };
+    else if (failed?.kind === shelf.kind) failed = null;
+    reloaded = true;
   }
 
   function openTitle(kind: Kind, title: Title) {
