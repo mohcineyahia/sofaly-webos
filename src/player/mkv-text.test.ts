@@ -544,6 +544,79 @@ test.each(halted)(
   },
 );
 
+test.each(["error", "end"] as const)(
+  "an answer cut on the way (%s) is continued, without reading its lines again",
+  async (by) => {
+    // The first stretch would take 60 s: it is cut about halfway.
+    const request = serveMkv(
+      mkvFile(every(10, 60, { video: 200_000 })),
+      undefined,
+      100,
+    );
+    const { reader, open, stopped, video } = player();
+    open();
+    await vi.advanceTimersByTimeAsync(40_000);
+    const known = texts(reader.cues);
+    expect(known.length).toBeGreaterThan(10);
+    request.cut(by);
+    // Enough is known ahead of the picture: nothing is asked at once.
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(request).toHaveBeenCalledTimes(3);
+    expect(texts(reader.cues)).toEqual(known);
+    expect(reader.ready).toBe(true);
+    while (video.currentTime < 590) await vi.advanceTimersByTimeAsync(10_000);
+    const ranges = request.mock.calls.map(([, init]) =>
+      (init.headers as Record<string, string>).Range.match(/\d+/g)!.map(Number),
+    );
+    expect(ranges[3][0]).toBeGreaterThan(ranges[2][0]);
+    expect(ranges[3][0]).toBeLessThan(ranges[2][1]);
+    expect(texts(reader.cues)).toEqual(texts(every(10, 60)));
+    expect(reader.detail).toContain("lignes 60/60");
+    expect(stopped).not.toHaveBeenCalled();
+  },
+);
+
+test("a refusal after a cut answer still ends the reading", async () => {
+  const request = serveMkv(
+    mkvFile(every(10, 60, { video: 200_000 })),
+    (sent) => (sent === 4 ? refused(403)() : undefined),
+    100,
+  );
+  const { reader, open, stopped } = player();
+  open();
+  await vi.advanceTimersByTimeAsync(15_000);
+  request.cut();
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(request).toHaveBeenCalledTimes(4);
+  expect(stopped).toHaveBeenCalledExactlyOnceWith(true);
+  expect(reader.detail).toContain("arrêt refus 403");
+});
+
+test.each([
+  ["within a minute end the reading", 8000, true],
+  ["further apart do not", 31_000, false],
+])("three cut answers %s", async (_name, apart, ends) => {
+  // Little faster than the picture, so an answer is on its way at each cut.
+  const request = serveMkv(
+    mkvFile(every(10, 60, { video: 300_000 })),
+    undefined,
+    60,
+  );
+  const { reader, open, stopped } = player();
+  open();
+  await vi.advanceTimersByTimeAsync(10_000);
+  for (let i = 0; i < 3; i++) {
+    expect(stopped).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(apart);
+    expect(request).toHaveBeenCalledTimes(3 + i);
+    request.cut();
+  }
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(request).toHaveBeenCalledTimes(ends ? 5 : 6);
+  expect(stopped).toHaveBeenCalledTimes(ends ? 1 : 0);
+  expect(reader.detail.includes("arrêt réponse coupée")).toBe(ends);
+});
+
 test("a server asking for a short wait is obeyed once, then never again", async () => {
   const sent: number[] = [];
   serveMkv(mkvFile(every(10, 90, { video: 70_000 })), (request) => {

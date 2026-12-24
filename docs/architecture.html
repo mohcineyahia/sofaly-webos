@@ -1027,7 +1027,7 @@
             points: [
               "tracks.ts: audio by preferred language, 5 s change confirmation, embedded and external text, offset from -5 to +5 s.",
               "native-text.ts: in the tested C5 files, embedded MKV subtitles did not reach textTracks; when none do, the TV pipeline (com.webos.media) draws them, except ASS and SSA. Language and Off only, no offset; an unsupported API that LG's ACG may block from March 2027.",
-              "mkv-text.ts: the TV omitted lines of the ASS track tested, so Sofaly reads ASS and SSA from the playing MKV itself, one request at a time for up to five minutes of video, and draws plain text with the offset. This downloads about the size of the file again. A refusal, a slow connection or a frozen video ends the reading: the lines already read stay, and the TV never draws a track known to be ASS or SSA.",
+              "mkv-text.ts: the TV omitted lines of the ASS track tested, so Sofaly reads ASS and SSA from the playing MKV itself, one request at a time for up to five minutes of video, and draws plain text with the offset. This downloads about the size of the file again. A stretch cut on the way is continued. A refusal, a slow connection or a frozen video ends the reading: the lines already read stay, and the TV never draws a track known to be ASS or SSA.",
               "mkv.ts: finds the text tracks and the index in the file, and turns ASS lines into plain text.",
               "An eligible external file in the requested language comes before embedded text that the web player does not expose, and keeps the offset.",
               "The capability probe still plays synthetic clips; report.ts holds its types.",

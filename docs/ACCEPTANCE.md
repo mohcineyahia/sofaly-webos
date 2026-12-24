@@ -25,6 +25,7 @@ This document supplements [the Sofaly specification](SPEC.md). It consolidates t
 | Owner decision | M4 exception to L1/D4 (option A): when the web player exposes no embedded text, embedded subtitles drawn by the TV pipeline (`com.webos.media`) offer language choice and Off only, without offset. An eligible external file in the requested language comes first and keeps the offset. This unsupported API may be blocked by LG's ACG enforcement (March 2027); see `TV_CAPABILITIES.md`. |
 | Owner decision | M4.1: the TV pipeline omits lines of embedded ASS. For embedded ASS and SSA only, Sofaly reads the text from the MKV during playback and draws it itself as plain text, with the full D4 offset. SRT and other formats stay with the TV pipeline. One subtitle request at a time, never repeated automatically, except once after a `429` that names a short wait; the first refusal returns the track to the TV with a notice. |
 | Assumed | Change to M4.1 after a TV retest, to be confirmed by the owner: once a track is known to be ASS or SSA, the TV never draws it, even after the reading stops. The lines already read stay, with a notice. This replaces the return to the TV above, except while the format is unknown. |
+| Assumed | Second change to M4.1, to be confirmed by the owner: an answer cut on the way, after some of the text stretch has arrived, is continued with a new request at the usual pace. The third cut within a minute ends the reading. This relaxes "never repeated automatically" above; refusals are still never repeated. |
 | Owner decision | The fixtures, measurement tolerances, defaults, remote mapping, catalog budgets, resume rules and delivery safeguards in sections 1-5 are acceptance criteria, not measurements. |
 | Assumed | The synthetic fixtures isolate each behavior. Success with them does not establish compatibility with personal titles or the provider. |
 | Unresolved | Actual runtime, remote events, media capabilities, provider contracts, device storage and supported renewal mechanism. Establish each separately under E2. |
@@ -60,6 +61,7 @@ A subtitle pass never compensates for failed audio switching. A local renderer n
 | Video during ten minutes of reading | No interruption caused by the subtitle requests, and the lines go on for the whole ten minutes. |
 | Pause | No subtitle request while paused (checked on PC with the fake server). |
 | Refused or unexpected answer | Reading stops and no further request is sent by itself. The lines already read are still shown, the TV's text stays off (`texte TV jamais activé`), and the notice leads to Réessayer and Retour. |
+| Answer cut on the way | The lines go on, and `requêtes` in the diagnostic goes up by one. The video does not freeze when the reading continues. |
 | A title whose embedded track is SRT | `intégré (TV)` once its format is known, with every line shown. |
 
 A refusal that correctly stops the reading is a safe result, not a subtitle pass: the lines not read yet are missing until the viewer chooses Réessayer.

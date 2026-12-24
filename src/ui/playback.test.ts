@@ -402,15 +402,18 @@ test("controls, jumps, panels and a cut answer never hand an ASS track to the TV
   await vi.advanceTimersByTimeAsync(1000);
   expectSameReading();
 
-  // The server cuts the answer: the lines already read stay.
+  // The server cuts the answer: the lines already read stay, and one request asks for the rest.
   request.cut();
   await until(49);
   expect(commands()).toEqual([]);
   expect(caption().textContent).toBe("L12");
   await until(181);
   expect(commands()).toEqual([]);
+  expect(caption().textContent).toBe("L45");
+  expect(request).toHaveBeenCalledTimes(4);
   press("green");
   expect(panel()).toContain("texte TV jamais activé");
+  expect(panel()).toContain("texte MKV ASS lu par Sofaly");
 });
 
 test("a track in another format goes to the TV once the file tells, and is not examined again", async () => {
