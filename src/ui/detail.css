@@ -53,7 +53,11 @@
   opacity: 1;
 }
 
-/* Darkest behind the text column and along the bottom edge; the artwork shows top right. */
+/*
+ * Darkest behind the text column and along the bottom edge; the artwork shows top right.
+ * The column ends near 83% of the width, where the scrim still keeps the muted synopsis
+ * above 3:1 even over white artwork.
+ */
 .detail-backdrop::after {
   content: "";
   position: absolute;
@@ -63,9 +67,9 @@
       90deg,
       rgb(var(--scrim) / 96%) 0%,
       rgb(var(--scrim) / 90%) 40%,
-      rgb(var(--scrim) / 78%) 66%,
-      rgb(var(--scrim) / 44%) 86%,
-      rgb(var(--scrim) / 24%) 100%
+      rgb(var(--scrim) / 82%) 66%,
+      rgb(var(--scrim) / 68%) 86%,
+      rgb(var(--scrim) / 30%) 100%
     ),
     linear-gradient(
       0deg,
