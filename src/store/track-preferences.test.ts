@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { subtitleIdentity } from "../player/tracks";
 import { scopeKey } from "./account";
 import { MemoryStorage } from "./memory-storage";
 import { readTrackIntent, saveTrackIntent } from "./track-preferences";
@@ -62,6 +63,19 @@ test("invalid stored fields are ignored and a mislabeled URL cannot overwrite a 
   ).toBe(false);
   expect(readTrackIntent(storage, first, movie)).toEqual({ audio });
 });
+
+test.each(["s_text/ass", "s_text/utf8", "s_hdmv/pgs", "?"])(
+  "a confirmed native subtitle with format %s remains selectable after saving",
+  (format) => {
+    const storage = new MemoryStorage();
+    const subtitles = subtitleIdentity({
+      kind: "native",
+      track: { index: 3, language: "fr", format },
+    });
+    expect(saveTrackIntent(storage, first, episode, { subtitles })).toBe(true);
+    expect(readTrackIntent(storage, first, episode)).toEqual({ subtitles });
+  },
+);
 
 test("only 200 valid title records are retained and newer schemas are not overwritten", () => {
   const storage = new MemoryStorage();
