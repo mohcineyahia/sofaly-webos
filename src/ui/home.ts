@@ -16,7 +16,14 @@ export type Section = Kind;
 /** A row of the viewer's own titles, such as Reprendre or Favoris (M6). */
 export interface PersonalRow {
   label: string;
-  titles: { kind: Kind; title: Title }[];
+  titles: {
+    kind: Kind;
+    title: Title;
+    key?: string;
+    note?: string;
+    open?: () => Screen;
+  }[];
+  notice?: string;
 }
 
 /**
@@ -34,7 +41,9 @@ export interface HomeOptions {
   /** Builds the detail screen of a title; without it OK on a poster does nothing. */
   open?: (kind: Kind, title: Title) => Screen;
   /** The viewer's own rows, shown first and only when they hold titles. */
-  personal?: () => PersonalRow[];
+  personal?: (
+    shelves: Readonly<Partial<Record<Kind, Shelf<Kind>>>>,
+  ) => PersonalRow[];
   now?: () => number;
 }
 
@@ -80,6 +89,26 @@ interface Line {
 
 function categoryName(category: Category): string {
   return category.name ?? "Catégorie sans nom";
+}
+
+function personalNotice(text: string, key: string, leave?: () => void): Line {
+  const status = new StatusView();
+  const element = document.createElement("div");
+  element.className = "home-notice";
+  element.append(status.element);
+  status.set(
+    leave
+      ? { kind: "error", message: text, leave }
+      : { kind: "notice", message: text },
+  );
+  return {
+    key,
+    element,
+    height: NOTICE_HEIGHT,
+    stride: NOTICE_STRIDE,
+    focus: () => status.focus(),
+    move: () => false,
+  };
 }
 
 interface CategoryRow {
@@ -128,7 +157,11 @@ export function home(app: App, options: HomeOptions = {}): Screen {
   const version = document.createElement("p");
   version.className = "caption home-version";
   version.textContent = versionLabel(app);
-  header.append(brandTitle(), version);
+  const historyNotice = document.createElement("p");
+  historyNotice.className = "caption";
+  historyNotice.hidden = true;
+  historyNotice.setAttribute("role", "status");
+  header.append(brandTitle(), historyNotice, version);
 
   const status = new StatusView();
   const statusElement = document.createElement("div");
@@ -176,6 +209,7 @@ export function home(app: App, options: HomeOptions = {}): Screen {
   // Set when another screen's request replaced Home's, so Home loads again when shown.
   let interrupted = false;
   let settling: ReturnType<typeof setTimeout> | undefined;
+  let returningFromEmpty = false;
 
   // Focus moved by other means (pointer, Tab) updates the remembered position.
   element.addEventListener("focusin", (event) => {
@@ -369,19 +403,54 @@ export function home(app: App, options: HomeOptions = {}): Screen {
       });
     }
 
-    for (const personal of options.personal?.() ?? []) {
+    const personalRows = options.personal?.(shelves) ?? [];
+    const notices = personalRows
+      .filter((row) => row.titles.length === 0 && row.notice)
+      .map((row) => row.notice);
+    historyNotice.textContent = notices.join(" · ");
+    historyNotice.hidden = notices.length === 0;
+
+    for (const personal of personalRows) {
+      const key = `personal:${personal.label}`;
+      if (
+        personal.titles.length === 0 &&
+        previous?.key === key &&
+        !returningFromEmpty
+      ) {
+        next.push(
+          personalNotice(
+            personal.notice ?? `Aucun titre dans ${personal.label}.`,
+            key,
+            () => {
+              returningFromEmpty = true;
+              build();
+              returningFromEmpty = false;
+            },
+          ),
+        );
+      }
       if (personal.titles.length === 0) continue;
-      const kinds = new Map(
-        personal.titles.map((item) => [item.title, item.kind]),
+      // A series can have several exact episodes in the same row.
+      const entries = new Map(
+        personal.titles.map((item) => [{ ...item.title }, item] as const),
       );
       next.push(
         rowLine(
           new PosterRow({
-            key: `personal:${personal.label}`,
+            key,
             heading: [document.createTextNode(personal.label)],
-            titles: personal.titles.map((item) => item.title),
-            identify: (title) => `${kinds.get(title)}:${title.id}`,
-            open: (title) => openTitle(kinds.get(title)!, title),
+            caption: personal.notice,
+            titles: [...entries.keys()],
+            identify: (title) => {
+              const item = entries.get(title);
+              return item?.key ?? `${item?.kind}:${title.id}`;
+            },
+            note: (title) => entries.get(title)?.note,
+            open: (title) => {
+              const item = entries.get(title);
+              if (item?.open) open(item.open());
+              else if (item) openTitle(item.kind, item.title);
+            },
             missing,
           }),
         ),

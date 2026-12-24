@@ -3,7 +3,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Movie } from "../api/catalog";
 import { detailView } from "./detail";
 import { detailFixture, expectFocus, openFromPoster } from "./detail-fixture";
-import { movieDetail, runtime } from "./movie";
+import { movieDetail } from "./movie";
+import { runtime } from "./time";
 
 const movie: Movie = {
   id: "15",

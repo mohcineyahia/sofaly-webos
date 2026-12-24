@@ -14,6 +14,7 @@ export interface RowOptions {
   titles: readonly Title[];
   /** The identity kept across rebuilds; defaults to the ID (one kind per row). */
   identify?(title: Title): string;
+  note?(title: Title): string | undefined;
   open(title: Title): void;
   /** A last tile leading to the whole category, with its title count. */
   more?: { total: number; open(): void };
@@ -135,7 +136,13 @@ export class PosterRow {
   private tile(index: number): HTMLButtonElement {
     const { titles, more, missing, open } = this.options;
     const title = titles[index];
-    if (title) return posterTile(title, missing, () => open(title));
+    if (title)
+      return posterTile(
+        title,
+        missing,
+        () => open(title),
+        this.options.note?.(title),
+      );
     const tile = document.createElement("button");
     tile.type = "button";
     tile.className = "tile tile-more focusable";

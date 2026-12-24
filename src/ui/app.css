@@ -1125,6 +1125,10 @@
   contain: paint;
 }
 
+.tile-note {
+  color: var(--color-text-muted);
+}
+
 .tile-label-inner {
   display: inline-block;
   min-width: 100%;
