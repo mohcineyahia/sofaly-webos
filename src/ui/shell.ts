@@ -10,6 +10,7 @@ import { MemoryStorage } from "../store/memory-storage";
 import type { Movie, Ref, Series } from "../api/catalog";
 import { account } from "./account";
 import type { App } from "./app";
+import { continueWatching } from "./continue-watching";
 import { BlockageHint } from "./hint";
 import { home, type Section } from "./home";
 import { toKey } from "./keys";
@@ -132,6 +133,7 @@ export function startShell(container: HTMLElement, options: ShellOptions) {
               openSection,
               openAccount: account,
               openLanguages: languages,
+              personal: (shelves) => [continueWatching(app, shelves)],
             })
           : signedOut(app),
       );

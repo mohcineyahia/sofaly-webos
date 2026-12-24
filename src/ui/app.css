@@ -1125,6 +1125,10 @@
   contain: paint;
 }
 
+.tile-note {
+  color: var(--color-text-muted);
+}
+
 .section-footer {
   display: flex;
   align-items: center;

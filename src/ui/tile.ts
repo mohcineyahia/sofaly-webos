@@ -52,14 +52,23 @@ export function posterTile(
   title: Title,
   missing: MissingArt,
   open: () => void,
+  note?: string,
 ): HTMLButtonElement {
   const tile = document.createElement("button");
   tile.type = "button";
   tile.className = "tile focusable";
+  const art = posterArt(title, missing);
+  art.setAttribute("aria-hidden", "true");
   const label = document.createElement("span");
   label.className = "tile-label";
   label.append(...nameContent(titleName(title)));
-  tile.append(posterArt(title, missing), label);
+  tile.append(art, label);
+  if (note) {
+    const caption = document.createElement("span");
+    caption.className = "tile-label tile-note";
+    caption.textContent = note;
+    tile.append(caption);
+  }
   tile.addEventListener("click", open);
   return tile;
 }
