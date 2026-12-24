@@ -7,6 +7,7 @@ import { brandTitle } from "./logo";
 import { nameContent } from "./names";
 import { Rail } from "./rail";
 import { PosterRow } from "./row";
+import { search } from "./search";
 import { action, type Screen } from "./stack";
 import { failureMessage, StatusView } from "./status";
 import type { MissingArt, Title } from "./tile";
@@ -183,9 +184,17 @@ export function home(app: App, options: HomeOptions = {}): Screen {
     );
   const rail = new Rail({
     place: "home",
-    entries: ["home", "movies", "series", "account", "languages"],
+    entries: [
+      ...(options.open ? (["search"] as const) : []),
+      "home",
+      "movies",
+      "series",
+      "account",
+      "languages",
+    ],
     go(destination) {
-      if (destination === "home") focusLine();
+      if (destination === "search") openSearch();
+      else if (destination === "home") focusLine();
       else if (destination === "movies" || destination === "series")
         openSection(destination);
       else if (destination === "account")
@@ -198,6 +207,8 @@ export function home(app: App, options: HomeOptions = {}): Screen {
   element.append(column, rail.element);
 
   const shelves: Partial<Record<Kind, Shelf<Kind>>> = {};
+  // The error of each list whose last read was rejected, until a read succeeds.
+  const rejected: Partial<Record<Kind, XtreamError>> = {};
   // A section that failed, or whose shelf arrived without some categories (`partial`).
   let failed: { kind: Kind; error: XtreamError; partial: boolean } | null =
     null;
@@ -210,6 +221,8 @@ export function home(app: App, options: HomeOptions = {}): Screen {
   // Set when another screen's request replaced Home's, so Home loads again when shown.
   let interrupted = false;
   let settling: ReturnType<typeof setTimeout> | undefined;
+  // Set when Search read a list for Home, so Home redraws its rows when shown again.
+  let reloaded = false;
   let returningFromEmpty = false;
 
   // Focus moved by other means (pointer, Tab) updates the remembered position.
@@ -247,7 +260,9 @@ export function home(app: App, options: HomeOptions = {}): Screen {
         return;
       }
       // The viewer's own rows may have changed meanwhile; the lists are already loaded.
-      if (Object.keys(shelves).length > 0 && options.personal) build();
+      if (Object.keys(shelves).length > 0 && (options.personal || reloaded))
+        build();
+      reloaded = false;
       if (zone === "menu") rail.focus();
       else focusLine();
       // Rows on screen stay, each in its place, while their lists load again.
@@ -330,9 +345,11 @@ export function home(app: App, options: HomeOptions = {}): Screen {
       if (app.stack.isTop(screen)) screen.show();
       return;
     }
-    results.forEach((result) => {
-      if (result.status === "fulfilled")
+    results.forEach((result, i) => {
+      if (result.status === "fulfilled") {
         shelves[result.value.kind] = result.value;
+        delete rejected[KINDS[i]];
+      } else rejected[KINDS[i]] = errors[i]!;
     });
     // A refresh that failed over a kept list, or categories left out of the one that
     // arrived, still earn the notice and Retry (C4).
@@ -586,6 +603,41 @@ export function home(app: App, options: HomeOptions = {}): Screen {
     line = index;
     layout();
     focusLine();
+  }
+
+  /** Searches both catalogs, from the lists already on screen when they are loaded. */
+  function openSearch() {
+    const openDetail = options.open;
+    if (!openDetail) return;
+    open(
+      search(app, {
+        kinds: KINDS,
+        shelves: { ...shelves },
+        open: (kind, title) => openDetail(kind, title),
+        onReload: adopt,
+      }),
+    );
+  }
+
+  /** Takes a list that Search read: its rows, and its failure notice or the end of it. */
+  function adopt(shelf: Shelf<Kind>) {
+    shelves[shelf.kind] = shelf;
+    delete rejected[shelf.kind];
+    // The notice goes to a list that could not be read first, then to a partial one.
+    const missing = KINDS.find((kind) => rejected[kind]);
+    const partial = KINDS.map((kind) => shelves[kind]).find(
+      (item) => item && (item.refreshError ?? item.categoryError),
+    );
+    failed = missing
+      ? { kind: missing, error: rejected[missing]!, partial: false }
+      : partial
+        ? {
+            kind: partial.kind,
+            error: (partial.refreshError ?? partial.categoryError)!,
+            partial: !partial.refreshError,
+          }
+        : null;
+    reloaded = true;
   }
 
   function openTitle(kind: Kind, title: Title) {

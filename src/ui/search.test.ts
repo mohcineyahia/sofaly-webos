@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { expect, test, vi } from "vitest";
-import type { Movie } from "../api/catalog";
+import type { Movie, Series } from "../api/catalog";
 import { detailFixture, expectFocus } from "./detail-fixture";
 import { home } from "./home";
 import { movieDetail } from "./movie";
@@ -386,3 +386,165 @@ test.each([false, true])(
     }
   },
 );
+
+test("Home searches movies and series together, one row each", async () => {
+  const { app, fake } = await detailFixture();
+  const press = app.stack.handleKey.bind(app.stack);
+  try {
+    fake.override("get_vod_streams", { body: [film] });
+    // Series fail on Home, so Search reads them itself and shows each row as it lands.
+    fake.override("get_series", { body: { invalid: true } });
+    fake.override("get_series_info", {
+      body: {
+        info: { name: serial.name },
+        seasons: [{ season_number: 0, name: "Bonus" }],
+        episodes: { 0: [] },
+      },
+    });
+    app.stack.push(
+      home(app, {
+        open: (kind, title) =>
+          kind === "movies"
+            ? movieDetail(app, title as Movie)
+            : seriesDetail(app, title as Series),
+      }),
+    );
+    await vi.waitFor(() =>
+      expect(document.querySelector(".home-row")).not.toBeNull(),
+    );
+    fake.override("get_series", { delayMs: 200, body: [serial] });
+    press("left");
+    expect(focused()).toBe("Accueil");
+    press("up");
+    expect(focused()).toBe("Recherche");
+    press("ok");
+    expect(document.querySelector(".search h1")?.textContent).toBe(
+      "Rechercher un film ou une série",
+    );
+    expect(status()).toBe("Chargement du catalogue…");
+    press("ok");
+    typePrefix("e", "c", "l", "Terminé");
+    const headings = () =>
+      [...document.querySelectorAll(".search .row-heading")].map(
+        (heading) => heading.textContent,
+      );
+    expect(headings()).toEqual(["Films1 titre"]);
+    await vi.waitFor(() => expect(status()).toBe("2 titres trouvés."));
+    expect(headings()).toEqual(["Films1 titre", "Séries1 titre"]);
+    const rows = () =>
+      [...document.querySelectorAll<HTMLElement>(".search .home-row")].map(
+        (row) => row.className.replace("home-row", "").trim(),
+      );
+    press("down");
+    expect(focusedTitle()).toBe("FR Éclipse boréale");
+    expect(rows()).toEqual(["", "is-below"]);
+    press("down");
+    expect(focusedTitle()).toBe("EN Éclipse australe");
+    expect(rows()).toEqual(["is-above", ""]);
+    expect(position()).toBe("1 sur 1");
+    expect(press("down")).toBe(false);
+    press("ok");
+    await expectFocus("Bonus");
+    press("back");
+    expect(focusedTitle()).toBe("EN Éclipse australe");
+    press("up");
+    expect(focusedTitle()).toBe("FR Éclipse boréale");
+    press("up");
+    expect(focused()).toBe("ecl");
+    // Only the series match: the Films row goes, the Séries row takes its place.
+    press("ok");
+    typePrefix("Tout effacer", "a", "u", "s", "Terminé");
+    expect(headings()).toEqual(["Séries1 titre"]);
+    press("down");
+    expect(focusedTitle()).toBe("EN Éclipse australe");
+    // Back closes Search only, back to its menu entry; Home took the series Search read.
+    press("back");
+    expect(focused()).toBe("Recherche");
+    expect(document.querySelector(".home-notice")).toBeNull();
+    expect(
+      [...document.querySelectorAll(".home .row-heading")].some((heading) =>
+        /séries/i.test(heading.textContent ?? ""),
+      ),
+    ).toBe(true);
+  } finally {
+    await fake.close();
+  }
+});
+
+test("a row keeps its title when its list reloads while the focus is elsewhere", async () => {
+  const { app, fake } = await detailFixture();
+  const press = app.stack.handleKey.bind(app.stack);
+  const titles = [
+    { series_id: 2, name: "Série A" },
+    { series_id: 3, name: "Série B" },
+  ];
+  try {
+    fake.override("get_series_categories", {
+      body: [{ category_id: "10" }, { category_id: "12" }],
+    });
+    fake.override("get_series", (id) =>
+      id === null
+        ? { body: [] }
+        : id === "10"
+          ? { body: titles }
+          : { body: { invalid: true } },
+    );
+    app.stack.push(
+      section(app, "series", { open: (title) => seriesDetail(app, title) }),
+    );
+    await expectFocus("Tout");
+    press("up");
+    press("up");
+    press("up");
+    press("ok");
+    press("ok");
+    typePrefix("s", "Terminé");
+    press("down");
+    press("down");
+    press("right");
+    expect(focusedTitle()).toBe("Série B");
+    fake.override("get_series", { body: titles });
+    press("up");
+    press("ok");
+    await vi.waitFor(() => expect(status()).toBe("2 titres trouvés."));
+    expect(position()).toBe("2 sur 2");
+    press("down");
+    expect(focusedTitle()).toBe("Série B");
+  } finally {
+    await fake.close();
+  }
+});
+
+test("Home keeps a notice for a list Search could not read either", async () => {
+  const { app, fake } = await detailFixture();
+  const press = app.stack.handleKey.bind(app.stack);
+  try {
+    fake.override("get_vod_streams", { body: { invalid: true } });
+    fake.override("get_series", { body: { invalid: true } });
+    app.stack.push(
+      home(app, {
+        open: (kind, title) =>
+          kind === "movies"
+            ? movieDetail(app, title as Movie)
+            : seriesDetail(app, title as Series),
+      }),
+    );
+    await expectFocus("Réessayer");
+    fake.override("get_vod_streams", { body: [film] });
+    press("left");
+    press("up");
+    expect(focused()).toBe("Recherche");
+    press("ok");
+    await vi.waitFor(() =>
+      expect(document.querySelector(".search-results .home-row")).toBeNull(),
+    );
+    await vi.waitFor(() => expect(status()).toContain("Saisissez"));
+    press("back");
+    expect(document.querySelector(".home .home-row")).not.toBeNull();
+    expect(document.querySelector(".home-notice")?.textContent).toContain(
+      "Séries",
+    );
+  } finally {
+    await fake.close();
+  }
+});

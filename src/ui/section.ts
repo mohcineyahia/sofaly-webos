@@ -163,7 +163,14 @@ export function section(
         if (shelf && openDetail) {
           revalidating?.abort();
           revalidating = null;
-          app.stack.push(search(app, shelf, openDetail, replaceShelf));
+          app.stack.push(
+            search(app, {
+              kinds: [kind],
+              shelves: { [kind]: shelf },
+              open: (_, title) => openDetail(title),
+              onReload: replaceShelf,
+            }),
+          );
         }
         return;
       }

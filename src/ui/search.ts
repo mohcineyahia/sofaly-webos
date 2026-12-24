@@ -15,52 +15,88 @@ import { action, clippedLabel, type Screen } from "./stack";
 import { type MissingArt } from "./tile";
 
 type Match = { title: Movie | Series; key: TitleKey };
-/** Focus stops, top to bottom: the query, Retry when a read failed, then the results. */
-type Zone = "field" | "retry" | "results";
+/** Focus stops, top to bottom: the query, Retry when a read failed, then each result row. */
+type Zone = "field" | "retry" | Kind;
+
+/** Space between the tops of two result rows, in px (as Home's rows). */
+const ROW_STRIDE = 480;
+
+const ROW_NAMES: Record<Kind, string> = { movies: "Films", series: "Séries" };
 
 const count = (total: number, noun: string) =>
   `${total.toLocaleString("fr-FR")} ${noun}${total > 1 ? "s" : ""}`;
 
+export interface SearchOptions {
+  /** The catalogs searched, in row order: one from a section, both from Home. */
+  kinds: Kind[];
+  /** The lists already loaded; a missing one is read when the screen opens. */
+  shelves: Partial<Record<Kind, Shelf<Kind>>>;
+  open(kind: Kind, title: Movie | Series): Screen;
+  /** Called with a list that Retry read again. */
+  onReload?(shelf: Shelf<Kind>): void;
+}
+
+/** One searched catalog and its row of results. */
+interface Group {
+  kind: Kind;
+  catalog: Match[];
+  matches: Match[];
+  row: PosterRow | null;
+  loading?: AbortController;
+  /** Whether a list has arrived, even an empty one. */
+  loaded: boolean;
+  failed: boolean;
+  partial: boolean;
+  categoryOnly: boolean;
+}
+
 /**
- * Search within one section (Films or Séries). Results are a row of posters that slides
- * under a fixed focus, like a Home row, each named under its poster; the footer gives the
- * focused result's position.
+ * Search within one section (Films or Séries), or from Home across both. Results are rows
+ * of posters that slide under a fixed focus, like Home rows, each named under its poster;
+ * from Home, Films come first, then Séries, each only when it has results. The footer
+ * gives the focused result's position.
  */
-export function search(
-  app: App,
-  initial: Shelf<Kind>,
-  open: (title: Movie | Series) => Screen,
-  onReload: (shelf: Shelf<Kind>) => void,
-): Screen {
-  const { kind } = initial;
+export function search(app: App, options: SearchOptions): Screen {
+  const both = options.kinds.length > 1;
   const element = document.createElement("section");
   element.className = "screen search";
   const ambient = new Ambient();
   const header = document.createElement("header");
   header.className = "search-header";
   const heading = document.createElement("h1");
-  heading.textContent =
-    kind === "movies" ? "Rechercher un film" : "Rechercher une série";
+  heading.textContent = both
+    ? "Rechercher un film ou une série"
+    : options.kinds[0] === "movies"
+      ? "Rechercher un film"
+      : "Rechercher une série";
   const summary = document.createElement("p");
   summary.className = "status-message";
   summary.setAttribute("role", "status");
   const results = document.createElement("div");
   results.className = "search-results";
+  const column = document.createElement("div");
+  column.className = "search-column";
+  results.append(column);
   const footer = document.createElement("footer");
   footer.className = "search-footer";
   const position = document.createElement("span");
   position.className = "caption";
   footer.append(position);
   const missing: MissingArt = new Set();
+  const groups: Group[] = options.kinds.map((kind) => ({
+    kind,
+    catalog: [],
+    matches: [],
+    row: null,
+    loaded: false,
+    failed: false,
+    partial: false,
+    categoryOnly: false,
+  }));
   let query = "";
-  let catalog: Match[] = [];
-  let matches: Match[] = [];
-  let row: PosterRow | null = null;
   let zone: Zone = "field";
-  let outstanding: AbortController | undefined;
-  let categoryOnly = false;
-  let partial = false;
-  let failed = false;
+  // The result row in view while the focus is on the query or Retry.
+  let shown: Kind | undefined;
   const titleLabel = "Titre";
   const searchPrompt = "Saisir un mot ou une partie du titre";
   const field = action(titleLabel, () => {
@@ -77,15 +113,19 @@ export function search(
             "aria-label",
             value.trim() ? `${titleLabel} : ${value}` : searchPrompt,
           );
-          updateMatches();
-          render(0);
+          shown = undefined;
+          for (const group of groups) updateMatches(group);
+          render(new Map());
         },
       }),
     );
   });
   field.classList.add("search-field", "is-empty");
   field.setAttribute("aria-label", searchPrompt);
-  const retry = action("Réessayer le chargement", () => void load());
+  const retry = action("Réessayer le chargement", () => {
+    for (const group of groups)
+      if (group.failed || !group.loaded) void load(group, true);
+  });
   header.append(heading, field, summary, retry);
   element.append(ambient.element, header, results, footer);
 
@@ -94,58 +134,84 @@ export function search(
     const target = event.target as HTMLElement;
     if (target === field) zone = "field";
     else if (target === retry) zone = "retry";
-    else if (row && target.dataset.index) {
-      zone = "results";
+    else {
+      const group = groups.find((item) => item.row?.element.contains(target));
+      if (!group?.row || !target.dataset.index) return;
+      zone = group.kind;
       const at = Number(target.dataset.index);
       // Redraw so the newly focused poster is not left faded or off its slot.
-      if (row.index !== at) {
-        row.index = at;
-        row.focus();
+      if (group.row.index !== at) {
+        group.row.index = at;
+        group.row.focus();
       }
-      followResult();
+      layout();
     }
   });
 
+  const rows = () => groups.filter((group) => group.row);
+  const failed = () => groups.some((group) => group.failed);
+
   function stops(): Zone[] {
     const list: Zone[] = ["field"];
-    if (failed) list.push("retry");
-    if (row) list.push("results");
+    if (failed()) list.push("retry");
+    for (const group of rows()) list.push(group.kind);
     return list;
+  }
+
+  /** The row under the focus, or the one in view while the focus is above the rows. */
+  function current(): Group | undefined {
+    const list = rows();
+    return (
+      list.find((group) => group.kind === zone) ??
+      list.find((group) => group.kind === shown) ??
+      list[0]
+    );
   }
 
   function focusZone() {
     if (!stops().includes(zone)) zone = "field";
-    if (zone === "results" && row) {
-      row.focus();
-      followResult();
+    const group = groups.find((item) => item.kind === zone);
+    if (group?.row) {
+      shown = group.kind;
+      group.row.focus();
+      layout();
     } else (zone === "retry" ? retry : field).focus({ preventScroll: true });
   }
 
-  function updateMatches() {
-    matches = rankTitles(catalog, (entry) => entry.key, query);
+  function updateMatches(group: Group) {
+    group.matches = rankTitles(group.catalog, (entry) => entry.key, query);
   }
 
   function renderStatus() {
     const hasQuery = normalizeTitle(query).length > 0;
-    summary.textContent = outstanding
+    const total = groups.reduce((sum, group) => sum + group.matches.length, 0);
+    const partial = groups.some((group) => group.partial);
+    const categoryOnly = groups.some((group) => group.categoryOnly);
+    summary.textContent = groups.some((group) => group.loading)
       ? "Chargement du catalogue…"
-      : failed && catalog.length === 0
+      : failed() && groups.every((group) => group.catalog.length === 0)
         ? "Le catalogue est indisponible."
         : [
             !hasQuery
-              ? `Saisissez un mot ou une partie d’un titre ${kind === "movies" ? "de film" : "de série"}.`
-              : matches.length === 0
+              ? `Saisissez un mot ou une partie d’un titre ${
+                  both
+                    ? "de film ou de série"
+                    : options.kinds[0] === "movies"
+                      ? "de film"
+                      : "de série"
+                }.`
+              : total === 0
                 ? partial
                   ? "Aucun titre trouvé dans les listes disponibles."
                   : "Aucun titre trouvé."
-                : `${count(matches.length, "titre")} trouvé${matches.length > 1 ? "s" : ""}.`,
+                : `${count(total, "titre")} trouvé${total > 1 ? "s" : ""}.`,
             categoryOnly
               ? "Listes par catégorie : liste complète non confirmée."
               : "",
             partial && !categoryOnly
               ? "Résultats issus d’un catalogue partiel ou ancien."
               : "",
-            failed && categoryOnly
+            failed() && categoryOnly
               ? "Certaines listes n’ont pas pu être actualisées."
               : "",
           ]
@@ -153,88 +219,128 @@ export function search(
             .join(" ");
   }
 
-  /** Redraws the results with the focus on `index` (clamped). */
-  function render(index: number) {
-    retry.hidden = !failed;
-    if (matches.length === 0) {
-      row = null;
-      results.replaceChildren();
-    } else {
-      row = new PosterRow({
-        key: "results",
-        heading: [document.createTextNode("Résultats")],
-        titles: matches.map((entry) => entry.title),
-        open: (title) => app.stack.push(open(title)),
+  /** Redraws the rows, each focused on its index in `at` (clamped), else the first. */
+  function render(at: Map<Kind, number>) {
+    retry.hidden = !failed();
+    for (const group of groups) {
+      if (group.matches.length === 0) {
+        group.row = null;
+        continue;
+      }
+      group.row = new PosterRow({
+        key: `results:${group.kind}`,
+        heading: [
+          document.createTextNode(both ? ROW_NAMES[group.kind] : "Résultats"),
+        ],
+        caption: both ? count(group.matches.length, "titre") : undefined,
+        titles: group.matches.map((entry) => entry.title),
+        open: (title) =>
+          app.stack.push(options.open(group.kind, title as Movie | Series)),
         missing,
       });
-      row.index = Math.max(0, Math.min(index, matches.length - 1));
-      row.mount(true);
-      results.replaceChildren(row.element);
+      group.row.index = Math.max(
+        0,
+        Math.min(at.get(group.kind) ?? 0, group.matches.length - 1),
+      );
+      group.row.mount(true);
     }
-    followResult();
+    column.replaceChildren(...rows().map((group) => group.row!.element));
+    layout();
     renderStatus();
   }
 
-  /** The footer and the ambient light follow the focused result. */
-  function followResult() {
+  /**
+   * Places the rows one under the other and slides the column so the current row sits in
+   * the results area; the others fade, as Home's rows past the focus do. The footer and
+   * the ambient light follow the current row's focused result.
+   */
+  function layout() {
+    const list = rows();
+    const focused = current();
+    const at = focused ? list.indexOf(focused) : 0;
+    list.forEach((group, index) => {
+      const row = group.row!.element;
+      row.style.top = `${index * ROW_STRIDE}px`;
+      row.classList.toggle("is-above", index < at);
+      row.classList.toggle("is-below", index > at);
+    });
+    column.style.transform = `translateY(${-at * ROW_STRIDE}px)`;
+    const row = focused?.row;
     const title = row?.title;
     footer.hidden = !title;
-    if (!title || !row) {
+    if (!title || !row || !focused) {
       position.textContent = "";
       ambient.show(null);
       return;
     }
-    position.textContent = `${(row.index + 1).toLocaleString("fr-FR")} sur ${matches.length.toLocaleString("fr-FR")}`;
+    position.textContent = `${(row.index + 1).toLocaleString("fr-FR")} sur ${focused.matches.length.toLocaleString("fr-FR")}`;
     const art = title.poster;
     ambient.show(art && !missing.has(art) ? art : null);
   }
 
-  async function load() {
-    if (outstanding) return;
+  async function load(group: Group, refresh: boolean) {
+    if (group.loading) return;
     const request = new AbortController();
-    outstanding = request;
+    group.loading = request;
     renderStatus();
     try {
-      const shelf = await app.library().load(kind, {
+      const shelf = await app.library().load(group.kind, {
         signal: request.signal,
-        refresh: true,
+        refresh,
       });
       if (request.signal.aborted) return;
-      replaceCatalog(shelf);
-      onReload(shelf);
+      group.loading = undefined;
+      replaceCatalog(group, shelf);
+      options.onReload?.(shelf);
     } catch (error) {
       if (request.signal.aborted) return;
       if (error instanceof XtreamError && error.kind === "refused") {
         app.sessionRefused();
         return;
       }
-      failed = true;
-      partial = true;
+      group.failed = true;
+      group.partial = true;
     } finally {
-      outstanding = undefined;
-      if (!request.signal.aborted) renderStatus();
+      if (group.loading === request) group.loading = undefined;
+      if (!request.signal.aborted) {
+        retry.hidden = !failed();
+        renderStatus();
+      }
     }
   }
 
-  function replaceCatalog(shelf: Shelf<Kind>) {
+  function replaceCatalog(group: Group, shelf: Shelf<Kind>) {
     const restoreFocus =
       app.stack.isTop(screen) && element.contains(document.activeElement);
     const wasRetry = zone === "retry";
-    const previous = zone === "results" ? row?.title : undefined;
-    failed = !!(shelf.refreshError || shelf.categoryError);
-    categoryOnly = shelf.titles.categoryOnly === true;
-    partial =
-      failed || categoryOnly || !shelf.fresh || shelf.titles.omitted > 0;
-    catalog = shelf.titles.items.map((title) => ({
+    const indexes = new Map<Kind, number>();
+    for (const other of groups)
+      if (other !== group && other.row)
+        indexes.set(other.kind, other.row.index);
+    // Each row keeps its own title across a reload, wherever the focus is.
+    const previous = group.row?.title;
+    group.loaded = true;
+    group.failed = !!(shelf.refreshError || shelf.categoryError);
+    group.categoryOnly = shelf.titles.categoryOnly === true;
+    group.partial =
+      group.failed ||
+      group.categoryOnly ||
+      !shelf.fresh ||
+      shelf.titles.omitted > 0;
+    group.catalog = shelf.titles.items.map((title) => ({
       title,
       key: titleKey(title.name ?? ""),
     }));
-    updateMatches();
+    updateMatches(group);
     const retained = previous
-      ? matches.findIndex((entry) => entry.title.id === previous.id)
+      ? group.matches.findIndex((entry) => entry.title.id === previous.id)
       : -1;
-    zone = retained >= 0 ? "results" : wasRetry && failed ? "retry" : "field";
-    render(Math.max(0, retained));
+    if (retained >= 0) indexes.set(group.kind, retained);
+    // A result that left its row hands the focus back to the query; so does a Retry
+    // that is no longer needed.
+    if (zone === group.kind && retained < 0) zone = "field";
+    else if (wasRetry && !failed()) zone = "field";
+    render(indexes);
     if (restoreFocus) focusZone();
   }
 
@@ -250,18 +356,25 @@ export function search(
         focusZone();
         return true;
       }
-      if ((key === "left" || key === "right") && zone === "results" && row) {
-        const moved = row.move(key === "left" ? -1 : 1);
-        if (moved) followResult();
+      const group = groups.find((item) => item.kind === zone);
+      if ((key === "left" || key === "right") && group?.row) {
+        const moved = group.row.move(key === "left" ? -1 : 1);
+        if (moved) layout();
         return moved;
       }
       return false;
     },
     dispose() {
-      outstanding?.abort();
+      for (const group of groups) group.loading?.abort();
       ambient.dispose();
     },
   };
-  replaceCatalog(initial);
+  for (const group of groups) {
+    const shelf = options.shelves[group.kind];
+    if (shelf) replaceCatalog(group, shelf);
+  }
+  render(new Map());
+  for (const group of groups)
+    if (!options.shelves[group.kind]) void load(group, false);
   return screen;
 }
