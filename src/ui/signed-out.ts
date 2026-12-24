@@ -6,6 +6,7 @@ import {
 } from "../store/account";
 import { lossWarning } from "./account";
 import { versionLabel, type App } from "./app";
+import { messages } from "./i18n";
 import { brandTitle } from "./logo";
 import { signIn } from "./sign-in";
 import { FocusList, action, followFocus, type Screen } from "./stack";
@@ -18,13 +19,40 @@ export interface SignedOutOptions {
   refused?: boolean;
 }
 
-const CLEANUP_FAILED =
-  "Le compte est oublié, mais certaines de ses données n'ont pas pu être effacées de ce téléviseur.";
-
-const REFUSED =
-  "Le serveur a refusé l'accès au compte enregistré. Ses données restent sur ce téléviseur.";
-
-const KEPT = "Le compte enregistré et ses données restent sur ce téléviseur.";
+const text = messages(
+  {
+    cleanupFailed:
+      "Le compte est oublié, mais certaines de ses données n'ont pas pu être effacées de ce téléviseur.",
+    refused:
+      "Le serveur a refusé l'accès au compte enregistré. Ses données restent sur ce téléviseur.",
+    kept: "Le compte enregistré et ses données restent sur ce téléviseur.",
+    signIn: "Se connecter",
+    replaceTitle: "Remplacer le compte ?",
+    replaceMessage:
+      "Le nouveau compte est vérifié. Le remplacer effacera de ce téléviseur l'historique, les favoris et les réglages du compte enregistré.",
+    replace: "Remplacer",
+    noSaved: "Aucun compte n'est enregistré.",
+    verifying: "Vérification de l'accès…",
+    unavailable: "Le serveur est injoignable pour le moment.",
+    unconfirmed: "Accès non confirmé.",
+  },
+  {
+    cleanupFailed:
+      "The account is forgotten, but some of its data could not be erased from this TV.",
+    refused:
+      "The server refused access to the saved account. Its data stays on this TV.",
+    kept: "The saved account and its data stay on this TV.",
+    signIn: "Sign in",
+    replaceTitle: "Replace the account?",
+    replaceMessage:
+      "The new account is verified. Replacing it will erase the saved account's history, favorites and settings from this TV.",
+    replace: "Replace",
+    noSaved: "No account is saved.",
+    verifying: "Checking access…",
+    unavailable: "The server cannot be reached right now.",
+    unconfirmed: "Access not confirmed.",
+  },
+);
 
 /**
  * Signed-out root (C1): OK on "Se connecter" opens the sign-in form. After a refusal it
@@ -38,7 +66,7 @@ export function signedOut(app: App, options: SignedOutOptions = {}): Screen {
   const release = document.createElement("p");
   release.className = "caption";
   release.textContent = versionLabel(app);
-  const open = action("Se connecter", () => {
+  const open = action(text().signIn, () => {
     // Opening the form ends a running check, so a late reply cannot replace the form.
     if (checking) stopCheck(false);
     app.stack.push(
@@ -48,9 +76,9 @@ export function signedOut(app: App, options: SignedOutOptions = {}): Screen {
             confirm: () =>
               lossWarning(
                 app,
-                "Remplacer le compte ?",
-                "Le nouveau compte est vérifié. Le remplacer effacera de ce téléviseur l'historique, les favoris et les réglages du compte enregistré.",
-                "Remplacer",
+                text().replaceTitle,
+                text().replaceMessage,
+                text().replace,
               ),
           })
         : signIn(app),
@@ -80,16 +108,13 @@ export function signedOut(app: App, options: SignedOutOptions = {}): Screen {
   function stopCheck(focusStatus: boolean) {
     checking?.abort();
     checking = null;
-    refused(REFUSED, focusStatus);
+    refused(text().refused, focusStatus);
   }
   // The saved account comes back only once the server confirms it again (C1 continuity).
   function recheck() {
     const saved = loadAccount(app.storage);
     if (!saved) {
-      show(
-        { kind: "notice", message: "Aucun compte n'est enregistré." },
-        false,
-      );
+      show({ kind: "notice", message: text().noSaved }, false);
       return;
     }
     const controller = new AbortController();
@@ -97,7 +122,7 @@ export function signedOut(app: App, options: SignedOutOptions = {}): Screen {
     show(
       {
         kind: "loading",
-        message: "Vérification de l'accès…",
+        message: text().verifying,
         cancel: () => stopCheck(true),
       },
       true,
@@ -115,15 +140,16 @@ export function signedOut(app: App, options: SignedOutOptions = {}): Screen {
           app.account = current;
           app.restart();
         } else if (verification.status === "unavailable")
-          refused(`Le serveur est injoignable pour le moment. ${KEPT}`, true);
-        else if (verification.status === "refused") refused(REFUSED, true);
+          refused(`${text().unavailable} ${text().kept}`, true);
+        else if (verification.status === "refused")
+          refused(text().refused, true);
         else if (verification.status !== "confirmed")
-          refused(`Accès non confirmé. ${KEPT}`, true);
-        else refused(REFUSED, true);
+          refused(`${text().unconfirmed} ${text().kept}`, true);
+        else refused(text().refused, true);
       },
     );
   }
-  if (options.refused) refused(REFUSED, false);
+  if (options.refused) refused(text().refused, false);
   followFocus(element, () => list);
   const retry = () => {
     if (forgetAccount(app.storage)) {
@@ -136,7 +162,7 @@ export function signedOut(app: App, options: SignedOutOptions = {}): Screen {
   const report = () => {
     status.set({
       kind: "error",
-      message: CLEANUP_FAILED,
+      message: text().cleanupFailed,
       retry,
       leave: () => {},
     });

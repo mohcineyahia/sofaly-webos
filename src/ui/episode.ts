@@ -1,5 +1,21 @@
 import type { Episode, Season, SeriesDetails } from "../api/catalog";
+import { messages } from "./i18n";
 import type { Playable } from "./playback";
+
+const text = messages(
+  {
+    season: (number: number) => `Saison ${number}`,
+    untitledEpisode: "Épisode sans titre",
+    episode: (number: number) => `Épisode ${number}`,
+    untitledSeries: "Série sans titre",
+  },
+  {
+    season: (number: number) => `Season ${number}`,
+    untitledEpisode: "Untitled episode",
+    episode: (number: number) => `Episode ${number}`,
+    untitledSeries: "Untitled series",
+  },
+);
 
 export interface EpisodeOrigin {
   seriesName: string | null;
@@ -7,12 +23,14 @@ export interface EpisodeOrigin {
 }
 
 export function seasonLabel(season: Season) {
-  return season.name ?? `Saison ${season.number}`;
+  return season.name ?? text().season(season.number);
 }
 
 export function episodeLabel({ title, number }: Episode) {
-  if (number === null) return title ?? "Épisode sans titre";
-  return title ? `Épisode ${number} · ${title}` : `Épisode ${number}`;
+  if (number === null) return title ?? text().untitledEpisode;
+  return title
+    ? `${text().episode(number)} · ${title}`
+    : text().episode(number);
 }
 
 export function episodePlayable(
@@ -24,7 +42,7 @@ export function episodePlayable(
   | null {
   if (!episode.extension) return null;
   return {
-    title: `${origin.seriesName ?? "Série sans titre"} · ${seasonLabel(season)} · ${episodeLabel(episode)}`,
+    title: `${origin.seriesName ?? text().untitledSeries} · ${seasonLabel(season)} · ${episodeLabel(episode)}`,
     type: "series",
     id: episode.id,
     extension: episode.extension,

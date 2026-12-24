@@ -1,8 +1,42 @@
 import { forgetAccount, loadAccount } from "../store/account";
 import type { App } from "./app";
+import { messages } from "./i18n";
 import { signIn } from "./sign-in";
 import { action, FocusList, followFocus, type Screen } from "./stack";
 import { StatusView } from "./status";
+
+const text = messages(
+  {
+    cancel: "Annuler",
+    title: "Compte",
+    active: (name: string) => `Compte actif : ${name}`,
+    replace: "Remplacer",
+    replaceTitle: "Remplacer le compte ?",
+    replaceMessage:
+      "Le nouveau compte est vérifié. Le remplacer effacera de ce téléviseur l'historique, les favoris et les réglages du compte actuel.",
+    forget: "Oublier",
+    forgetTitle: "Oublier le compte ?",
+    forgetMessage:
+      "Oublier ce compte effacera de ce téléviseur ses identifiants, son historique, ses favoris et ses réglages.",
+    forgetFailed:
+      "Le compte n'a pas pu être oublié. Il reste configuré sur ce téléviseur.",
+  },
+  {
+    cancel: "Cancel",
+    title: "Account",
+    active: (name: string) => `Active account: ${name}`,
+    replace: "Replace",
+    replaceTitle: "Replace the account?",
+    replaceMessage:
+      "The new account is verified. Replacing it will erase the current account's history, favorites and settings from this TV.",
+    forget: "Forget",
+    forgetTitle: "Forget the account?",
+    forgetMessage:
+      "Forgetting this account will erase its credentials, history, favorites and settings from this TV.",
+    forgetFailed:
+      "The account could not be forgotten. It stays set up on this TV.",
+  },
+);
 
 let warnings = 0;
 
@@ -32,20 +66,20 @@ export function lossWarning(
     const heading = document.createElement("h2");
     heading.id = `warning-title-${++warnings}`;
     heading.textContent = title;
-    const text = document.createElement("p");
-    text.className = "dialog-message";
-    text.id = `warning-text-${warnings}`;
+    const body = document.createElement("p");
+    body.className = "dialog-message";
+    body.id = `warning-text-${warnings}`;
     dialog.setAttribute("aria-labelledby", heading.id);
-    dialog.setAttribute("aria-describedby", text.id);
-    text.textContent = message;
+    dialog.setAttribute("aria-describedby", body.id);
+    body.textContent = message;
     const buttons = [
-      action("Annuler", () => answer(false)),
+      action(text().cancel, () => answer(false)),
       action(confirmLabel, () => answer(true)),
     ];
     const actions = document.createElement("div");
     actions.className = "dialog-actions";
     actions.append(...buttons);
-    dialog.append(heading, text, actions);
+    dialog.append(heading, body, actions);
     layer.append(dialog);
     const list = new FocusList(buttons);
     followFocus(actions, () => list);
@@ -73,34 +107,34 @@ export function account(app: App): Screen {
   const element = document.createElement("section");
   element.className = "screen account";
   const title = document.createElement("h1");
-  title.textContent = "Compte";
+  title.textContent = text().title;
   const caption = document.createElement("p");
   caption.className = "caption";
-  caption.textContent = `Compte actif : ${app.account?.account.username ?? ""}`;
+  caption.textContent = text().active(app.account?.account.username ?? "");
   const status = new StatusView();
 
-  const replace = action("Remplacer", () => {
+  const replace = action(text().replace, () => {
     status.set(null);
     const form: Screen = signIn(app, {
       confirm: () =>
         lossWarning(
           app,
-          "Remplacer le compte ?",
-          "Le nouveau compte est vérifié. Le remplacer effacera de ce téléviseur l'historique, les favoris et les réglages du compte actuel.",
-          "Remplacer",
+          text().replaceTitle,
+          text().replaceMessage,
+          text().replace,
         ),
       onDeclined: () => app.stack.dismiss(form),
     });
     app.stack.push(form);
   });
 
-  const forget = action("Oublier", () => {
+  const forget = action(text().forget, () => {
     status.set(null);
     void lossWarning(
       app,
-      "Oublier le compte ?",
-      "Oublier ce compte effacera de ce téléviseur ses identifiants, son historique, ses favoris et ses réglages.",
-      "Oublier",
+      text().forgetTitle,
+      text().forgetMessage,
+      text().forget,
     ).then((accepted) => {
       if (!accepted || !app.stack.contains(screen)) return;
       let cleanupFailed = false;
@@ -114,8 +148,7 @@ export function account(app: App): Screen {
         if (remaining) {
           status.set({
             kind: "notice",
-            message:
-              "Le compte n'a pas pu être oublié. Il reste configuré sur ce téléviseur.",
+            message: text().forgetFailed,
           });
           return;
         }

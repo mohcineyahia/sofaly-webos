@@ -1,8 +1,80 @@
 import { parseServer, type Account } from "../api/xtream";
 import { replaceAccount, type ReplaceOutcome } from "../store/account";
 import type { App } from "./app";
+import { messages } from "./i18n";
 import type { Key } from "./keys";
 import { action, FocusList, followFocus, type Screen } from "./stack";
+
+const text = messages(
+  {
+    placeholder: "Clavier du téléviseur ou appli LG ThinQ",
+    shift: "Maj",
+    symbols: "Symboles",
+    letters: "Lettres",
+    space: "Espace",
+    erase: "Effacer",
+    clearAll: "Tout effacer",
+    done: "Terminé",
+    server: "Adresse du serveur",
+    username: "Nom du compte",
+    password: "Mot de passe",
+    newAccount: "Nouveau compte",
+    signInTitle: "Connexion",
+    intro: "Saisissez les informations fournies par votre service.",
+    empty: "Non renseigné",
+    enterServer: "Saisissez l'adresse du serveur.",
+    invalidServer: "Cette adresse de serveur n'est pas valide.",
+    enterUsername: "Saisissez le nom du compte.",
+    enterPassword: "Saisissez le mot de passe.",
+    submit: "Se connecter",
+    unconfirmed:
+      "Accès non confirmé : le serveur n'a pas renvoyé de catalogue exploitable.",
+    retry: "Réessayer",
+    correct: "Corriger",
+    saveFailed: "Le compte n'a pas pu être enregistré sur ce téléviseur.",
+    currentKept: "Le compte actuel est conservé.",
+    noAccount: "Aucun compte n'est configuré.",
+    refused: "Le serveur a refusé l'accès avec ces identifiants.",
+    unavailable: "Le serveur est injoignable pour le moment.",
+    verifying: "Vérification de l'accès…",
+    cancel: "Annuler",
+    unexpected: "Une erreur inattendue est survenue.",
+  },
+  {
+    placeholder: "TV keyboard or LG ThinQ app",
+    shift: "Shift",
+    symbols: "Symbols",
+    letters: "Letters",
+    space: "Space",
+    erase: "Delete",
+    clearAll: "Clear all",
+    done: "Done",
+    server: "Server address",
+    username: "Account name",
+    password: "Password",
+    newAccount: "New account",
+    signInTitle: "Sign in",
+    intro: "Enter the details provided by your service.",
+    empty: "Not filled in",
+    enterServer: "Enter the server address.",
+    invalidServer: "This server address is not valid.",
+    enterUsername: "Enter the account name.",
+    enterPassword: "Enter the password.",
+    submit: "Sign in",
+    unconfirmed:
+      "Access not confirmed: the server did not return a usable catalog.",
+    retry: "Retry",
+    correct: "Edit",
+    saveFailed: "The account could not be saved on this TV.",
+    currentKept: "The current account is kept.",
+    noAccount: "No account is set up.",
+    refused: "The server refused access with these credentials.",
+    unavailable: "The server cannot be reached right now.",
+    verifying: "Checking access…",
+    cancel: "Cancel",
+    unexpected: "Something unexpected went wrong.",
+  },
+);
 
 const MAX_LENGTH = 256;
 
@@ -69,7 +141,7 @@ export function keyboard(app: App, field: FieldEditor): Screen {
     input.autocomplete = "off";
     input.spellcheck = false;
     input.setAttribute("aria-label", field.label);
-    input.placeholder = "Clavier du téléviseur ou appli LG ThinQ";
+    input.placeholder = text().placeholder;
     // Typing from the TV's keyboard or a phone applies as it goes, like the keys.
     input.addEventListener("input", () => field.set(input.value));
     input.addEventListener("focus", () => (onInput = true));
@@ -117,7 +189,8 @@ export function keyboard(app: App, field: FieldEditor): Screen {
         return key(typed, () => type(typed));
       }),
     );
-    const shift = key("Maj", () =>
+    const labels = text();
+    const shift = key(labels.shift, () =>
       relayout(() => {
         page = "letters";
         upper = !upper;
@@ -126,15 +199,15 @@ export function keyboard(app: App, field: FieldEditor): Screen {
     shift.setAttribute("aria-pressed", String(upper && page === "letters"));
     rows.push([
       shift,
-      key(page === "letters" ? "Symboles" : "Lettres", () =>
+      key(page === "letters" ? labels.symbols : labels.letters, () =>
         relayout(() => {
           page = page === "letters" ? "symbols" : "letters";
         }),
       ),
-      key("Espace", () => type(" "), true),
-      key("Effacer", erase),
-      key("Tout effacer", clear),
-      key("Terminé", () => app.stack.dismiss(screen)),
+      key(labels.space, () => type(" "), true),
+      key(labels.erase, erase),
+      key(labels.clearAll, clear),
+      key(labels.done, () => app.stack.dismiss(screen)),
     ]);
     grid.replaceChildren(
       ...rows.map((buttons) => {
@@ -227,11 +300,14 @@ export interface SignInOptions {
 
 type FieldName = keyof Account;
 
-const FIELDS: { name: FieldName; label: string; concealed: boolean }[] = [
-  { name: "server", label: "Adresse du serveur", concealed: false },
-  { name: "username", label: "Nom du compte", concealed: false },
-  { name: "password", label: "Mot de passe", concealed: true },
-];
+/** The form's fields, labelled in the interface language at the time the form is built. */
+function fields(): { name: FieldName; label: string; concealed: boolean }[] {
+  return [
+    { name: "server", label: text().server, concealed: false },
+    { name: "username", label: text().username, concealed: false },
+    { name: "password", label: text().password, concealed: true },
+  ];
+}
 
 /**
  * Sign-in form (C1). The candidate lives in this screen only: it is never saved before a
@@ -243,31 +319,27 @@ export function signIn(app: App, options: SignInOptions = {}): Screen {
   const title = element(
     "h1",
     "",
-    app.account || options.saved ? "Nouveau compte" : "Connexion",
+    app.account || options.saved ? text().newAccount : text().signInTitle,
   );
-  const hint = element(
-    "p",
-    "caption",
-    "Saisissez les informations fournies par votre service.",
-  );
+  const hint = element("p", "caption", text().intro);
   const error = element("p", "form-error");
   error.setAttribute("role", "alert");
   error.hidden = true;
 
-  const buttons = FIELDS.map(({ name, label, concealed }) => {
+  const buttons = fields().map(({ name, label, concealed }) => {
     const button = element("button", "field focusable");
     button.type = "button";
     const caption = element("span", "field-label", label);
     const value = element("span", "field-value");
     button.append(caption, value);
     const render = () => {
-      const text = candidate[name];
-      value.textContent = text
+      const typed = candidate[name];
+      value.textContent = typed
         ? concealed
-          ? conceal(text)
-          : text
-        : "Non renseigné";
-      value.classList.toggle("empty", !text);
+          ? conceal(typed)
+          : typed
+        : text().empty;
+      value.classList.toggle("empty", !typed);
     };
     render();
     button.addEventListener("click", () =>
@@ -276,8 +348,8 @@ export function signIn(app: App, options: SignInOptions = {}): Screen {
           label,
           concealed,
           get: () => candidate[name],
-          set: (text) => {
-            candidate[name] = text;
+          set: (typed) => {
+            candidate[name] = typed;
             render();
           },
         }),
@@ -287,15 +359,14 @@ export function signIn(app: App, options: SignInOptions = {}): Screen {
   });
 
   const problem = (): [number, string] | null => {
-    if (!candidate.server.trim()) return [0, "Saisissez l'adresse du serveur."];
-    if (!parseServer(candidate.server))
-      return [0, "Cette adresse de serveur n'est pas valide."];
-    if (!candidate.username) return [1, "Saisissez le nom du compte."];
-    if (!candidate.password) return [2, "Saisissez le mot de passe."];
+    if (!candidate.server.trim()) return [0, text().enterServer];
+    if (!parseServer(candidate.server)) return [0, text().invalidServer];
+    if (!candidate.username) return [1, text().enterUsername];
+    if (!candidate.password) return [2, text().enterPassword];
     return null;
   };
 
-  const submit = action("Se connecter", () => {
+  const submit = action(text().submit, () => {
     const found = problem();
     error.hidden = !found;
     error.textContent = found?.[1] ?? "";
@@ -338,9 +409,6 @@ export function signIn(app: App, options: SignInOptions = {}): Screen {
   return screen;
 }
 
-const UNCONFIRMED =
-  "Accès non confirmé : le serveur n'a pas renvoyé de catalogue exploitable.";
-
 /**
  * Verification layer over the form: Cancel is focused while the request runs, and Back or
  * Cancel aborts it. A reply that arrives after the layer closed changes nothing.
@@ -362,16 +430,16 @@ function verification(
   followFocus(actions, () => list);
 
   const leave = () => app.stack.dismiss(screen);
-  const show = (text: string, controls: HTMLButtonElement[]) => {
-    message.textContent = text;
+  const show = (note: string, controls: HTMLButtonElement[]) => {
+    message.textContent = note;
     actions.replaceChildren(...controls);
     list = new FocusList(controls);
     if (app.stack.isTop(screen)) list.focus();
   };
-  const failed = (text: string, retry: boolean) =>
-    show(text, [
-      ...(retry ? [action("Réessayer", start)] : []),
-      action("Corriger", leave),
+  const failed = (note: string, retry: boolean) =>
+    show(note, [
+      ...(retry ? [action(text().retry, start)] : []),
+      action(text().correct, leave),
     ]);
 
   function settle(outcome: ReplaceOutcome) {
@@ -389,33 +457,28 @@ function verification(
         return;
       case "save-failed":
         failed(
-          `Le compte n'a pas pu être enregistré sur ce téléviseur. ${
-            app.account || options.saved
-              ? "Le compte actuel est conservé."
-              : "Aucun compte n'est configuré."
+          `${text().saveFailed} ${
+            app.account || options.saved ? text().currentKept : text().noAccount
           }`,
           true,
         );
         return;
       case "not-verified": {
         const status = outcome.verification.status;
-        if (status === "refused")
-          failed("Le serveur a refusé l'accès avec ces identifiants.", false);
-        else if (status === "unavailable")
-          failed("Le serveur est injoignable pour le moment.", true);
-        else failed(UNCONFIRMED, true);
+        if (status === "refused") failed(text().refused, false);
+        else if (status === "unavailable") failed(text().unavailable, true);
+        else failed(text().unconfirmed, true);
       }
     }
   }
 
   function start() {
-    show("Vérification de l'accès…", [action("Annuler", leave)]);
+    show(text().verifying, [action(text().cancel, leave)]);
     void replaceAccount(app.storage, account, {
       signal: controller.signal,
       confirm: options.confirm ?? (() => Promise.resolve(false)),
     }).then(settle, () => {
-      if (app.stack.contains(screen))
-        failed("Une erreur inattendue est survenue.", true);
+      if (app.stack.contains(screen)) failed(text().unexpected, true);
     });
   }
 

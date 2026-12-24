@@ -36,7 +36,7 @@ import {
   type NativeText,
   type NativeTextTrack,
 } from "../player/native-text";
-import { LANGUAGES, readLanguages } from "../store/languages";
+import { LANGUAGES, readLanguages, type Language } from "../store/languages";
 import {
   readSubtitleStyle,
   saveSubtitleStyle,
@@ -54,6 +54,7 @@ import {
   type WatchSample,
 } from "../store/watch-history";
 import type { App } from "./app";
+import { languageName, messages } from "./i18n";
 import { episodePlayable, type EpisodeOrigin } from "./episode";
 import { toKey } from "./keys";
 import {
@@ -92,12 +93,212 @@ type Selection = {
   quiet?: boolean;
 };
 
-const NAMES = {
-  audio: "Audio",
-  subtitles: "Sous-titres",
-  timing: "Décalage",
-  size: "Taille",
-};
+const copy = messages(
+  {
+    names: {
+      audio: "Audio",
+      subtitles: "Sous-titres",
+      timing: "Décalage",
+      size: "Taille",
+    } as Record<PanelName, string>,
+    sizes: SUBTITLE_SIZES as Record<SubtitleSize, string>,
+    decimal: ",",
+    position: "Position",
+    pause: "Pause",
+    resume: "Reprendre",
+    retry: "Réessayer",
+    back: "Retour",
+    cancel: "Annuler",
+    watchAgain: "Revoir",
+    startOver: "Recommencer",
+    unknownTrack: (n: number) => `Piste ${n} (langue inconnue)`,
+    trackNumber: (label: string, n: number) => `${label} · piste ${n}`,
+    embedded: (label: string) => `${label} · intégré`,
+    external: (label: string) => `${label} · fichier externe`,
+    embeddedBy: (label: string, by: string) => `${label} · intégré (${by})`,
+    languagesUnreadable: "Préférences de langue illisibles.",
+    styleNotSaved: "Réglage appliqué à cette lecture, mais non enregistré.",
+    progressNotSaved: "La progression n’a pas pu être enregistrée.",
+    opening: "Ouverture de la vidéo…",
+    resuming: "Reprise de la vidéo…",
+    starting: "Démarrage de la vidéo…",
+    retryNotFound: "La piste à réessayer n’a pas été trouvée.",
+    noAudioSetup:
+      "Le lecteur n’a pas pu établir les pistes audio. Le format ou le codec peut ne pas être pris en charge.",
+    noAddress: "L’adresse de lecture ne peut pas être établie.",
+    resumeFailed: "La reprise de la vidéo a échoué.",
+    seekUnavailable: "Le saut n’est pas disponible pour cette vidéo.",
+    finished: "Lecture terminée.",
+    nextUnverified: "L’épisode suivant n’a pas pu être vérifié.",
+    nextChanged: "L’épisode suivant ou sa progression a changé.",
+    nextSearching: "Recherche de l’épisode suivant…",
+    nextHistoryUnverified:
+      "L’historique de l’épisode suivant n’a pas pu être vérifié.",
+    nextChecking: "Vérification de l’épisode suivant…",
+    nextHeading: "Épisode suivant",
+    playNow: "Lire maintenant",
+    nextIn: (title: string, seconds: number) => `${title} · Dans ${seconds} s`,
+    seekUnconfirmed: "Le saut n’est pas confirmé.",
+    seekRefused: "Le saut a été refusé par le lecteur.",
+    stalled: "La lecture ne progresse plus.",
+    confirming: (label: string) => `${label} : confirmation en cours…`,
+    because: (label: string, reason: string) => `${label} : ${reason}`,
+    timedOut: (label: string) =>
+      `${label} : changement non confirmé après 5 s.`,
+    refused: (label: string) => `${label} : changement impossible.`,
+    openToRetry: (name: string) => `Ouvrez ${name} pour Réessayer ou Retour.`,
+    chooseAudio: (reason: string) =>
+      `${reason} Choisissez la piste audio pour cette lecture.`,
+    retryUnavailable: "La piste à réessayer n’est pas disponible.",
+    retryAvailable: "La piste à réessayer est disponible.",
+    retryMultiple: "Plusieurs pistes correspondent à celle à réessayer.",
+    noAudio: "Aucune piste audio lisible n’est disponible.",
+    languageUnavailable: (language: string) => `${language} indisponible.`,
+    languageAvailable: (language: string) =>
+      `${language} est maintenant disponible.`,
+    audioFallback: (language: string, track: string) =>
+      `${language} indisponible au démarrage : ${track} a été choisie.`,
+    languageUnknown: (language: string) =>
+      `${language} : disponibilité inconnue.`,
+    languageMultiple: (language: string) =>
+      `Plusieurs pistes correspondent à ${language}.`,
+    resumeImpossible:
+      "La reprise à la position enregistrée n’est pas possible.",
+    notStarted: "La vidéo n’a pas démarré.",
+    playerNotStarted: "Le lecteur n’a pas démarré la vidéo.",
+    subtitlesMultiple: (language: string) =>
+      `Plusieurs sous-titres correspondent à ${language}. Choisissez une piste.`,
+    subtitlesNoFile: (language: string) =>
+      `Sous-titres ${language} : aucun fichier utilisable confirmé.`,
+    subtitlesUnavailable: (language: string) =>
+      `Sous-titres ${language} indisponibles.`,
+    subtitlesUnknown: (language: string) =>
+      `Sous-titres ${language} : disponibilité inconnue.`,
+    stoppedToTv:
+      "lecture par Sofaly arrêtée. L’affichage est rendu à la TV, qui peut omettre des répliques.",
+    stoppedRead:
+      "lecture par Sofaly arrêtée. Seules les répliques déjà lues s’affichent.",
+    subtitlesOff: "Sous-titres désactivés",
+    audioUnconfirmed: "Piste active non confirmée.",
+    turnOff: "Désactiver",
+    retryPreferred: "Réessayer la langue préférée",
+    retryTv: "Réessayer les pistes TV",
+    background: "Fond noir",
+    on: "Activé",
+    off: "Désactivé",
+    tvSizes:
+      "La TV affiche ces sous-titres : Petite et Moyenne y ont la même taille.",
+    timingNative:
+      "Le décalage n’est pas disponible pour les sous-titres intégrés affichés par la TV.",
+    timingInfo: (clock: string) =>
+      `Décalage : ${clock} · Gauche : trop tard · Droite : trop tôt`,
+    step: (value: string) => `Pas : ${value} s`,
+    adjustHint: "Ajuster avec Gauche / Droite",
+    reset: "Remettre à zéro",
+    timingNeedsText: "Activez un sous-titre lisible pour ajuster son décalage.",
+    unsupported: "Le lecteur ne reconnaît pas le fichier ou son codec.",
+    inaccessible: "La vidéo n’est pas accessible.",
+  },
+  {
+    names: {
+      audio: "Audio",
+      subtitles: "Subtitles",
+      timing: "Timing",
+      size: "Size",
+    },
+    sizes: { small: "Small", medium: "Medium", large: "Large" },
+    decimal: ".",
+    position: "Position",
+    pause: "Pause",
+    resume: "Resume",
+    retry: "Retry",
+    back: "Back",
+    cancel: "Cancel",
+    watchAgain: "Watch again",
+    startOver: "Start over",
+    unknownTrack: (n: number) => `Track ${n} (unknown language)`,
+    trackNumber: (label: string, n: number) => `${label} · track ${n}`,
+    embedded: (label: string) => `${label} · embedded`,
+    external: (label: string) => `${label} · external file`,
+    embeddedBy: (label: string, by: string) => `${label} · embedded (${by})`,
+    languagesUnreadable: "Language preferences cannot be read.",
+    styleNotSaved: "Setting applied to this playback but not saved.",
+    progressNotSaved: "Your progress could not be saved.",
+    opening: "Opening the video…",
+    resuming: "Resuming the video…",
+    starting: "Starting the video…",
+    retryNotFound: "The track to retry was not found.",
+    noAudioSetup:
+      "The player could not set up the audio tracks. The format or codec may not be supported.",
+    noAddress: "The playback address cannot be built.",
+    resumeFailed: "The video could not resume.",
+    seekUnavailable: "Seeking is not available for this video.",
+    finished: "Playback finished.",
+    nextUnverified: "The next episode could not be checked.",
+    nextChanged: "The next episode or its progress has changed.",
+    nextSearching: "Looking for the next episode…",
+    nextHistoryUnverified: "The next episode's history could not be checked.",
+    nextChecking: "Checking the next episode…",
+    nextHeading: "Next episode",
+    playNow: "Play now",
+    nextIn: (title: string, seconds: number) => `${title} · In ${seconds} s`,
+    seekUnconfirmed: "The seek was not confirmed.",
+    seekRefused: "The player refused the seek.",
+    stalled: "Playback is no longer progressing.",
+    confirming: (label: string) => `${label}: confirming…`,
+    because: (label: string, reason: string) => `${label}: ${reason}`,
+    timedOut: (label: string) => `${label}: change not confirmed after 5 s.`,
+    refused: (label: string) => `${label}: change not possible.`,
+    openToRetry: (name: string) => `Open ${name} to Retry or go Back.`,
+    chooseAudio: (reason: string) =>
+      `${reason} Choose the audio track for this playback.`,
+    retryUnavailable: "The track to retry is not available.",
+    retryAvailable: "The track to retry is available.",
+    retryMultiple: "Several tracks match the one to retry.",
+    noAudio: "No playable audio track is available.",
+    languageUnavailable: (language: string) => `${language} is not available.`,
+    languageAvailable: (language: string) => `${language} is now available.`,
+    audioFallback: (language: string, track: string) =>
+      `${language} was not available at start: ${track} was chosen.`,
+    languageUnknown: (language: string) => `${language}: availability unknown.`,
+    languageMultiple: (language: string) => `Several tracks match ${language}.`,
+    resumeImpossible: "Resuming from the saved position is not possible.",
+    notStarted: "The video did not start.",
+    playerNotStarted: "The player did not start the video.",
+    subtitlesMultiple: (language: string) =>
+      `Several subtitle tracks match ${language}. Choose a track.`,
+    subtitlesNoFile: (language: string) =>
+      `${language} subtitles: no usable file confirmed.`,
+    subtitlesUnavailable: (language: string) =>
+      `${language} subtitles are not available.`,
+    subtitlesUnknown: (language: string) =>
+      `${language} subtitles: availability unknown.`,
+    stoppedToTv:
+      "reading by Sofaly stopped. The TV now displays them and may skip lines.",
+    stoppedRead:
+      "reading by Sofaly stopped. Only lines already read are shown.",
+    subtitlesOff: "Subtitles off",
+    audioUnconfirmed: "Active track not confirmed.",
+    turnOff: "Turn off",
+    retryPreferred: "Retry the preferred language",
+    retryTv: "Retry the TV tracks",
+    background: "Black background",
+    on: "On",
+    off: "Off",
+    tvSizes:
+      "The TV displays these subtitles: Small and Medium are the same size there.",
+    timingNative:
+      "Timing is not available for embedded subtitles displayed by the TV.",
+    timingInfo: (clock: string) =>
+      `Timing: ${clock} · Left: too late · Right: too early`,
+    step: (value: string) => `Step: ${value} s`,
+    adjustHint: "Adjust with Left / Right",
+    reset: "Reset to zero",
+    timingNeedsText: "Turn on a readable subtitle track to adjust its timing.",
+    unsupported: "The player does not recognize the file or its codec.",
+    inaccessible: "The video cannot be reached.",
+  },
+);
 /**
  * The TV's own size step for each choice, nearest to the caption sizes in player.css. Its
  * smallest one is already as large as Sofaly's medium, so Small cannot go below it.
@@ -167,9 +368,12 @@ function trackLabel(
 ) {
   const code = languageOf(track.language);
   const language =
-    code && (LANGUAGES[code as keyof typeof LANGUAGES] ?? code.toUpperCase());
+    code &&
+    (Object.hasOwn(LANGUAGES, code)
+      ? languageName(code as Language)
+      : code.toUpperCase());
   const label = track.label?.trim();
-  if (!label) return language || `Piste ${index + 1} (langue inconnue)`;
+  if (!label) return language || copy().unknownTrack(index + 1);
   const normalizedLabel = label.toLowerCase();
   if (
     language &&
@@ -184,7 +388,7 @@ function distinctLabels(labels: string[]) {
   return labels.map((label, i) =>
     labels.indexOf(label) === labels.lastIndexOf(label)
       ? label
-      : `${label} · piste ${i + 1}`,
+      : copy().trackNumber(label, i + 1),
   );
 }
 
@@ -196,10 +400,13 @@ function subtitleLanguage(choice: SubtitleChoice) {
 
 function subtitleLabel(choice: SubtitleChoice, index: number) {
   return choice.kind === "embedded"
-    ? `${trackLabel(choice.track, index)} · intégré`
+    ? copy().embedded(trackLabel(choice.track, index))
     : choice.kind === "external"
-      ? `${trackLabel(choice.source, index)} · fichier externe`
-      : `${trackLabel(choice.track, choice.track.index)} · intégré (${choice.kind === "native" ? "TV" : "Sofaly"})`;
+      ? copy().external(trackLabel(choice.source, index))
+      : copy().embeddedBy(
+          trackLabel(choice.track, choice.track.index),
+          choice.kind === "native" ? "TV" : "Sofaly",
+        );
 }
 
 /** The TV's track number, whether the TV or Sofaly draws it. */
@@ -278,7 +485,7 @@ export function playback(
   progress.className = "player-progress";
   progress.tabIndex = 0;
   progress.setAttribute("role", "slider");
-  progress.setAttribute("aria-label", "Position");
+  progress.setAttribute("aria-label", copy().position);
   progress.setAttribute("aria-valuemin", "0");
   progress.setAttribute("aria-valuemax", "100");
   const track = document.createElement("div");
@@ -356,7 +563,7 @@ export function playback(
   let cueCount = 0;
   let offset = 0;
   let step = 1;
-  const languageNote = unreadable ? "Préférences de langue illisibles." : "";
+  const languageNote = unreadable ? copy().languagesUnreadable : "";
   let audioFallback = "";
   let textNote = "";
   let playbackNote = "";
@@ -411,7 +618,7 @@ export function playback(
     style = { ...style, ...change };
     styleNote = saveSubtitleStyle(app.storage, scope, style)
       ? ""
-      : "Réglage appliqué à cette lecture, mais non enregistré.";
+      : copy().styleNotSaved;
     applyStyle();
     panel?.refresh(true);
   }
@@ -419,20 +626,23 @@ export function playback(
   const playPause = action("", togglePause);
   playPause.classList.add("player-toggle");
   playPause.append(transportIcon());
-  /** Play/Pause shows what OK does: Pause while playing, Reprendre while paused. */
+  /** Play/Pause shows what OK does: Pause while playing, Resume while paused. */
   const showPlaying = (playing: boolean) => {
-    playPause.setAttribute("aria-label", playing ? "Pause" : "Reprendre");
+    playPause.setAttribute(
+      "aria-label",
+      playing ? copy().pause : copy().resume,
+    );
     playPause.classList.toggle("is-paused", !playing);
   };
   showPlaying(true);
-  const tracksStart = action(NAMES.audio, () => openPanel("audio"));
+  const tracksStart = action(copy().names.audio, () => openPanel("audio"));
   tracksStart.classList.add("player-tracks-start");
   // Play/Pause on the left, the track panels on the right edge; the colour keys open the
   // panels at their own index. The subtitle timing lives in the Subtitles panel.
   const transport = new FocusList([
     playPause,
     tracksStart,
-    action(NAMES.subtitles, () => openPanel("subtitles")),
+    action(copy().names.subtitles, () => openPanel("subtitles")),
   ]);
   followFocus(row, () => transport);
   row.append(...transport.items);
@@ -527,7 +737,7 @@ export function playback(
     );
     checkpoint = confirmed;
     if ((saved && !historyNote) || (!saved && historyNote)) return;
-    historyNote = saved ? "" : "La progression n’a pas pu être enregistrée.";
+    historyNote = saved ? "" : copy().progressNotSaved;
     updateNotice();
   }
 
@@ -546,12 +756,12 @@ export function playback(
     if (app.stack.isTop(screen)) opening.focus();
   }
 
-  function showEnd(text = "Lecture terminée.") {
+  function showEnd(text = copy().finished) {
     showOpening(
       [text, historyNote].filter(Boolean).join(" "),
       [
-        action("Revoir", () => restart(undefined, null)),
-        action("Retour", leaving),
+        action(copy().watchAgain, () => restart(undefined, null)),
+        action(copy().back, leaving),
       ],
       1,
     );
@@ -585,8 +795,8 @@ export function playback(
       return;
     }
     showOpening([text, historyNote].filter(Boolean).join(" "), [
-      action("Réessayer", retry),
-      action("Retour", leaving),
+      action(copy().retry, retry),
+      action(copy().back, leaving),
     ]);
   }
 
@@ -604,19 +814,16 @@ export function playback(
   }
 
   function start() {
-    showOpening("Ouverture de la vidéo…", [action("Annuler", leaving)]);
-    arm(
-      audioRetry
-        ? "La piste à réessayer n’a pas été trouvée."
-        : "Le lecteur n’a pas pu établir les pistes audio. Le format ou le codec peut ne pas être pris en charge.",
-      () => restart(audioRetry),
+    showOpening(copy().opening, [action(copy().cancel, leaving)]);
+    arm(audioRetry ? copy().retryNotFound : copy().noAudioSetup, () =>
+      restart(audioRetry),
     );
     let url: string;
     try {
       url = streamUrl(account, item.type, item.id, item.extension);
       video.src = url;
     } catch {
-      fail("L’adresse de lecture ne peut pas être établie.");
+      fail(copy().noAddress);
       return;
     }
     if (item.extension.toLowerCase() === "mkv")
@@ -691,7 +898,7 @@ export function playback(
         error.name === "AbortError"
       )
         return;
-      fail("La reprise de la vidéo a échoué.");
+      fail(copy().resumeFailed);
     });
   }
 
@@ -750,7 +957,7 @@ export function playback(
     const now = Date.now();
     const ranges = video.seekable;
     if (ranges.length === 0) {
-      playbackNote = "Le saut n’est pas disponible pour cette vidéo.";
+      playbackNote = copy().seekUnavailable;
       updateNotice();
       // A press is still activity: the visible controls stay up.
       if (!bar.hidden) scheduleHide();
@@ -855,7 +1062,7 @@ export function playback(
       return;
     }
     if (reachable === undefined) {
-      playbackNote = "Le saut n’est pas disponible pour cette vidéo.";
+      playbackNote = copy().seekUnavailable;
       updateNotice();
       updateClock();
       if (ended) finished(ended === "natural");
@@ -911,7 +1118,7 @@ export function playback(
       subtitles: confirmedText,
     };
     recordProgress(true, true);
-    fail("Lecture terminée.", undefined, true);
+    fail(copy().finished, undefined, true);
     if (natural && item.watch?.kind === "episode" && item.episodeOrigin)
       void offerNext(item.watch, item.episodeOrigin, tracks);
   }
@@ -948,8 +1155,8 @@ export function playback(
     const cancel = () => {
       if (stopNext()) showEnd();
     };
-    const unavailable = "L’épisode suivant n’a pas pu être vérifié.";
-    const changed = "L’épisode suivant ou sa progression a changé.";
+    const unavailable = copy().nextUnverified;
+    const changed = copy().nextChanged;
     function report(text: string) {
       if (stopNext()) showEnd(text);
     }
@@ -968,18 +1175,18 @@ export function playback(
         playable,
       } as const;
     }
-    showOpening("Recherche de l’épisode suivant…", [action("Annuler", cancel)]);
+    showOpening(copy().nextSearching, [action(copy().cancel, cancel)]);
     try {
       const offered = await load(request.signal);
       if (!isCurrent()) return;
       if (offered.kind !== "next") {
-        report(offered.kind === "none" ? "Lecture terminée." : unavailable);
+        report(offered.kind === "none" ? copy().finished : unavailable);
         return;
       }
       const { playable } = offered;
       const history = nextHistory(app.storage, scope, playable.watch);
       if (history === undefined) {
-        report("L’historique de l’épisode suivant n’a pas pu être vérifié.");
+        report(copy().nextHistoryUnverified);
         return;
       }
       const check = async (signal: AbortSignal) => {
@@ -1010,9 +1217,7 @@ export function playback(
         if (launching || !isCurrent()) return;
         launching = true;
         clearTimeout(countdown);
-        showOpening("Vérification de l’épisode suivant…", [
-          action("Annuler", cancel),
-        ]);
+        showOpening(copy().nextChecking, [action(copy().cancel, cancel)]);
         try {
           const fresh = await check(request.signal);
           if (!isCurrent()) return;
@@ -1049,15 +1254,15 @@ export function playback(
           else report(unavailable);
         }
       }
-      const heading = "Épisode suivant";
+      const heading = copy().nextHeading;
       if (history !== null) {
         const point = resumePoint(history);
         showOpening(
           playable.title,
           [
-            ...(point ? [action("Reprendre", () => void launch(point))] : []),
-            action("Recommencer", () => void launch()),
-            action("Retour", cancel),
+            ...(point ? [action(copy().resume, () => void launch(point))] : []),
+            action(copy().startOver, () => void launch()),
+            action(copy().back, cancel),
           ],
           point ? 0 : 1,
           heading,
@@ -1066,8 +1271,8 @@ export function playback(
       }
       const deadline = Date.now() + NEXT_EPISODE_MS;
       const buttons = [
-        action("Lire maintenant", () => void launch()),
-        action("Annuler", cancel),
+        action(copy().playNow, () => void launch()),
+        action(copy().cancel, cancel),
       ];
       showOpening(playable.title, buttons, 1, heading);
       const tick = () => {
@@ -1080,7 +1285,10 @@ export function playback(
           void launch();
           return;
         }
-        message.textContent = `${playable.title} · Dans ${Math.ceil(remaining / 1000)} s`;
+        message.textContent = copy().nextIn(
+          playable.title,
+          Math.ceil(remaining / 1000),
+        );
         countdown = setTimeout(tick, Math.min(remaining, 1000));
       };
       tick();
@@ -1097,7 +1305,7 @@ export function playback(
     updateNotice();
     seekTarget = target;
     updateClock();
-    arm("Le saut n’est pas confirmé.", () => {
+    arm(copy().seekUnconfirmed, () => {
       restoreVideo();
       seekTo(target);
       resumeAfterRetry();
@@ -1106,7 +1314,7 @@ export function playback(
       video.currentTime = target;
       renderCaption();
     } catch {
-      fail("Le saut a été refusé par le lecteur.");
+      fail(copy().seekRefused);
     }
   }
 
@@ -1124,7 +1332,7 @@ export function playback(
   }
 
   function watchPlayback() {
-    arm("La lecture ne progresse plus.", () => {
+    arm(copy().stalled, () => {
       restoreVideo();
       resumeAfterRetry();
     });
@@ -1169,9 +1377,12 @@ export function playback(
     const selection = updates[channel];
     if (!selection) return "";
     if (selection.state === "pending")
-      return `${selection.label} : confirmation en cours…`;
-    if (selection.reason) return `${selection.label} : ${selection.reason}`;
-    return `${selection.label} : ${selection.state === "timeout" ? "changement non confirmé après 5 s" : "changement impossible"}.`;
+      return copy().confirming(selection.label);
+    if (selection.reason)
+      return copy().because(selection.label, selection.reason);
+    return selection.state === "timeout"
+      ? copy().timedOut(selection.label)
+      : copy().refused(selection.label);
   }
 
   function updateNotice() {
@@ -1189,9 +1400,10 @@ export function playback(
         panel?.name === channel
       )
         continue;
-      messages.push(`${NAMES[channel]} · ${selectionMessage(channel)}`);
+      const name = copy().names[channel];
+      messages.push(`${name} · ${selectionMessage(channel)}`);
       if (updates[channel]?.state !== "pending")
-        messages.push(`Ouvrez ${NAMES[channel]} pour Réessayer ou Retour.`);
+        messages.push(copy().openToRetry(name));
     }
     notice.textContent = messages.filter(Boolean).join(" ");
   }
@@ -1248,8 +1460,8 @@ export function playback(
     showOpening(
       selectionMessage("audio"),
       selection.state === "pending"
-        ? [action("Annuler", leaving)]
-        : [action("Réessayer", selection.retry), action("Retour", leaving)],
+        ? [action(copy().cancel, leaving)]
+        : [action(copy().retry, selection.retry), action(copy().back, leaving)],
     );
   }
 
@@ -1303,14 +1515,12 @@ export function playback(
     startupChoices = choices;
     const labels = distinctLabels(choices.map(trackLabel));
     showOpening(
-      choices.length
-        ? `${reason} Choisissez la piste audio pour cette lecture.`
-        : reason,
+      choices.length ? copy().chooseAudio(reason) : reason,
       [
         ...choices.map((track, i) =>
           action(labels[i], () => selectAudio(track, true)),
         ),
-        action("Retour", leaving),
+        action(copy().back, leaving),
       ],
       index,
     );
@@ -1355,10 +1565,10 @@ export function playback(
       else
         chooseAudio(
           matches.length === 0
-            ? "La piste à réessayer n’est pas disponible."
+            ? copy().retryUnavailable
             : matches.length === 1
-              ? "La piste à réessayer est disponible."
-              : "Plusieurs pistes correspondent à celle à réessayer.",
+              ? copy().retryAvailable
+              : copy().retryMultiple,
           matches,
         );
       return;
@@ -1373,18 +1583,17 @@ export function playback(
     }
     const decision = preferredAudio(listed, defaults.audio);
     if (decision.kind === "unknown") {
-      if (!openingAudio)
-        chooseAudio("Aucune piste audio lisible n’est disponible.", []);
+      if (!openingAudio) chooseAudio(copy().noAudio, []);
       return;
     }
     clearWatchdog();
     if (decision.kind === "select") {
-      const preferred = LANGUAGES[defaults.audio];
+      const preferred = languageName(defaults.audio);
       if (!openingAudio) {
         chooseAudio(
           decision.fallback
-            ? `${preferred} indisponible.`
-            : `${preferred} est maintenant disponible.`,
+            ? copy().languageUnavailable(preferred)
+            : copy().languageAvailable(preferred),
           [
             decision.track,
             ...listed.filter(
@@ -1395,15 +1604,19 @@ export function playback(
         return;
       }
       if (decision.fallback)
-        audioFallback = `${preferred} indisponible au démarrage : ${trackLabel(decision.track, 0)} a été choisie.`;
+        audioFallback = copy().audioFallback(
+          preferred,
+          trackLabel(decision.track, 0),
+        );
       selectAudio(decision.track, true);
     } else {
+      const preferred = languageName(defaults.audio);
       const reason =
         decision.reason === "unknown"
-          ? `${LANGUAGES[defaults.audio]} : disponibilité inconnue.`
+          ? copy().languageUnknown(preferred)
           : decision.reason === "multiple"
-            ? `Plusieurs pistes correspondent à ${LANGUAGES[defaults.audio]}.`
-            : `${LANGUAGES[defaults.audio]} indisponible.`;
+            ? copy().languageMultiple(preferred)
+            : copy().languageUnavailable(preferred);
       chooseAudio(reason, decision.choices);
     }
   }
@@ -1412,10 +1625,10 @@ export function playback(
     phase = "terminal";
     clearWatchdog();
     showOpening(
-      "La reprise à la position enregistrée n’est pas possible.",
+      copy().resumeImpossible,
       [
-        action("Recommencer", () => restart(undefined, null)),
-        action("Retour", leaving),
+        action(copy().startOver, () => restart(undefined, null)),
+        action(copy().back, leaving),
       ],
       1,
     );
@@ -1448,7 +1661,7 @@ export function playback(
   function startVideo() {
     if (item.resume && !resumeApplied) {
       phase = "resuming";
-      showOpening("Reprise de la vidéo…", [action("Annuler", leaving)]);
+      showOpening(copy().resuming, [action(copy().cancel, leaving)]);
       clearWatchdog();
       watchdog = setTimeout(resumeFailed, MEDIA_TIMEOUT_MS);
       prepareResume();
@@ -1457,9 +1670,7 @@ export function playback(
     if (beforePlay) {
       phase = "starting";
       clearWatchdog();
-      showOpening("Vérification de l’épisode suivant…", [
-        action("Annuler", leaving),
-      ]);
+      showOpening(copy().nextChecking, [action(copy().cancel, leaving)]);
       void beforePlay(inventory.signal)
         .then((commit) => {
           if (disposed || phase !== "starting" || !app.stack.isTop(screen))
@@ -1472,7 +1683,7 @@ export function playback(
             return;
           if (error instanceof XtreamError && error.kind === "refused")
             app.sessionRefused();
-          else fail("L’épisode suivant n’a pas pu être vérifié.");
+          else fail(copy().nextUnverified);
         });
       return;
     }
@@ -1482,8 +1693,8 @@ export function playback(
   function playVideo(commit?: () => void) {
     phase = "starting";
     video.muted = false;
-    showOpening("Démarrage de la vidéo…", [action("Annuler", leaving)]);
-    arm("La vidéo n’a pas démarré.");
+    showOpening(copy().starting, [action(copy().cancel, leaving)]);
+    arm(copy().notStarted);
     chooseStartupText();
     void video
       .play()
@@ -1510,7 +1721,7 @@ export function playback(
         returnToTv();
       })
       .catch(() =>
-        fail("Le lecteur n’a pas démarré la vidéo.", () => {
+        fail(copy().playerNotStarted, () => {
           phase = "starting";
           startVideo();
         }),
@@ -1579,7 +1790,7 @@ export function playback(
     if (preferred.length === 1) {
       selectText(preferred[0]);
     } else {
-      const name = LANGUAGES[defaults.subtitles];
+      const name = languageName(defaults.subtitles);
       const listed =
         item.textSources.status === "listed" ? item.textSources : null;
       const embedded = embeddedTracks(video);
@@ -1598,12 +1809,12 @@ export function playback(
         !!listed?.eligible.every((source) => languageOf(source.language));
       textNote =
         preferred.length > 1
-          ? `Plusieurs sous-titres correspondent à ${name}. Choisissez une piste.`
+          ? copy().subtitlesMultiple(name)
           : listed && listed.ineligible > 0
-            ? `Sous-titres ${name} : aucun fichier utilisable confirmé.`
+            ? copy().subtitlesNoFile(name)
             : listed && complete
-              ? `Sous-titres ${name} indisponibles.`
-              : `Sous-titres ${name} : disponibilité inconnue.`;
+              ? copy().subtitlesUnavailable(name)
+              : copy().subtitlesUnknown(name);
       updateNotice();
     }
   }
@@ -1752,9 +1963,7 @@ export function playback(
       subtitleLabel(choice, 0),
       () => chooseText(choice),
       (_signal, _confirm, reject) => reject(),
-      choice.kind === "native"
-        ? "lecture par Sofaly arrêtée. L’affichage est rendu à la TV, qui peut omettre des répliques."
-        : "lecture par Sofaly arrêtée. Seules les répliques déjà lues s’affichent.",
+      choice.kind === "native" ? copy().stoppedToTv : copy().stoppedRead,
     );
   }
 
@@ -1771,7 +1980,7 @@ export function playback(
           }
         : wanted;
     textNote = "";
-    const label = choice ? subtitleLabel(choice, 0) : "Sous-titres désactivés";
+    const label = choice ? subtitleLabel(choice, 0) : copy().subtitlesOff;
     begin(
       "subtitles",
       label,
@@ -1883,7 +2092,7 @@ export function playback(
     const content = document.createElement("div");
     content.className = "player-panel";
     const heading = document.createElement("h2");
-    heading.textContent = NAMES[name];
+    heading.textContent = copy().names[name];
     const info = document.createElement("p");
     info.setAttribute("role", "status");
     const buttons = document.createElement("div");
@@ -1957,7 +2166,7 @@ export function playback(
     const setting = (key: SubtitleSetting, value: string) =>
       withValue(
         trackOption(
-          action(NAMES[key], () => {
+          action(copy().names[key], () => {
             leave();
             openPanel(key, "subtitles", errorDismissed);
           }),
@@ -1983,7 +2192,7 @@ export function playback(
         selection &&
         selection.state !== "pending" &&
         selection !== errorDismissed;
-      const clock = `${offset > 0 ? "+" : ""}${(offset / 10).toFixed(1).replace(".", ",")} s`;
+      const clock = `${offset > 0 ? "+" : ""}${(offset / 10).toFixed(1).replace(".", copy().decimal)} s`;
       const next: HTMLButtonElement[] = [];
       const previousOption =
         first && from && !isChannel(from)
@@ -1995,14 +2204,14 @@ export function playback(
       if (troublesome) {
         info.textContent = selectionMessage(name as Channel);
         next.push(
-          trackOption(action("Réessayer", selection.retry), "retry"),
-          action("Retour", hideError),
+          trackOption(action(copy().retry, selection.retry), "retry"),
+          action(copy().back, hideError),
         );
       } else if (name === "audio") {
         const confirmed = audio && audioConfirmed(video, audio) ? audio : null;
         info.textContent =
           selectionMessage(name) ||
-          (confirmed ? audioFallback : "Piste active non confirmée.");
+          (confirmed ? audioFallback : copy().audioUnconfirmed);
         const tracks = audioTracks(video);
         const labels = distinctLabels(tracks.map(trackLabel));
         next.push(
@@ -2028,9 +2237,9 @@ export function playback(
           [selectionMessage(name) || textNote, styleNote]
             .filter(Boolean)
             .join(" ") ||
-          (subtitles ? subtitleLabel(subtitles, 0) : "Sous-titres désactivés");
+          (subtitles ? subtitleLabel(subtitles, 0) : copy().subtitlesOff);
         const off = trackOption(
-          action("Désactiver", () => chooseText(null)),
+          action(copy().turnOff, () => chooseText(null)),
           "off",
         );
         off.setAttribute("aria-pressed", String(subtitles === null));
@@ -2051,7 +2260,7 @@ export function playback(
         if (textNote && defaults.subtitles !== "off")
           next.push(
             trackOption(
-              action("Réessayer la langue préférée", () => {
+              action(copy().retryPreferred, () => {
                 viewerSelectedText = false;
                 readsText = true;
                 chooseDefaultText();
@@ -2062,7 +2271,7 @@ export function playback(
         if (native?.canRetry)
           next.push(
             trackOption(
-              action("Réessayer les pistes TV", () => {
+              action(copy().retryTv, () => {
                 native?.retry();
                 refresh(true);
               }),
@@ -2071,7 +2280,7 @@ export function playback(
           );
         // The timing and the look of the text live here, after the tracks they apply to.
         const background = trackOption(
-          action("Fond noir", () =>
+          action(copy().background, () =>
             changeStyle({ background: !style.background }),
           ),
           "background",
@@ -2083,21 +2292,19 @@ export function playback(
             "timing",
             subtitles && subtitles.kind !== "native" ? clock : "",
           ),
-          setting("size", SUBTITLE_SIZES[style.size]),
-          withValue(background, style.background ? "Activé" : "Désactivé"),
+          setting("size", copy().sizes[style.size]),
+          withValue(background, style.background ? copy().on : copy().off),
         );
       } else if (name === "size") {
         info.textContent = [
-          subtitles?.kind === "native"
-            ? "La TV affiche ces sous-titres : Petite et Moyenne y ont la même taille."
-            : "",
+          subtitles?.kind === "native" ? copy().tvSizes : "",
           styleNote,
         ]
           .filter(Boolean)
           .join(" ");
         for (const size of Object.keys(SUBTITLE_SIZES) as SubtitleSize[]) {
           const button = trackOption(
-            action(SUBTITLE_SIZES[size], () => changeStyle({ size })),
+            action(copy().sizes[size], () => changeStyle({ size })),
             size,
           );
           button.setAttribute("aria-pressed", String(size === style.size));
@@ -2105,32 +2312,30 @@ export function playback(
           next.push(button);
         }
       } else if (subtitles?.kind === "native") {
-        info.textContent =
-          "Le décalage n’est pas disponible pour les sous-titres intégrés affichés par la TV.";
+        info.textContent = copy().timingNative;
       } else if (subtitles) {
         adjustment = true;
         activeIndex = 1;
-        info.textContent = `Décalage : ${clock} · Gauche : trop tard · Droite : trop tôt`;
+        info.textContent = copy().timingInfo(clock);
         next.push(
-          action(`Pas : ${step === 1 ? "0,1" : "0,5"} s`, () => {
+          action(copy().step(`0${copy().decimal}${step}`), () => {
             step = step === 1 ? 5 : 1;
             refresh(true);
           }),
-          action("Ajuster avec Gauche / Droite", () => {}),
-          action("Remettre à zéro", () => {
+          action(copy().adjustHint, () => {}),
+          action(copy().reset, () => {
             adjust(-offset);
           }),
         );
       } else {
-        info.textContent =
-          "Activez un sous-titre lisible pour ajuster son décalage.";
+        info.textContent = copy().timingNeedsText;
       }
       if (next.length === 0 && name === "audio") {
-        info.textContent = "Aucune piste audio lisible n’est disponible.";
-        next.push(action("Réessayer", () => refresh(true)));
+        info.textContent = copy().noAudio;
+        next.push(action(copy().retry, () => refresh(true)));
       }
       if (!troublesome && !adjustment) {
-        const back = action("Retour", goBack);
+        const back = action(copy().back, goBack);
         next.push(isChannel(name) ? trackOption(back, "back") : back);
       }
       const restore =
@@ -2387,8 +2592,8 @@ export function playback(
     }
     fail(
       video.error?.code === 3 || video.error?.code === 4
-        ? "Le lecteur ne reconnaît pas le fichier ou son codec."
-        : "La vidéo n’est pas accessible.",
+        ? copy().unsupported
+        : copy().inaccessible,
     );
   });
   video.addEventListener("ended", () => {

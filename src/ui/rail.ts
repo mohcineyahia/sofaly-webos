@@ -1,3 +1,4 @@
+import { messages } from "./i18n";
 import { nameContent } from "./names";
 import { clippedLabel, FocusList } from "./stack";
 
@@ -34,14 +35,32 @@ const ICONS: Record<Destination, string[]> = {
   ],
 };
 
-const LABELS: Record<Destination, string> = {
-  search: "Recherche",
-  home: "Accueil",
-  movies: "Films",
-  series: "Séries",
-  account: "Compte",
-  languages: "Langues",
-};
+const text = messages(
+  {
+    labels: {
+      search: "Recherche",
+      home: "Accueil",
+      movies: "Films",
+      series: "Séries",
+      account: "Compte",
+      languages: "Langues",
+    } as Record<Destination, string>,
+    menu: "Menu",
+    categories: "Catégories",
+  },
+  {
+    labels: {
+      search: "Search",
+      home: "Home",
+      movies: "Films",
+      series: "Series",
+      account: "Account",
+      languages: "Languages",
+    },
+    menu: "Menu",
+    categories: "Categories",
+  },
+);
 
 function icon(destination: Destination): SVGSVGElement {
   const svg = document.createElementNS(SVG, "svg");
@@ -86,7 +105,7 @@ export class Rail {
   constructor(options: RailOptions) {
     this.element = document.createElement("nav");
     this.element.className = "rail";
-    this.element.setAttribute("aria-label", "Menu");
+    this.element.setAttribute("aria-label", text().menu);
     const scrim = document.createElement("div");
     scrim.className = "rail-scrim";
     const mainGroup = document.createElement("div");
@@ -98,7 +117,7 @@ export class Rail {
     this.categoryGroup.hidden = true;
     const heading = document.createElement("p");
     heading.className = "rail-heading";
-    heading.textContent = "Catégories";
+    heading.textContent = text().categories;
     this.categoryList = document.createElement("div");
     this.categoryList.className = "rail-category-list";
     this.categoryTrack = document.createElement("div");
@@ -116,7 +135,7 @@ export class Rail {
       disc.append(icon(destination));
       const label = document.createElement("span");
       label.className = "rail-label";
-      label.textContent = LABELS[destination];
+      label.textContent = text().labels[destination];
       button.append(disc, label);
       const description = options.describe?.[destination];
       if (description) button.setAttribute("aria-label", description);

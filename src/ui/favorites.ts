@@ -6,11 +6,31 @@ import {
   type Favorite,
 } from "../store/favorites";
 import type { App } from "./app";
+import { messages } from "./i18n";
 import type { PersonalRow } from "./home";
 import type { Key } from "./keys";
 import { action } from "./stack";
 
-export const FAVORITES_LABEL = "Favoris";
+const text = messages(
+  {
+    favorites: "Favoris",
+    favorite: "Favori",
+    failed: "Impossible de modifier les favoris.",
+    reading: "Haut / Bas : défiler · OK ou Retour : quitter le résumé",
+    read: "Haut : lire le résumé",
+  },
+  {
+    favorites: "Favorites",
+    favorite: "Favorite",
+    failed: "Favorites could not be changed.",
+    reading: "Up / Down: scroll · OK or Back: leave the summary",
+    read: "Up: read the summary",
+  },
+);
+
+export function favoritesLabel() {
+  return text().favorites;
+}
 
 export function favoritesRow(
   app: App,
@@ -34,7 +54,7 @@ export function favoritesRow(
       if (title) titles.push({ kind, title });
     }
   }
-  return { label: FAVORITES_LABEL, titles };
+  return { label: favoritesLabel(), titles };
 }
 
 /** The secondary detail stop: primary control -> favorite -> scrollable synopsis. */
@@ -60,13 +80,13 @@ export function favoriteControls(
   const cue = document.createElement("p");
   cue.className = "caption detail-summary-cue";
   cue.hidden = true;
-  const button = action("Favori", () => {
+  const button = action(text().favorite, () => {
     if (
       !scope ||
       app.account?.scope !== scope ||
       !saveFavorite(app.storage, scope, entry, !selected)
     ) {
-      message.textContent = "Impossible de modifier les favoris.";
+      message.textContent = text().failed;
       message.hidden = false;
       return;
     }
@@ -95,9 +115,7 @@ export function favoriteControls(
     const reading = document.activeElement === summary;
     cue.hidden =
       !overflows() || (!reading && document.activeElement !== button);
-    cue.textContent = reading
-      ? "Haut / Bas : défiler · OK ou Retour : quitter le résumé"
-      : "Haut : lire le résumé";
+    cue.textContent = reading ? text().reading : text().read;
   };
   for (const control of [button, summary]) {
     control.addEventListener("focus", updateCue);

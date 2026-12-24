@@ -30,7 +30,10 @@ export interface App {
   signOut(options?: SignedOutOptions): void;
 }
 
-/** "Version 0.2.0 (CI 1.1)": the visible identity of the installed build (V1). */
+/**
+ * "Version 0.2.0 (CI 1.1)": the visible identity of the installed build (V1). The word is
+ * the same in French and English.
+ */
 export function versionLabel(app: Pick<App, "version" | "buildMark">): string {
   return `Version ${app.version}${app.buildMark ? ` (${app.buildMark})` : ""}`;
 }

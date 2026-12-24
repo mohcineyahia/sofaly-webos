@@ -1,10 +1,13 @@
 import type { Movie, Series } from "../api/catalog";
+import { messages } from "./i18n";
 import { nameContent } from "./names";
 
 export type Title = Movie | Series;
 
+const text = messages({ untitled: "Sans titre" }, { untitled: "Untitled" });
+
 export function titleName(title: Title): string {
-  return title.name ?? "Sans titre";
+  return title.name ?? text().untitled;
 }
 
 /**

@@ -7,7 +7,8 @@ import type { Screen } from "./stack";
 import { StatusView, failureMessage, isRecoverable } from "./status";
 import "./detail.css";
 
-export function detailView(kind: "Film" | "Série", title: string) {
+/** `kind` is the caption above the name, such as "Film", in the interface language. */
+export function detailView(kind: string, title: string) {
   const element = document.createElement("section");
   element.className = "screen title-detail";
   // A real backdrop is shown full-bleed; a poster alone only lights the room (Ambient).

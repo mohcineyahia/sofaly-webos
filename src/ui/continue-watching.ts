@@ -14,6 +14,24 @@ import { moviePlayable } from "./movie";
 import type { Playable } from "./playback";
 import { resumeChoice } from "./resume";
 import { titleName } from "./tile";
+import { counted, messages } from "./i18n";
+
+const text = messages(
+  {
+    row: "Continuer à regarder",
+    note: (season: number, episode: number | null) =>
+      `Saison ${season} · ${episode === null ? "Épisode" : `Ép. ${episode}`}`,
+    unavailable: "reprise indisponible",
+    unavailables: "reprises indisponibles",
+  },
+  {
+    row: "Continue watching",
+    note: (season: number, episode: number | null) =>
+      `Season ${season} · ${episode === null ? "Episode" : `Ep. ${episode}`}`,
+    unavailable: "resume point unavailable",
+    unavailables: "resume points unavailable",
+  },
+);
 
 async function movie(
   app: App,
@@ -62,7 +80,7 @@ export function continueWatching(
   app: App,
   shelves: Readonly<Partial<Record<Kind, Shelf<Kind>>>>,
 ): PersonalRow {
-  const row: PersonalRow = { label: "Continuer à regarder", titles: [] };
+  const row: PersonalRow = { label: text().row, titles: [] };
   if (!app.account) return row;
   const { entries } = readWatchHistory(app.storage, app.account.scope);
   const eligible = entries.flatMap((entry) => {
@@ -95,7 +113,7 @@ export function continueWatching(
     } else {
       const title = series.get(entry.seriesId);
       if (title) {
-        const note = `Saison ${entry.season} · ${entry.episode === null ? "Épisode" : `Ép. ${entry.episode}`}`;
+        const note = text().note(entry.season, entry.episode);
         row.titles.push({
           kind: "series",
           key,
@@ -113,9 +131,6 @@ export function continueWatching(
     }
   }
   if (unavailable)
-    row.notice =
-      unavailable === 1
-        ? "1 reprise indisponible"
-        : `${unavailable} reprises indisponibles`;
+    row.notice = counted(unavailable, text().unavailable, text().unavailables);
   return row;
 }

@@ -1,5 +1,39 @@
-import { XtreamError } from "../api/errors";
+import { XtreamError, type XtreamErrorKind } from "../api/errors";
+import { messages } from "./i18n";
 import { action } from "./stack";
+
+const text = messages(
+  {
+    loading: "Chargement…",
+    cancel: "Annuler",
+    retry: "Réessayer",
+    back: "Retour",
+    unexpected: "Une erreur inattendue est survenue.",
+    errors: {
+      refused: "Le serveur a refusé l'accès avec ces identifiants.",
+      unavailable: "Le serveur est injoignable pour le moment.",
+      timeout: "Le serveur n'a pas répondu dans les 10 secondes.",
+      canceled: "La demande a été annulée.",
+      invalid: "La réponse du serveur est inutilisable.",
+      conflict: "Le serveur a renvoyé un autre titre que celui demandé.",
+    } as Record<XtreamErrorKind, string>,
+  },
+  {
+    loading: "Loading…",
+    cancel: "Cancel",
+    retry: "Retry",
+    back: "Back",
+    unexpected: "Something unexpected went wrong.",
+    errors: {
+      refused: "The server refused access with these credentials.",
+      unavailable: "The server cannot be reached right now.",
+      timeout: "The server did not answer within 10 seconds.",
+      canceled: "The request was canceled.",
+      invalid: "The server's answer cannot be used.",
+      conflict: "The server returned a different title from the one requested.",
+    },
+  },
+);
 
 export type Status =
   | { kind: "loading"; message?: string; cancel: () => void }
@@ -33,22 +67,22 @@ export class StatusView {
       this.element.replaceChildren();
       return;
     }
-    const text = document.createElement("p");
-    text.className = "status-message";
+    const line = document.createElement("p");
+    line.className = "status-message";
     if (status.kind === "loading") {
-      text.textContent = status.message ?? "Chargement…";
-      this.button = action("Annuler", status.cancel);
+      line.textContent = status.message ?? text().loading;
+      this.button = action(text().cancel, status.cancel);
     } else if (status.kind === "error") {
-      text.textContent = status.message;
+      line.textContent = status.message;
       this.button = status.retry
-        ? action("Réessayer", status.retry)
-        : action("Retour", status.leave);
+        ? action(text().retry, status.retry)
+        : action(text().back, status.leave);
     } else {
-      text.textContent = status.message;
+      line.textContent = status.message;
     }
     this.element.dataset.kind = status.kind;
     this.element.replaceChildren(
-      ...(this.button ? [text, this.button] : [text]),
+      ...(this.button ? [line, this.button] : [line]),
     );
     this.element.hidden = false;
   }
@@ -69,9 +103,9 @@ export function isRecoverable(error: unknown): boolean {
   );
 }
 
-/** French message for a failure, never the provider's raw error. */
+/** The message for a failure in the interface language, never the provider's raw error. */
 export function failureMessage(error: unknown): string {
   return error instanceof XtreamError
-    ? error.message
-    : "Une erreur inattendue est survenue.";
+    ? text().errors[error.kind]
+    : text().unexpected;
 }

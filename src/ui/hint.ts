@@ -1,3 +1,10 @@
+import { messages } from "./i18n";
+
+const text = messages(
+  { keys: "Flèches : se déplacer · OK : ouvrir · Retour : revenir" },
+  { keys: "Arrows: move · OK: open · Back: go back" },
+);
+
 /** How long ineffective presses must last before the hint appears. */
 export const BLOCKAGE_DELAY = 10_000;
 /** A pause longer than this ends a streak: the viewer stopped trying, they are not stuck. */
@@ -17,8 +24,7 @@ export class BlockageHint {
     this.element = document.createElement("div");
     this.element.className = "blockage-hint";
     this.element.setAttribute("role", "status");
-    this.element.textContent =
-      "Flèches : se déplacer · OK : ouvrir · Retour : revenir";
+    this.element.textContent = text().keys;
     this.element.hidden = true;
   }
 
@@ -37,7 +43,11 @@ export class BlockageHint {
       this.streakStart = time;
     }
     this.lastPress = time;
-    if (time - this.streakStart >= BLOCKAGE_DELAY) this.element.hidden = false;
+    if (time - this.streakStart >= BLOCKAGE_DELAY) {
+      // The language can change after the shell starts; show the current one.
+      this.element.textContent = text().keys;
+      this.element.hidden = false;
+    }
   }
 
   /** Hides the hint and forgets the current streak. */

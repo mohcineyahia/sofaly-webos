@@ -7,6 +7,7 @@ import {
 import type { App } from "./app";
 import { playback, type Playable } from "./playback";
 import { action, FocusList, followFocus, type Screen } from "./stack";
+import { messages } from "./i18n";
 import { failureMessage, isRecoverable } from "./status";
 import { runtime } from "./time";
 
@@ -22,6 +23,27 @@ export function playTitle(app: App, item: Playable) {
       : playback(app, item),
   );
 }
+
+const text = messages(
+  {
+    checking: "Vérification du titre…",
+    cancel: "Annuler",
+    retry: "Réessayer",
+    back: "Retour",
+    saved: (position: string) => `Position enregistrée : ${position}.`,
+    resume: "Reprendre",
+    restart: "Recommencer",
+  },
+  {
+    checking: "Checking the title…",
+    cancel: "Cancel",
+    retry: "Retry",
+    back: "Back",
+    saved: (position: string) => `Saved position: ${position}.`,
+    resume: "Resume",
+    restart: "Start over",
+  },
+);
 
 export function resumeChoice(
   app: App,
@@ -65,8 +87,8 @@ export function resumeChoice(
     },
     dispose: () => pending?.abort(),
   };
-  function show(text: string, buttons: HTMLButtonElement[]) {
-    message.textContent = text;
+  function show(line: string, buttons: HTMLButtonElement[]) {
+    message.textContent = line;
     focus.index = 0;
     focus.items = buttons;
     actions.replaceChildren(...buttons);
@@ -82,7 +104,7 @@ export function resumeChoice(
       return;
     const request = new AbortController();
     pending = request;
-    show("Vérification du titre…", [action("Annuler", leave)]);
+    show(text().checking, [action(text().cancel, leave)]);
     const current = () =>
       !request.signal.aborted &&
       app.stack.isTop(screen) &&
@@ -100,16 +122,16 @@ export function resumeChoice(
       }
       show(failureMessage(error), [
         ...(isRecoverable(error)
-          ? [action("Réessayer", () => void start(resume))]
+          ? [action(text().retry, () => void start(resume))]
           : []),
-        action("Retour", leave),
+        action(text().back, leave),
       ]);
     }
   }
 
-  show(`Position enregistrée : ${runtime(Math.floor(point.position))}.`, [
-    action("Reprendre", () => void start(point)),
-    action("Recommencer", () => void start()),
+  show(text().saved(runtime(Math.floor(point.position))), [
+    action(text().resume, () => void start(point)),
+    action(text().restart, () => void start()),
   ]);
   return screen;
 }

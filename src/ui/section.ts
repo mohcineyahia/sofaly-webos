@@ -1,9 +1,10 @@
+import { counted, formatCount, messages as localized } from "./i18n";
 import type { Category, Ref } from "../api/catalog";
 import { XtreamError } from "../api/errors";
 import type { Kind, Shelf } from "../store/library";
 import { Ambient } from "./ambient";
 import type { App } from "./app";
-import { FAVORITES_LABEL, favoritesRow } from "./favorites";
+import { favoritesLabel, favoritesRow } from "./favorites";
 import { firstVisibleRow, gridStart, moveInGrid, type GridFocus } from "./grid";
 import type { Key } from "./keys";
 import { nameContent } from "./names";
@@ -20,10 +21,74 @@ const FRESH_MS = 24 * 3_600_000;
 const FAVORITES = Symbol("favorites");
 type Filter = Category | null | typeof FAVORITES;
 
-const SECTION_NAMES: Record<Kind, string> = {
-  movies: "Films",
-  series: "Séries",
-};
+const text = localized(
+  {
+    sections: { movies: "Films", series: "Séries" } as Record<Kind, string>,
+    unnamedCategory: "Catégorie sans nom",
+    unknownDate: "date inconnue",
+    justNow: "à l’instant",
+    minutesAgo: (n: number) => `il y a ${n} min`,
+    hoursAgo: (n: number) => `il y a ${n} h`,
+    daysAgo: (n: number) => `il y a ${n} j`,
+    title: "titre",
+    titles: "titres",
+    categoryOnly: "listes par catégorie, liste complète non confirmée",
+    someCategories: "certaines catégories indisponibles",
+    ignoredEntries: (n: number) =>
+      `${formatCount(n)} entrée${n > 1 ? "s" : ""} illisible${n > 1 ? "s" : ""} ignorée${n > 1 ? "s" : ""}`,
+    noCategories: "catégories indisponibles",
+    ignoredCategories: (n: number) =>
+      `${formatCount(n)} catégorie${n > 1 ? "s" : ""} illisible${n > 1 ? "s" : ""} ignorée${n > 1 ? "s" : ""}`,
+    offline: (age: string) => `hors ligne, liste ${age}`,
+    updated: (age: string) => `mise à jour ${age}`,
+    memoryOnly: "gardée en mémoire seulement",
+    searchIn: (section: string) => `Rechercher dans ${section}`,
+    categoryGone: (name: string) =>
+      `La catégorie « ${name} » n’est plus disponible ; Tout est affiché.`,
+    titleGone: (name: string) => `« ${name} » n’est plus dans la liste.`,
+    all: "Tout",
+    noneInAvailable: "Aucun titre trouvé dans les listes disponibles.",
+    noneUsable:
+      "Aucun titre utilisable ici : des entrées illisibles ont été ignorées, la liste est incomplète.",
+    noneInCategory: "Aucun titre dans cette catégorie.",
+    noneInSection: "Aucun titre dans cette section.",
+    noFavorites: "Aucun favori disponible.",
+    position: (index: string, total: string) => `${index} sur ${total}`,
+  },
+  {
+    sections: { movies: "Films", series: "Series" },
+    unnamedCategory: "Unnamed category",
+    unknownDate: "date unknown",
+    justNow: "just now",
+    minutesAgo: (n: number) => `${n} min ago`,
+    hoursAgo: (n: number) => `${n} h ago`,
+    daysAgo: (n: number) => `${n} d ago`,
+    title: "title",
+    titles: "titles",
+    categoryOnly: "lists by category, complete list not confirmed",
+    someCategories: "some categories unavailable",
+    ignoredEntries: (n: number) =>
+      `${formatCount(n)} unreadable entr${n !== 1 ? "ies" : "y"} ignored`,
+    noCategories: "categories unavailable",
+    ignoredCategories: (n: number) =>
+      `${formatCount(n)} unreadable categor${n !== 1 ? "ies" : "y"} ignored`,
+    offline: (age: string) => `offline, list ${age}`,
+    updated: (age: string) => `updated ${age}`,
+    memoryOnly: "kept in memory only",
+    searchIn: (section: string) => `Search in ${section}`,
+    categoryGone: (name: string) =>
+      `The category “${name}” is no longer available; All is shown.`,
+    titleGone: (name: string) => `“${name}” is no longer in the list.`,
+    all: "All",
+    noneInAvailable: "No title found in the available lists.",
+    noneUsable:
+      "No usable title here: unreadable entries were ignored, the list is incomplete.",
+    noneInCategory: "No title in this category.",
+    noneInSection: "No title in this section.",
+    noFavorites: "No favorite available.",
+    position: (index: string, total: string) => `${index} of ${total}`,
+  },
+);
 
 export interface SectionOptions {
   /** Builds the detail screen for a poster; without it OK on a poster does nothing. */
@@ -42,49 +107,44 @@ export interface SectionOptions {
 }
 
 function filterName(filter: Filter): string {
-  if (filter === FAVORITES) return FAVORITES_LABEL;
-  return filter ? (filter.name ?? "Catégorie sans nom") : "Tout";
+  if (filter === FAVORITES) return favoritesLabel();
+  return filter ? (filter.name ?? text().unnamedCategory) : text().all;
 }
 
 function filterKey(filter: Filter) {
   return filter === FAVORITES ? FAVORITES : (filter?.id ?? null);
 }
 
-function plural(count: number, word: string): string {
-  return `${count.toLocaleString("fr-FR")} ${word}${count > 1 ? "s" : ""}`;
+function titleCount(count: number): string {
+  return counted(count, text().title, text().titles);
 }
 
 /** "il y a 3 h" for a list fetched three hours ago; unknown or future dates say so. */
 export function age(savedAt: number, now: number): string {
   const minutes = Math.floor((now - savedAt) / 60_000);
-  if (!Number.isFinite(minutes) || minutes < 0) return "date inconnue";
-  if (minutes < 1) return "à l’instant";
-  if (minutes < 60) return `il y a ${minutes} min`;
-  if (minutes < 48 * 60) return `il y a ${Math.floor(minutes / 60)} h`;
-  return `il y a ${Math.floor(minutes / (24 * 60))} j`;
+  if (!Number.isFinite(minutes) || minutes < 0) return text().unknownDate;
+  if (minutes < 1) return text().justNow;
+  if (minutes < 60) return text().minutesAgo(minutes);
+  if (minutes < 48 * 60) return text().hoursAgo(Math.floor(minutes / 60));
+  return text().daysAgo(Math.floor(minutes / (24 * 60)));
 }
 
 /** Coverage and age of a shelf (C2, C4): what is known, what was left out, how old. */
 export function coverage(shelf: Shelf<Kind>, now: number): string {
-  const parts = [plural(shelf.titles.items.length, "titre")];
-  if (shelf.titles.categoryOnly)
-    parts.push("listes par catégorie, liste complète non confirmée");
-  if (shelf.categoryError) parts.push("certaines catégories indisponibles");
+  const parts = [titleCount(shelf.titles.items.length)];
+  if (shelf.titles.categoryOnly) parts.push(text().categoryOnly);
+  if (shelf.categoryError) parts.push(text().someCategories);
   if (shelf.titles.omitted > 0)
-    parts.push(
-      `${plural(shelf.titles.omitted, "entrée")} illisible${shelf.titles.omitted > 1 ? "s" : ""} ignorée${shelf.titles.omitted > 1 ? "s" : ""}`,
-    );
-  if (shelf.categories === null) parts.push("catégories indisponibles");
+    parts.push(text().ignoredEntries(shelf.titles.omitted));
+  if (shelf.categories === null) parts.push(text().noCategories);
   else if (shelf.categories.omitted > 0)
-    parts.push(
-      `${plural(shelf.categories.omitted, "catégorie")} illisible${shelf.categories.omitted > 1 ? "s" : ""} ignorée${shelf.categories.omitted > 1 ? "s" : ""}`,
-    );
+    parts.push(text().ignoredCategories(shelf.categories.omitted));
   if (shelf.refreshError) {
-    parts.push(`hors ligne, liste ${age(shelf.savedAt, now)}`);
+    parts.push(text().offline(age(shelf.savedAt, now)));
   } else {
-    parts.push(`mise à jour ${age(shelf.savedAt, now)}`);
+    parts.push(text().updated(age(shelf.savedAt, now)));
   }
-  if (!shelf.stored) parts.push("gardée en mémoire seulement");
+  if (!shelf.stored) parts.push(text().memoryOnly);
   return parts.join(" · ");
 }
 
@@ -110,7 +170,7 @@ export function section(
   const heading = document.createElement("div");
   heading.className = "section-heading";
   const title = document.createElement("h1");
-  title.textContent = SECTION_NAMES[kind];
+  title.textContent = text().sections[kind];
   const info = document.createElement("p");
   info.className = "caption";
   // Explains what a background reload changed under the viewer.
@@ -161,7 +221,7 @@ export function section(
   const rail = new Rail({
     place: kind,
     entries,
-    describe: { search: `Rechercher dans ${SECTION_NAMES[kind]}` },
+    describe: { search: text().searchIn(text().sections[kind]) },
     go(destination) {
       if (destination === kind) return leaveMenu();
       if (destination === "home") {
@@ -406,18 +466,14 @@ export function section(
         return;
       }
       index = 0;
-      messages.push(
-        `La catégorie « ${filterName(previousCategory)} » n’est plus disponible ; Tout est affiché.`,
-      );
+      messages.push(text().categoryGone(filterName(previousCategory)));
     }
     apply(index, previousZone === "empty-favorites");
     const same = previousTitle
       ? titles.findIndex((item) => item.id === previousTitle.id)
       : -1;
     if (previousZone === "grid" && previousTitle && same < 0)
-      messages.push(
-        `« ${titleName(previousTitle)} » n’est plus dans la liste.`,
-      );
+      messages.push(text().titleGone(titleName(previousTitle)));
     if (titles.length > 0 && previousTitle) {
       if (same === previousFocus.index) focus = previousFocus;
       else if (same >= 0) focus = gridStart(same, COLUMNS);
@@ -461,7 +517,7 @@ export function section(
     tiles = [];
     status.set({
       kind: "error",
-      message: "Aucun favori disponible.",
+      message: text().noFavorites,
       leave: () => apply(0, false),
     });
     grid.replaceChildren(status.element);
@@ -489,12 +545,12 @@ export function section(
           shelf.refreshError && shelf.titles.items.length === 0
             ? failureMessage(shelf.refreshError)
             : shelf.titles.categoryOnly
-              ? "Aucun titre trouvé dans les listes disponibles."
+              ? text().noneInAvailable
               : shelf.titles.omitted > 0
-                ? "Aucun titre utilisable ici : des entrées illisibles ont été ignorées, la liste est incomplète."
+                ? text().noneUsable
                 : category
-                  ? "Aucun titre dans cette catégorie."
-                  : "Aucun titre dans cette section.",
+                  ? text().noneInCategory
+                  : text().noneInSection,
       });
       grid.replaceChildren(status.element);
       zone = "menu";
@@ -564,15 +620,18 @@ export function section(
     // A focused title is named once, under its poster: the footer then only counts.
     footerTitle.hidden = !!item;
     if (zone === "empty-favorites") {
-      footerTitle.textContent = FAVORITES_LABEL;
+      footerTitle.textContent = favoritesLabel();
       position.textContent = "";
     } else if (item) {
       footerTitle.replaceChildren();
-      position.textContent = `${(focus.index + 1).toLocaleString("fr-FR")} sur ${titles.length.toLocaleString("fr-FR")}`;
+      position.textContent = text().position(
+        formatCount(focus.index + 1),
+        formatCount(titles.length),
+      );
     } else {
       const category = categories[applied];
       footerTitle.replaceChildren(...nameContent(filterName(category ?? null)));
-      position.textContent = shelf ? plural(titles.length, "titre") : "";
+      position.textContent = shelf ? titleCount(titles.length) : "";
     }
     const art = item?.poster;
     ambient.show(art && !missing.has(art) ? art : null);
