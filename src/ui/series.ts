@@ -59,6 +59,15 @@ export function seriesDetail(app: App, series: Series): Screen {
   let details: SeriesDetails | undefined;
   let returning: { details: SeriesDetails; episode: Episode } | undefined;
 
+  view.element.addEventListener("focusin", (event) => {
+    if (!(event.target instanceof HTMLElement)) return;
+    const episode = episodes.items.indexOf(event.target);
+    inEpisodes = episode >= 0;
+    if (inEpisodes) episodes.index = episode;
+    const season = seasons.items.indexOf(event.target);
+    if (season >= 0) seasons.index = season;
+  });
+
   function focusSeason() {
     if (applied !== null) seasons.index = applied;
     inEpisodes = false;

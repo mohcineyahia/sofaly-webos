@@ -101,8 +101,10 @@ export function favoriteControls(
   };
   for (const control of [button, summary]) {
     control.addEventListener("focus", updateCue);
-    control.addEventListener("blur", () => {
+    control.addEventListener("blur", (event) => {
       cue.hidden = true;
+      if (event.relatedTarget !== button && event.relatedTarget !== summary)
+        previous = null;
     });
   }
 

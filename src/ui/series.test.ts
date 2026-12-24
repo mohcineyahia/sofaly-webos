@@ -192,6 +192,39 @@ test("the favorite stop keeps the exact season and access to a clipped synopsis"
   expect(document.activeElement).toBe(poster);
 });
 
+test("moving focus directly from an episode to Favori leaves episode navigation", async () => {
+  const { app } = fixture;
+  const detail = seriesDetail(app, series);
+  openFromPoster(app, detail);
+  await expectFocus("Bonus");
+  const press = app.stack.handleKey.bind(app.stack);
+  press("up");
+  press("down");
+  press("right");
+  press("right");
+  const season = document.activeElement;
+  press("ok");
+  press("down");
+  const episode = document.activeElement;
+  expect(episode?.textContent).toContain("Épisode 2");
+
+  const favorite =
+    detail.element.querySelector<HTMLButtonElement>(".detail-favorite")!;
+  const summary = detail.element.querySelector("header")!;
+  Object.defineProperties(summary, {
+    clientHeight: { value: 300 },
+    scrollHeight: { value: 960 },
+  });
+  favorite.focus();
+  press("up");
+  expect(document.activeElement).toBe(summary);
+  press("back");
+  expect(document.activeElement).toBe(favorite);
+  press("down");
+  expect(document.activeElement).toBe(season);
+  expect(app.stack.top).toBe(detail);
+});
+
 test("a reply arriving after Back cannot populate the dismissed series or steal focus", async () => {
   const { app } = fixture;
   const fetch = globalThis.fetch;
