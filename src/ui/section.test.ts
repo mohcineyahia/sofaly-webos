@@ -506,3 +506,11 @@ test("a status action focused without the remote answers Left like the remote", 
     true,
   );
 });
+
+test("Home's Tout voir on a vanished category still lands on All's posters", async () => {
+  await open("large", undefined, "999");
+  await vi.waitFor(() => expect(focused().dataset.index).toBe("0"));
+  expect(
+    document.querySelector('.rail-category[aria-pressed="true"]')?.textContent,
+  ).toBe("Tout");
+});

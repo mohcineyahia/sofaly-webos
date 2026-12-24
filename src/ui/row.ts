@@ -58,8 +58,17 @@ export class PosterRow {
     return this.options.titles[this.index];
   }
 
+  private get onMore(): boolean {
+    return !!this.options.more && this.index === this.options.titles.length;
+  }
+
   /** Takes over a previous row's place: the same title when it remains, else the same slot. */
   restore(previous: PosterRow) {
+    // "Tout voir" stays on "Tout voir", wherever the row now ends.
+    if (previous.onMore && this.options.more) {
+      this.index = this.size - 1;
+      return;
+    }
     const kept = previous.title && previous.identity(previous.title);
     const same =
       kept === undefined

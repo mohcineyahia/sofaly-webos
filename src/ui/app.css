@@ -635,9 +635,7 @@
   height: 12px;
   border-radius: 50%;
   background: rgb(244 237 228 / 32%);
-  transition:
-    transform var(--duration) var(--ease-out),
-    background-color var(--duration-fast) linear;
+  transition: transform var(--duration) var(--ease-out);
 }
 
 .hero-dots span.is-current {
@@ -710,7 +708,6 @@
   justify-content: center;
   gap: var(--space-1);
   background: var(--color-surface-raised);
-  transition: background-color var(--duration-fast) linear;
 }
 
 .poster-more-label {

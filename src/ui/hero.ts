@@ -226,9 +226,10 @@ export class Hero {
 
   private play() {
     this.pause();
-    if (this.picks.length < 2 || reducedMotion()) return;
+    if (this.picks.length < 2) return;
+    // The preference is read on each tick, so turning it on stops the carousel at once.
     this.timer = setInterval(() => {
-      if (this.options.canAdvance())
+      if (this.options.canAdvance() && !reducedMotion())
         this.show((this.index + 1) % this.picks.length, true);
     }, ADVANCE_MS);
   }

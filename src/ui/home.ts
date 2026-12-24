@@ -195,6 +195,8 @@ export function home(app: App, options: HomeOptions = {}): Screen {
   let started = false;
   // Set when another screen's request replaced Home's, so Home loads again when shown.
   let interrupted = false;
+  // The local day of the hero's picks (see `daySeed`).
+  let builtDay = 0;
 
   // Focus moved by other means (pointer, Tab) updates the remembered position.
   element.addEventListener("focusin", (event) => {
@@ -228,7 +230,12 @@ export function home(app: App, options: HomeOptions = {}): Screen {
         void load(false);
         return;
       }
-      if (options.personal && Object.keys(shelves).length > 0) build();
+      // A new local day brings that day's picks, from the lists already loaded.
+      if (
+        Object.keys(shelves).length > 0 &&
+        (options.personal || daySeed(now()) !== builtDay)
+      )
+        build();
       if (zone === "menu") rail.focus();
       else focusLine();
       // Rows on screen stay, each in its place, while their lists load again.
@@ -355,13 +362,14 @@ export function home(app: App, options: HomeOptions = {}): Screen {
     });
 
     const next: Line[] = [];
+    builtDay = daySeed(now());
     const picks = heroPicks(
       available.map((shelf) => ({
         kind: shelf.kind,
         titles: shelf.titles.items as Title[],
         category: (title) => firstCategory(shelf, title),
       })),
-      daySeed(now()),
+      builtDay,
     );
     if (picks.length > 0) {
       hero.setPicks(picks);

@@ -269,6 +269,50 @@ test("the hero advances every nine seconds only while its action has focus", asy
   expect(heroTitle()).toBe(second);
 });
 
+test("turning reduced motion on stops the hero without a focus change", async () => {
+  vi.useFakeTimers();
+  let reduce = false;
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: reduce && query.includes("reduce"),
+  }));
+  try {
+    await start();
+    const first = heroTitle();
+    reduce = true;
+    vi.advanceTimersByTime(30_000);
+    expect(heroTitle()).toBe(first);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("returning to Home on a new day shows that day's picks without reloading", async () => {
+  let clock = NOW;
+  const open = vi.fn((_kind: Kind, title: Title) => child(title.name ?? ""));
+  const press = await start({ now: () => clock, open });
+  const names = (time: number) =>
+    heroPicks(
+      [
+        { kind: "movies", titles: MOVIES.titles.items, category: () => null },
+        { kind: "series", titles: SERIES.titles.items, category: () => null },
+      ],
+      daySeed(time),
+    ).map((pick) => pick.title.name);
+  // 20:00 plus five hours: the lists are still fresh, the day is not.
+  const tomorrow = NOW + 5 * 3_600_000;
+  expect(heroTitle()).toBe(names(NOW)[0]);
+  press("ok");
+  clock = tomorrow;
+  press("back");
+  const shown = [heroTitle()];
+  while (press("right")[0]) shown.push(heroTitle());
+  const expected = names(tomorrow);
+  expect(shown.every((name) => expected.some((item) => item === name))).toBe(
+    true,
+  );
+  expect(library.load).toHaveBeenCalledTimes(2);
+});
+
 test("the day's picks stay the same all day, alternate kinds and prefer titles with artwork", () => {
   const pools = (seriesCount: number) => [
     {
@@ -528,6 +572,26 @@ test("lists older than a day are reloaded in place when Home is shown again", as
   expect(library.load).toHaveBeenCalledWith(
     "movies",
     expect.objectContaining({ refresh: true }),
+  );
+});
+
+test("Tout voir keeps the focus when its category grows during a reload", async () => {
+  loads.movies = async () => ({ ...MOVIES, savedAt: NOW - 25 * 3_600_000 });
+  const openAccount = vi.fn(() => child("Compte"));
+  const press = await start({ openAccount });
+  press("down", "down", "down", "right", "right");
+  expect(focused().textContent).toBe("Tout voir2 titres");
+  loads.movies = async () => ({
+    ...MOVIES,
+    titles: {
+      ...MOVIES.titles,
+      items: [...MOVIES.titles.items, movie(38, ["2"])],
+    },
+  });
+  app.stack.push(openAccount());
+  press("back");
+  await vi.waitFor(() =>
+    expect(focused().textContent).toBe("Tout voir3 titres"),
   );
 });
 

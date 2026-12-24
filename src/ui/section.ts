@@ -27,8 +27,8 @@ export interface SectionOptions {
   open?: (title: Title) => Screen;
   /**
    * Category to open on, with focus on its first poster (Home's "Tout voir"). All is
-   * applied instead when the category is missing or empty; null asks for All itself,
-   * still with focus on its first poster.
+   * applied instead, still with focus on its first poster, when the category is missing
+   * or empty; null asks for All itself.
    */
   category?: Ref | null;
   /** Menu destinations; an entry without one is left out of the menu. */
@@ -273,8 +273,10 @@ export function section(
           app.library().titlesIn(result, categories[wanted]!.id).length > 0)
       )
         apply(wanted, true);
-      else apply(0, false);
-      if (destination && app.stack.isTop(screen)) rail.focusAt(destination);    } catch (error) {
+      // Home's "Tout voir" still lands on the posters when its category is gone.
+      else apply(0, options.category !== undefined);
+      if (destination && app.stack.isTop(screen)) rail.focusAt(destination);
+    } catch (error) {
       if (controller.signal.aborted || !app.stack.contains(screen)) return;
       if (error instanceof XtreamError && error.kind === "canceled") return;
       if (error instanceof XtreamError && error.kind === "refused") {
