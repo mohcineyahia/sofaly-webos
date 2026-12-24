@@ -1261,6 +1261,42 @@ test("the controls hide after 5 s of playback but stay while paused", async () =
   expect(chrome.hidden).toBe(true);
 });
 
+test("Reprendre behind a slow seek still lets the controls fade out once playing", async () => {
+  const { screen, video, press } = mounted([track("fr", "FR", true)]);
+  await vi.advanceTimersByTimeAsync(50);
+  const chrome = screen.element.querySelector<HTMLElement>(".player-chrome")!;
+  const writes: number[] = [];
+  let time = 0;
+  Object.defineProperty(video, "currentTime", {
+    get: () => time,
+    set: (value: number) => {
+      time = value;
+      writes.push(value);
+    },
+  });
+  press("ok");
+  press("ok");
+  expect(focused()).toBe("Reprendre");
+  press("down");
+  press("right");
+  await vi.advanceTimersByTimeAsync(600);
+  expect(writes).toEqual([10]);
+  press("right");
+  press("up");
+  expect(focused()).toBe("Reprendre");
+  // The next jump, and so the resume, waits for a seek that takes six seconds.
+  press("ok");
+  await vi.advanceTimersByTimeAsync(6_000);
+  expect(video.paused).toBe(true);
+  video.dispatchEvent(new Event("seeked"));
+  await vi.advanceTimersByTimeAsync(200);
+  expect(writes).toEqual([10, 20]);
+  expect(video.paused).toBe(false);
+  video.dispatchEvent(new Event("seeked"));
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(chrome.hidden).toBe(true);
+});
+
 test("multiple main tracks with no matching language wait for an explicit choice", async () => {
   const fr = track("fr", "FR", true);
   const es = track("es", "ES");
@@ -1911,7 +1947,9 @@ test("Back from the timing returns to the subtitle list the viewer had, past a d
   );
   await until(1.5);
   press("green");
-  while (focused() !== "Anglais · fichier externe") press("up");
+  for (let i = 0; i < 10 && focused() !== "Anglais · fichier externe"; i++)
+    press("up");
+  expect(focused()).toBe("Anglais · fichier externe");
   press("ok");
   await until(12);
   expect(focused()).toBe("Réessayer");

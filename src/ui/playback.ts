@@ -487,18 +487,16 @@ export function playback(
       // from the beginning.
       resumeAfterScrub = true;
       commitScrub(true);
-      scheduleHide();
-    } else {
-      resumeVideo();
-      // Resuming by pointer skips handleKey; the controls still fade out later.
-      scheduleHide();
-    }
+    } else resumeVideo();
   }
 
   function resumeVideo() {
     const attempt = ++resumeAttempt;
     wasPlaying = true;
     showPlaying(true);
+    // Any resume, even one that waited for a seek or came from a pointer, lets visible
+    // controls fade out again: a delay that ran out while paused did not hide them.
+    if (!bar.hidden) scheduleHide();
     if (seekTarget === undefined) watchPlayback();
     void video.play().catch((error: unknown) => {
       if (disposed || phase !== "ready" || attempt !== resumeAttempt) return;
