@@ -228,6 +228,8 @@ export function home(app: App, options: HomeOptions = {}): Screen {
         started = true;
         interrupted = false;
         void load(false);
+        // Back from a section opened from the menu during the first load lands on it.
+        if (zone === "menu" && app.stack.isTop(screen)) rail.focus();
         return;
       }
       // A new local day brings that day's picks, from the lists already loaded.

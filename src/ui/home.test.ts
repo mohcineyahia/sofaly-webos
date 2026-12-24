@@ -605,3 +605,34 @@ test("an unwired entry opens a placeholder that Back closes", async () => {
   expect(app.stack.depth).toBe(1);
   expect(focused().textContent).toBe("Films");
 });
+
+test("Back from a section opened during the first load lands on its menu entry", async () => {
+  let reject: ((error: unknown) => void) | undefined;
+  loads.movies = () =>
+    new Promise((_, fail) => {
+      reject = fail;
+    });
+  const openSection = vi.fn((_app: App, kind: string) => child(kind));
+  app.stack.push(home(app, { now: () => NOW, openSection }));
+  await vi.waitFor(() => expect(focused().textContent).toBe("Annuler"));
+  const press = (...keys: Key[]) => keys.map((key) => app.stack.handleKey(key));
+  press("left", "down", "ok");
+  expect(openSection).toHaveBeenCalledWith(app, "movies", undefined);
+  // The section's own request replaces Home's.
+  reject!(new XtreamError("canceled"));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  press("back");
+  expect(focused().textContent).toBe("Films");
+});
+
+test("tiles keep the row's order in the page after turning back", async () => {
+  const press = await start();
+  press("down", "right", "right", "left");
+  const order = [
+    ...document
+      .querySelector(".home-row")!
+      .querySelectorAll<HTMLElement>(".tile"),
+  ].map((tile) => Number(tile.dataset.index));
+  expect(order[0]).toBe(0);
+  expect(order).toEqual([...order].sort((a, b) => a - b));
+});

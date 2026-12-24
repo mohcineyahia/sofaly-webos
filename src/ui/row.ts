@@ -114,14 +114,21 @@ export class PosterRow {
         tile.remove();
         this.tiles.delete(index);
       } else tile.classList.toggle("is-past", index < this.index);
-    for (let index = first; index <= last; index++) {
-      if (this.tiles.has(index)) continue;
+    // New tiles go in index order, so Tab and assistive technology follow the row.
+    let next: HTMLButtonElement | null = null;
+    for (let index = last; index >= first; index--) {
+      const kept = this.tiles.get(index);
+      if (kept) {
+        next = kept;
+        continue;
+      }
       const tile = this.tile(index);
       tile.dataset.index = String(index);
       tile.style.left = `${index * TILE_STEP}px`;
       tile.classList.toggle("is-past", index < this.index);
       this.tiles.set(index, tile);
-      this.track.append(tile);
+      this.track.insertBefore(tile, next);
+      next = tile;
     }
   }
 
