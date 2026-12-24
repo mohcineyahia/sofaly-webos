@@ -121,7 +121,7 @@ export function mkvFile(
 
 /**
  * Serves a file by ranges, in pieces, at `rate` bytes per millisecond. `answer` may replace the
- * reply to a numbered request.
+ * reply to a numbered request, and `cut` drops the one being sent, by an error or an early end.
  */
 export function serveMkv(
   file: Uint8Array,
@@ -130,6 +130,7 @@ export function serveMkv(
   ) => Promise<Response | undefined> | Response | undefined = () => undefined,
   rate = Infinity,
 ) {
+  let sending: ReadableStreamDefaultController<Uint8Array> | undefined;
   const request = vi.fn(async (_url: string, init: RequestInit) => {
     const other = await answer(request.mock.calls.length);
     if (other) return other;
@@ -139,6 +140,7 @@ export function serveMkv(
     let at = 0;
     const body = new ReadableStream<Uint8Array>({
       start(stream) {
+        sending = stream;
         init.signal?.addEventListener("abort", () =>
           stream.error(new DOMException("aborted", "AbortError")),
         );
@@ -147,7 +149,7 @@ export function serveMkv(
         const piece = bytes.subarray(at, at + 50_000);
         if (rate < Infinity)
           await new Promise((done) => setTimeout(done, piece.length / rate));
-        if (init.signal?.aborted) return;
+        if (init.signal?.aborted || sending !== stream) return;
         if (piece.length) stream.enqueue(piece);
         at += piece.length;
         if (at >= bytes.length) stream.close();
@@ -156,5 +158,11 @@ export function serveMkv(
     return new Response(body, { status: 206 });
   });
   vi.stubGlobal("fetch", request);
-  return request;
+  return Object.assign(request, {
+    cut(by: "error" | "end" = "error") {
+      if (by === "end") sending?.close();
+      else sending?.error(new TypeError("cut"));
+      sending = undefined;
+    },
+  });
 }

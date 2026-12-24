@@ -5,8 +5,9 @@
  * Providers count or limit requests: one small request per line was refused after 17 of them.
  * The file is therefore read in a few long stretches, up to several minutes ahead of the
  * picture, and the video in between is dropped as it arrives. Requests are sent one at a time,
- * only while the video advances, and the first unexpected answer ends the reading. The status
- * uses a closed vocabulary, without address, title or subtitle text.
+ * only while the video advances, and the first unexpected answer ends the reading. Only a
+ * stretch cut on the way is continued, at the same pace. The status uses a closed vocabulary,
+ * without address, title or subtitle text.
  */
 import {
   assText,
@@ -53,6 +54,9 @@ const STALL_MS = 5000;
 /** This many short freezes this close together also end the reading. */
 const FREEZES = 3;
 const FREEZES_MS = 120_000;
+/** So do this many cut answers this close together: the server does not want this reading. */
+const CUTS = 3;
+const CUTS_MS = 60_000;
 const SILENCE_MS = 10_000;
 /** The reading is given up when lines due soon are still missing after loading for this long. */
 const SLOW_MS = 30_000;
@@ -61,6 +65,13 @@ const TEXT_CODECS = ["ASS", "SSA"];
 
 /** Ends the reading; the reason is one of the fixed texts of this file. */
 class Halt extends Error {}
+
+/** The answer stopped before its end. */
+class Cut extends Halt {
+  constructor() {
+    super("réponse coupée");
+  }
+}
 
 export interface MkvText {
   /** Lines read so far, sorted by time. The array is updated in place. */
@@ -184,6 +195,8 @@ interface Run {
   /** Whether lines are being read, and for how long some due soon were missing while loading. */
   reading: boolean;
   slow: number;
+  /** When stretches were cut on the way. */
+  cuts: number[];
 }
 
 export function mkvText(
@@ -311,7 +324,7 @@ export function mkvText(
           while (video.seeking || run.still >= HOLD_MS)
             await sleep(TICK_MS, signal);
           const { done, value } = await body.read().catch(() => {
-            throw new Halt("réponse coupée");
+            throw new Cut();
           });
           if (done) break;
           run.quiet = 0;
@@ -368,7 +381,14 @@ export function mkvText(
     cues.sort((a, b) => a.start - b.start);
   }
 
-  /** Reads the slots from `first` in one request, until far enough or until a jump away. */
+  /** Whether to go on after a cut: what was read is kept, and the rest is asked for in turn. */
+  function goesOn({ cuts }: Run) {
+    cuts.push(Date.now());
+    const oldest = cuts.at(-CUTS);
+    return oldest === undefined || Date.now() - oldest >= CUTS_MS;
+  }
+
+  /** Reads the slots from `first` in one request, until far enough, a cut or a jump away. */
   async function readPart(first: number, track: MkvTrack, run: Run) {
     const { at: from, end: to } = slots[first];
     if (to < Infinity && to - from > PART_BYTES)
@@ -418,11 +438,14 @@ export function mkvText(
         }
       }
       if (place.next <= last) {
-        if (slots[place.next].end < Infinity) throw new Halt("réponse coupée");
+        if (slots[place.next].end < Infinity) throw new Cut();
         close();
       }
     } catch (error) {
-      if (run.signal.aborted || !leave.signal.aborted) throw error;
+      if (run.signal.aborted) throw error;
+      if (leave.signal.aborted) return;
+      // An answer without a single byte is a refusal, not a cut.
+      if (!(error instanceof Cut && at > from && goesOn(run))) throw error;
     } finally {
       if (part === place) part = undefined;
     }
@@ -577,6 +600,7 @@ export function mkvText(
         quiet: 0,
         reading: false,
         slow: 0,
+        cuts: [],
       };
       let last = video.currentTime;
       const freezes: number[] = [];

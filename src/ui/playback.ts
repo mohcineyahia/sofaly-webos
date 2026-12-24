@@ -172,6 +172,8 @@ export function playback(
   audioRetry?: AudioIdentity,
   /** Whether Sofaly may read embedded text itself without being asked again. */
   readsText = true,
+  /** TV numbers of the tracks already known to be ASS or SSA. */
+  assTracks: ReadonlySet<number> = new Set(),
 ): Screen {
   if (!app.account) throw new Error("No configured account");
   const { account, scope } = app.account;
@@ -255,7 +257,12 @@ export function playback(
   followFocus(openingActions, () => opening);
   const leaving = () => app.stack.dismiss(screen);
   const restart = (choice?: AudioIdentity) => {
-    if (leaving()) app.stack.push(playback(app, item, choice, readsText));
+    // A player that failed before the TV listed its tracks still passes on what it inherited.
+    const known = new Set(assTracks);
+    for (const track of native?.tracks ?? [])
+      if (isAss(track)) known.add(track.index);
+    if (leaving())
+      app.stack.push(playback(app, item, choice, readsText, known));
   };
   let phase: "opening" | "choose" | "starting" | "ready" | "terminal" =
     "opening";
@@ -1193,6 +1200,16 @@ export function playback(
     );
   }
 
+  /** Whether this track is ASS or SSA for certain: the TV must then never draw it. */
+  function isAss(track: NativeTextTrack) {
+    return (
+      mayRead(track) &&
+      (/(?:ass|ssa)$/.test(track.format ?? "") ||
+        assTracks.has(track.index) ||
+        reader?.reads(native?.tracks ?? [], track.index) === true)
+    );
+  }
+
   /**
    * Examines the file, then reads the track if it is ASS or SSA. The TV's text stays off from
    * the start: on the C5, text already drawn stayed on screen after a confirmed request to turn
@@ -1214,7 +1231,10 @@ export function playback(
     );
   }
 
-  /** Gives the TV a track that Sofaly does not read, or no longer. */
+  /**
+   * Gives the TV a track that Sofaly does not read. ASS or SSA stays with Sofaly even once the
+   * reading has stopped, with the lines already read.
+   */
   function returnToTv() {
     if (
       disposed ||
@@ -1234,14 +1254,15 @@ export function playback(
     selectText({ kind: "native", track });
   }
 
-  function tellTvOnly(track: NativeTextTrack) {
-    const choice: SubtitleChoice = { kind: "native", track };
+  function tellStopped(choice: SubtitleChoice) {
     begin(
       "subtitles",
       subtitleLabel(choice, 0),
       () => chooseText(choice),
       (_signal, _confirm, reject) => reject(),
-      "lecture par Sofaly arrêtée. L’affichage est rendu à la TV, qui peut omettre des répliques.",
+      choice.kind === "native"
+        ? "lecture par Sofaly arrêtée. L’affichage est rendu à la TV, qui peut omettre des répliques."
+        : "lecture par Sofaly arrêtée. Seules les répliques déjà lues s’affichent.",
     );
   }
 
@@ -1250,7 +1271,10 @@ export function playback(
     const choice: SubtitleChoice | null =
       wanted?.kind === "native" || wanted?.kind === "mkv"
         ? {
-            kind: readsText && mayRead(wanted.track) ? "mkv" : "native",
+            kind:
+              isAss(wanted.track) || (readsText && mayRead(wanted.track))
+                ? "mkv"
+                : "native",
             track: wanted.track,
           }
         : wanted;
@@ -1265,7 +1289,7 @@ export function playback(
         const use = (ready: Cue[]) => {
           if (signal.aborted) return;
           // Reading starts first: it drops the lines of another track.
-          if (choice?.kind === "mkv") readText(choice.track);
+          if (choice?.kind === "mkv" && readsText) readText(choice.track);
           else reader?.close();
           if (choice && !sameSubtitle(choice, lastSubtitles)) offset = 0;
           if (choice) lastSubtitles = choice;
@@ -1278,8 +1302,12 @@ export function playback(
           committed = true;
           confirm();
           if (panel?.name === "timing") panel.refresh();
-          if (choice?.kind === "native" && mayRead(choice.track))
-            tellTvOnly(choice.track);
+          if (
+            !readsText &&
+            (choice?.kind === "native" || choice?.kind === "mkv") &&
+            mayRead(choice.track)
+          )
+            tellStopped(choice);
         };
         let touchedNative = false;
         // An unconfirmed native step must not outlive its request: match the TV to the UI.
