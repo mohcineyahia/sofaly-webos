@@ -1,19 +1,32 @@
+/*
+ * Detail (movie and series): the backdrop fills the room under a scrim that darkens toward
+ * the text, the poster stands at the bottom left and the title, facts, synopsis and actions
+ * sit beside it. A poster alone only lights the room (Ambient), never stretched or blurred
+ * live.
+ */
 .title-detail {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2.8fr);
+  grid-template-columns: 400px minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
-  align-items: center;
-  gap: var(--space-5);
+  align-items: end;
+  column-gap: var(--space-5);
   overflow: hidden;
   isolation: isolate;
 }
 
+/* More specific than `.screen` (app.css loads later), so the safe area wins. */
+.screen.title-detail {
+  padding: var(--safe-y) var(--safe-x);
+}
+
+.title-detail > .ambient,
+.detail-backdrop {
+  z-index: -1;
+}
+
 .detail-backdrop {
   position: absolute;
-  z-index: -1;
-  inset: -32px;
-  opacity: 0.18;
-  filter: blur(28px);
+  inset: 0;
   pointer-events: none;
 }
 
@@ -23,14 +36,56 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+  opacity: 0;
+  transition: opacity var(--duration-slow) var(--ease-out);
+}
+
+.detail-backdrop img {
+  object-position: center top;
+}
+
+.detail-poster img {
   object-position: center;
 }
 
+.detail-backdrop img.is-loaded,
+.detail-poster img.is-loaded {
+  opacity: 1;
+}
+
+/*
+ * Darkest behind the text column and along the bottom edge; the artwork shows top right.
+ * The column ends near 83% of the width, where the scrim still keeps the muted synopsis
+ * above 3:1 even over white artwork.
+ */
+.detail-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      90deg,
+      rgb(var(--scrim) / 96%) 0%,
+      rgb(var(--scrim) / 90%) 40%,
+      rgb(var(--scrim) / 82%) 66%,
+      rgb(var(--scrim) / 68%) 86%,
+      rgb(var(--scrim) / 30%) 100%
+    ),
+    linear-gradient(
+      0deg,
+      rgb(var(--scrim) / 92%) 0%,
+      rgb(var(--scrim) / 0%) 46%
+    );
+}
+
+.detail-backdrop:empty::after {
+  display: none;
+}
+
 .detail-poster {
+  align-self: end;
   aspect-ratio: 2 / 3;
   width: 100%;
-  max-width: 448px;
-  max-height: 75vh;
   border-radius: var(--radius);
   background: var(--color-surface);
   overflow: hidden;
@@ -42,26 +97,41 @@
   gap: var(--space-4);
   min-height: 0;
   max-height: 100%;
+  max-width: 1040px;
 }
 
 .detail-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
   overflow: auto;
   overflow-wrap: anywhere;
 }
 
-.detail-summary .caption {
-  margin-bottom: var(--space-2);
+.detail-kind {
+  font-weight: 600;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 
+.detail-summary h1 {
+  margin-bottom: var(--space-1);
+}
+
+.detail-summary h1 .name-tag {
+  font-size: 0.5em;
+  vertical-align: 0.4em;
+}
+
 .detail-summary p:not(.caption) {
-  margin: var(--space-2) 0 0;
-  line-height: 1.4;
+  margin: 0;
   color: var(--color-text-muted);
+  line-height: 1.45;
 }
 
 .detail-summary:focus {
-  outline: 3px solid var(--color-focus);
+  outline: var(--focus-ring-width) solid var(--color-focus);
   outline-offset: var(--space-1);
 }
 
@@ -70,15 +140,35 @@
 }
 
 .detail-controls {
+  display: flex;
   flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-height: 0;
 }
 
+/* The primary action carries a play mark drawn by CSS, in the text colour. */
+.detail-play {
+  min-width: 280px;
+}
+
+.detail-play::before {
+  content: "";
+  width: 20px;
+  height: 24px;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+/* Seasons: one scrolling row of pills, padded so the focus glow is not cut off. */
 .detail-seasons {
   display: flex;
   gap: var(--space-2);
+  align-self: stretch;
   overflow: auto;
-  margin-inline: calc(-1 * var(--space-3));
-  padding: var(--space-3);
+  margin: calc(-1 * var(--space-4));
+  padding: var(--space-4);
 }
 
 .detail-seasons .action {
@@ -102,24 +192,50 @@
   background: var(--color-accent);
 }
 
+/*
+ * Episodes: quiet full-width rows in a column that scrolls one step at a time. Its edges
+ * fade inside the padding, so a half-scrolled row never shows as a hard cut, and the halo
+ * is tighter than elsewhere so the scrolling edge never cuts it.
+ */
 .detail-episodes {
+  --focus-glow: var(--focus-ring), 0 0 14px 2px rgb(212 168 87 / 30%);
+  position: relative;
   display: grid;
-  gap: var(--space-2);
+  gap: 4px;
+  align-self: stretch;
   max-height: 36vh;
   overflow: auto;
-  margin-inline: calc(-1 * var(--space-3));
-  padding: var(--space-2) var(--space-3);
+  scroll-behavior: smooth;
+  margin-inline: calc(-1 * var(--space-4));
+  padding: var(--space-3) var(--space-4);
+  --edge-fade: linear-gradient(
+    transparent,
+    #000 12px,
+    #000 calc(100% - 12px),
+    transparent
+  );
+  -webkit-mask-image: var(--edge-fade);
+  mask-image: var(--edge-fade);
 }
 
 .detail-episodes .action {
+  --focus-radius: var(--radius);
+  --focus-scale: 1.02;
+  justify-content: flex-start;
+  min-height: 64px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-weight: 500;
   text-align: left;
   overflow-wrap: anywhere;
 }
 
 .detail-episodes .action:focus {
-  transform: scale(1.02);
+  background: var(--color-text);
+  color: var(--color-bg);
 }
-
 .detail-seasons[hidden],
 .detail-episodes[hidden] {
   display: none;

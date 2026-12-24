@@ -6,6 +6,16 @@ import { playback } from "./playback";
 import { action, type Screen } from "./stack";
 import { isRecoverable } from "./status";
 
+/** A running time as read on TV listings: "45 min", "2 h", "2 h 05"; seconds below a minute. */
+export function runtime(seconds: number) {
+  if (seconds < 60) return `${seconds} s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  const rest = minutes % 60;
+  const hours = `${Math.floor(minutes / 60)} h`;
+  return rest ? `${hours} ${String(rest).padStart(2, "0")}` : hours;
+}
+
 export function movieDetail(app: App, movie: Movie): Screen {
   const title = movie.name ?? "Film sans titre";
   const view = detailView("Film", title);
@@ -28,6 +38,7 @@ export function movieDetail(app: App, movie: Movie): Screen {
       );
     }
   });
+  play.classList.add("detail-play");
   play.hidden = true;
   view.controls.append(play);
   const leave = () => app.stack.dismiss(screen);
@@ -48,11 +59,7 @@ export function movieDetail(app: App, movie: Movie): Screen {
     const duration = details.durationSeconds;
     const fields = [
       details.year,
-      duration === null
-        ? null
-        : duration < 60
-          ? `${duration} s`
-          : `${Math.floor(duration / 60)} min`,
+      duration === null ? null : runtime(duration),
     ].filter(Boolean);
     metadata.textContent = fields.join(" · ");
     metadata.hidden = fields.length === 0;
@@ -94,7 +101,10 @@ export function movieDetail(app: App, movie: Movie): Screen {
       view.summary.scrollTop += key === "down" ? 160 : -160;
       return view.summary.scrollTop !== before;
     },
-    dispose: () => request.dispose(),
+    dispose() {
+      request.dispose();
+      view.dispose();
+    },
   };
   const request = detailRequest(
     app,

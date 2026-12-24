@@ -8,7 +8,7 @@ Sofaly should feel like a quiet, well-lit living room at night: dark, warm and c
 - **Readable at 3 m.** Body text is at least 28 px on a 1920 x 1080 screen, captions at least 24 px. No thin weights below 32 px.
 - **Warm and dark.** Warm black background, cream text, gold only for focus, terracotta only for accents and progress.
 - **Artwork first.** Posters and backdrops carry the color. Chrome stays neutral: no garish gradients, no emoji, no decorative borders, no stacked shadows, no filler text. Every word on screen tells the viewer something.
-- **French interface.** All visible text is French; code, comments and documentation stay in English.
+- **French interface.** All visible text is French; code, comments and documentation stay in English. Interface text never uses an em dash: parts of a label are joined by a middle dot ("Épisode 2 · La lettre", "2020 · 1 h 30"), and running times read "2 h 30" from one hour.
 
 ## Tokens
 
@@ -62,6 +62,7 @@ Sofaly bundles **Geist** (variable, Latin subset, SIL Open Font License), inline
 - Behind a section, the focused poster glows as an ambient light (`src/ui/ambient.ts`): drawn once at 96 x 54 px with a canvas blur, scaled up and cross-faded.
 - Backdrops sit behind content under a scrim built from `--scrim`, strong enough for cream text to stay readable on any artwork.
 - When a title has no backdrop, its poster stands in: blurred once at low resolution (canvas) and scaled up, never with a live CSS `filter: blur()`.
+- Movie and series detail (`src/ui/detail.css`): a real backdrop fills the screen, sharp, under a static scrim that is darkest behind the text column and along the bottom edge. A backdrop identical to the poster, missing or failing to load is never stretched; the poster lights the room through the ambient canvas instead. The poster card stands at the bottom left; beside it, the kind, the title with its provider badge, the facts, a synopsis capped at a readable measure, then the actions: Lire with a play mark, or season pills (the applied season keeps a terracotta marker) above a quiet list of episode rows: no row background until focus, edges that fade inside the list's padding, and a tighter halo so its scrolling edge never cuts the focus.
 
 ## Navigation
 
