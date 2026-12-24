@@ -40,7 +40,7 @@ export function languages(app: App): Screen {
   const caption = document.createElement("p");
   caption.className = "caption";
   caption.textContent =
-    "Langues choisies au lancement d’un film ou d’un épisode. Si un titre ne les propose pas, Sofaly prend une autre piste disponible, et vous pouvez toujours en changer pendant la lecture.";
+    "Langues demandées au lancement d’un film ou d’un épisode. Sans l’audio choisi, Sofaly prend la piste principale du titre ou vous demande de choisir ; sans les sous-titres choisis, ils restent désactivés. Vous pouvez toujours changer de piste pendant la lecture.";
   const note = document.createElement("p");
   note.className = "status-message";
   note.setAttribute("role", "status");
