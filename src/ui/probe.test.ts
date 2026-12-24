@@ -5,7 +5,7 @@ import { renderReport, sendReport } from "./probe";
 
 const report: Report = {
   schema: 1,
-  app: "0.1.0",
+  app: "0.2.0",
   finishedAt: "2026-01-01T00:00:00.000Z",
   environment: {
     userAgent: "synthetic",
