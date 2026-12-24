@@ -10,7 +10,8 @@ import { MemoryStorage } from "../store/memory-storage";
 import type { App } from "./app";
 import type { Key } from "./keys";
 import { testLayer } from "./detail-fixture";
-import { age, section, type Title } from "./section";
+import { age, section, type SectionOptions } from "./section";
+import type { Title } from "./tile";
 import { startShell } from "./shell";
 
 let fake: FakeXtream;
@@ -23,6 +24,8 @@ afterAll(() => fake.close());
 async function open(
   account: keyof typeof FAKE_ACCOUNTS,
   onOpen?: (title: Title) => void,
+  category?: string | null,
+  extra: Partial<SectionOptions> = {},
 ) {
   const storage = new MemoryStorage();
   await replaceAccount(
@@ -45,6 +48,8 @@ async function open(
       onOpen?.(title);
       return testLayer(`Fiche : ${title.name ?? ""}`);
     },
+    category,
+    ...extra,
   });
   app.stack.push(screen);
   return { app, screen };
@@ -55,6 +60,7 @@ const press = (app: App, ...keys: Key[]) =>
   keys.map((key) => app.stack.handleKey(key));
 const footer = () =>
   document.querySelector(".section-footer")?.textContent?.replace(/\s/g, " ");
+const focusedName = () => focused().querySelector(".tile-label")?.textContent;
 
 test("loading focuses Cancel, then All with the coverage stated", async () => {
   const { app } = await open("large");
@@ -68,8 +74,9 @@ test("loading focuses Cancel, then All with the coverage stated", async () => {
 
   press(app, "right", "down", "down", "right");
   expect(focused().dataset.index).toBe("13");
-  expect(footer()).toContain("Film synthétique 14");
-  expect(footer()).toContain("14 sur 3 001");
+  // The focused title is named once, under its poster; the footer only counts.
+  expect(focusedName()).toContain("Film synthétique 14");
+  expect(footer()).toBe("14 sur 3 001");
   // Only the two visible rows are rendered.
   expect(document.querySelectorAll(".tile")).toHaveLength(12);
 
@@ -83,6 +90,14 @@ test("loading focuses Cancel, then All with the coverage stated", async () => {
   // Right from the menu restores the last focused poster.
   press(app, "right");
   expect(focused().dataset.index).toBe("1");
+});
+
+test("Home's All row opens All with focus on its first poster", async () => {
+  const { app } = await open("large", undefined, null);
+  await vi.waitFor(() => expect(focused().dataset.index).toBe("0"));
+  press(app, "back");
+  expect(focused().textContent).toBe("Tout");
+  expect(focused().getAttribute("aria-pressed")).toBe("true");
 });
 
 test("OK on a category applies it and focuses its first poster; Back returns one level at a time", async () => {
@@ -314,7 +329,7 @@ test("returning after 24 h reloads the list and keeps the focused title and rows
       expect.objectContaining({ refresh: true }),
     );
     await vi.waitFor(() => expect(focused().dataset.index).toBe("14"));
-    expect(footer()).toContain("Titre 14");
+    expect(focusedName()).toContain("Titre 14");
     expect((document.querySelector(".tile") as HTMLElement).dataset.index).toBe(
       "6",
     );
@@ -339,7 +354,7 @@ test("a title removed by the reload leaves focus on its old rank and says so", a
       ),
     );
     expect(focused().dataset.index).toBe("13");
-    expect(footer()).toContain("Titre 15");
+    expect(focusedName()).toContain("Titre 15");
   } finally {
     vi.restoreAllMocks();
   }
@@ -426,7 +441,7 @@ test("a reload that empties the category still names the removed title", async (
   const { app } = await open("a");
   await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
   press(app, "down", "ok");
-  expect(footer()).toContain("Titre 1");
+  expect(focusedName()).toContain("Titre 1");
   try {
     fake.override("get_vod_streams", { body: [inCategory(2, "2")] });
     await returnLater(app, 25);
@@ -480,6 +495,28 @@ test("a menu entry focused during the first load keeps focus", async () => {
   expect(focused().dataset.destination).toBe("home");
 });
 
+test("Back from a screen opened in the menu during Tout voir's first load returns to its entry", async () => {
+  fake.override("get_vod_categories", { body: twoCategories });
+  fake.override("get_vod_streams", {
+    body: [inCategory(1, "1")],
+    delayMs: 300,
+  });
+  const { app } = await open("a", undefined, null, {
+    openAccount: () => testLayer("Compte"),
+  });
+  expect(focused().textContent).toBe("Annuler");
+  press(app, "left", "up", "up", "up", "up", "up", "down", "down", "down");
+  expect(focused().dataset.destination).toBe("account");
+  press(app, "ok");
+  expect(focused().textContent).toBe("Compte");
+  // The list arrives while Account covers the section.
+  await vi.waitFor(() =>
+    expect(document.querySelectorAll(".rail-category")).toHaveLength(3),
+  );
+  press(app, "back");
+  expect(focused().dataset.destination).toBe("account");
+});
+
 test("a status action focused without the remote answers Left like the remote", async () => {
   fake.override("get_vod_streams", { status: 503 });
   const { app } = await open("a");
@@ -494,4 +531,12 @@ test("a status action focused without the remote answers Left like the remote", 
   expect(document.querySelector(".section .rail")?.contains(focused())).toBe(
     true,
   );
+});
+
+test("Home's Tout voir on a vanished category still lands on All's posters", async () => {
+  await open("large", undefined, "999");
+  await vi.waitFor(() => expect(focused().dataset.index).toBe("0"));
+  expect(
+    document.querySelector('.rail-category[aria-pressed="true"]')?.textContent,
+  ).toBe("Tout");
 });

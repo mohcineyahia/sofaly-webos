@@ -3,7 +3,8 @@ import { expect, test, vi } from "vitest";
 import { detailFixture, expectFocus } from "./detail-fixture";
 import { home } from "./home";
 import { movieDetail } from "./movie";
-import { section, type Title } from "./section";
+import { section } from "./section";
+import type { Title } from "./tile";
 import { seriesDetail } from "./series";
 
 function typePrefix(...labels: string[]) {
@@ -63,11 +64,18 @@ test.each([false, true])(
             }),
         }),
       );
+      // Home reads both lists once; a section and its search then work from them.
+      await vi.waitFor(() =>
+        expect(document.querySelector(".home-row")).not.toBeNull(),
+      );
+      press("left");
       for (const [result, detail, oppositeAction] of [
         ["Film : |FR| Éclipse boréale", "Lire", "get_series"],
         ["Série : |EN| Éclipse australe", "Bonus", "get_vod_streams"],
       ]) {
         const oppositeReads = fake.received(oppositeAction);
+        // The Home menu leads to Films, then Séries.
+        press("down");
         press("ok");
         await expectFocus("Tout");
         const reads = [
@@ -110,7 +118,6 @@ test.each([false, true])(
           fake.received("get_series"),
         ]).toEqual(reads);
         expect(fake.received(oppositeAction)).toBe(oppositeReads);
-        press("right");
       }
     } finally {
       await fake.close();

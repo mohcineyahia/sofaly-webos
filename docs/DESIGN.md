@@ -32,6 +32,7 @@ The tokens live in `src/ui/tokens.css` as CSS custom properties. Screens use the
 | `--layout-*`, `--grid-columns`           | see `tokens.css`                 | Section poster grid (U1)                         |
 | `--ease-out`                             | `cubic-bezier(0.16, 1, 0.3, 1)`  | Every transition and animation                   |
 | `--duration-fast` … `--duration-screen`  | 160, 240, 480, 420 ms            | Ring fade, focus lift, panels, screen changes    |
+| `--duration-row` / `--duration-slide`    | 460, 600 ms                      | Home row track, column slide                     |
 | `--focus-scale`                          | `1.05`                           | Lift of a focused element (keys use 1.1)         |
 
 ## Focus
@@ -42,6 +43,7 @@ Every focusable control carries the `focusable` class. A focused element lifts w
 
 - Only `transform` and `opacity` animate. No layout properties, no animated filters, no blur on large layers.
 - A pushed screen fades in while settling from 101.5 % scale (`is-entering`); the screen revealed by Back settles back from 98.5 % (`is-returning`). Overlays (dialogs, keyboard, menus) only fade, and their panel rises 24 px. `src/ui/stack.ts` plays these classes and removes them on `animationend`.
+- On Home, a row's track slides so the focused poster stays at the content edge (`--duration-row`), and the column slides so the focused row settles where the first row starts (`--duration-slide`) while the rows above it fade out. Nothing on Home moves on its own.
 - Easing is exponential ease-out; nothing bounces.
 - `prefers-reduced-motion: reduce` shortens every animation and transition to 1 ms: state changes stay, movement goes.
 
@@ -63,7 +65,8 @@ Sofaly bundles **Geist** (variable, Latin subset, SIL Open Font License), inline
 
 ## Navigation
 
-- Each screen owns its focus; `src/ui/stack.ts` stacks screens and overlays. One Back press closes exactly one layer, and the revealed screen restores its own focus. Back on a root (Home or signed out) is left to the platform.
+- Each screen owns its focus; `src/ui/stack.ts` stacks screens and overlays. One Back press closes exactly one layer, and the revealed screen restores its own focus. Back on a root (Home or signed out) is left to the platform; on Home, Back in the open menu first closes it, and Back from a lower row first returns to the first one.
+- Home (`src/ui/home.ts`) is the brand above horizontal rows (`src/ui/row.ts`). There is no hero carousel: Home stays light and opens on the first poster of the first row. Rows follow the provider's categories, movies and series alternating, each with up to 30 posters and a last "Tout voir" tile that opens the section on that category; when no listed category holds a title, one All row offers them all. Each row keeps its own position. The viewer's own rows (Continue, Favorites) go first and appear only when they hold titles.
 - The left menu (`src/ui/rail.ts`) is part of Home, Movies and Series, not a layer. It shows icons at rest and opens into labels while one of its entries has focus (`:focus-within`), so its open state always matches focus. In a section it also lists the categories, All first, with the applied one marked by weight and a terracotta dot. A long list slides by transform one entry per step, keeping a neighbour in view past the focus; entries past its height fade out rather than being cut, so the focus ring and halo stay whole. Left from the first column (or Back from the grid) opens it on the applied category; Right leaves it; Back from it leaves the section. Movies and Series replace each other, so Back always returns Home.
 - No browser scrollbars. A list that overflows its box scrolls itself as focus moves (`FocusList.scroller`): just enough to show the focused item and a neighbour past it, never a page at once, and smoothly unless motion is reduced.
 - Poster grids use `moveInGrid` (`src/ui/grid.ts`): no wrap-around, and an edge returns no move, so the screen decides what lies beyond it.
@@ -71,4 +74,4 @@ Sofaly bundles **Geist** (variable, Latin subset, SIL Open Font License), inline
 
 ## TV performance
 
-The LG C5 renders at 1920 x 1080 on a modest CPU. Keep 60 fps by animating only composited properties, keeping the number of live DOM nodes small (rows and grids render only what is near the viewport), loading images lazily and never running per-frame JavaScript for an animation CSS can do.
+The LG C5 renders at 1920 x 1080 on a modest CPU. Keep 60 fps by animating only composited properties, keeping the number of live DOM nodes small (rows and grids render only what is near the viewport), loading images lazily and never running per-frame JavaScript for an animation CSS can do. On Home the column and its rows stay on their own compositor layers (`will-change`), so moving between rows re-composites them instead of re-rastering, and a press only builds the rows on screen: the rows one step away get their tiles once the slide is over. Measure a change of this kind with a Chromium performance trace at 1920 x 1080 and a 4x CPU slowdown, comparing a press between rows with a press along a row.

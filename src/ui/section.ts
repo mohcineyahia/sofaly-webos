@@ -1,4 +1,4 @@
-import type { Category, Movie, Series } from "../api/catalog";
+import type { Category, Ref } from "../api/catalog";
 import { XtreamError } from "../api/errors";
 import type { Kind, Shelf } from "../store/library";
 import { Ambient } from "./ambient";
@@ -10,6 +10,7 @@ import { Rail, type Destination } from "./rail";
 import { search } from "./search";
 import type { Screen } from "./stack";
 import { failureMessage, isRecoverable, StatusView } from "./status";
+import { posterTile, titleName, type MissingArt, type Title } from "./tile";
 
 export const COLUMNS = 6;
 const ROWS = 2;
@@ -21,20 +22,20 @@ const SECTION_NAMES: Record<Kind, string> = {
   series: "Séries",
 };
 
-export type Title = Movie | Series;
-
 export interface SectionOptions {
   /** Builds the detail screen for a poster; without it OK on a poster does nothing. */
   open?: (title: Title) => Screen;
+  /**
+   * Category to open on, with focus on its first poster (Home's "Tout voir"). All is
+   * applied instead, still with focus on its first poster, when the category is missing
+   * or empty; null asks for All itself.
+   */
+  category?: Ref | null;
   /** Menu destinations; an entry without one is left out of the menu. */
   openSection?: (app: App, kind: Kind) => Screen;
   openAccount?: (app: App) => Screen;
   openLanguages?: (app: App) => Screen;
   now?: () => number;
-}
-
-export function titleName(title: Title): string {
-  return title.name ?? "Sans titre";
 }
 
 function categoryName(category: Category): string {
@@ -79,26 +80,10 @@ export function coverage(shelf: Shelf<Kind>, now: number): string {
   return parts.join(" · ");
 }
 
-function poster(title: Title, onMissing: () => void): HTMLElement {
-  if (title.poster) {
-    const image = document.createElement("img");
-    image.alt = "";
-    image.decoding = "async";
-    image.loading = "lazy";
-    image.referrerPolicy = "no-referrer";
-    image.addEventListener("error", onMissing, { once: true });
-    image.src = title.poster;
-    return image;
-  }
-  const placeholder = document.createElement("span");
-  placeholder.className = "poster-placeholder";
-  placeholder.textContent = titleName(title);
-  return placeholder;
-}
-
 /**
  * A section (Movies or Series): the menu with the section's categories, a six-column
- * poster grid with two visible rows, and a footer naming the focused title (U1, C2, C4).
+ * poster grid with two visible rows, and a footer giving the focused poster's position, or the
+ * applied category with its count (U1, C2, C4).
  * Back goes from the grid to the applied category in the menu, then to Home.
  */
 export function section(
@@ -152,7 +137,7 @@ export function section(
   let loading: AbortController | null = null;
   let revalidating: AbortController | null = null;
   let started = false;
-  const missing = new Set<string>();
+  const missing: MissingArt = new Set();
   const openDetail = options.open;
   const other: Kind = kind === "movies" ? "series" : "movies";
 
@@ -277,8 +262,26 @@ export function section(
       renderCategories();
       // A menu entry explored while the list loaded keeps focus, as on a reload.
       const destination = exploredDestination();
-      apply(0, false);
-      if (destination && app.stack.isTop(screen)) rail.focusAt(destination);
+      const wanted =
+        options.category === undefined
+          ? -1
+          : options.category === null
+            ? 0
+            : categories.findIndex((item) => item?.id === options.category);
+      if (
+        wanted === 0 ||
+        (wanted > 0 &&
+          app.library().titlesIn(result, categories[wanted]!.id).length > 0)
+      )
+        apply(wanted, true);
+      // Home's "Tout voir" still lands on the posters when its category is gone.
+      else apply(0, options.category !== undefined);
+      // The explored entry keeps focus, even under a screen it opened: Back returns to it.
+      if (destination) {
+        zone = "menu";
+        if (app.stack.isTop(screen)) rail.focusAt(destination);
+        updateFooter();
+      }
     } catch (error) {
       if (controller.signal.aborted || !app.stack.contains(screen)) return;
       if (error instanceof XtreamError && error.kind === "canceled") return;
@@ -453,27 +456,8 @@ export function section(
   function renderTiles() {
     const start = firstRow * COLUMNS;
     tiles = titles.slice(start, start + ROWS * COLUMNS).map((item, offset) => {
-      const tile = document.createElement("button");
-      tile.type = "button";
-      tile.className = "tile focusable";
+      const tile = posterTile(item, missing, () => open(start + offset));
       tile.dataset.index = String(start + offset);
-      const art = document.createElement("span");
-      art.className = "poster";
-      const fallback = () => {
-        missing.add(item.id);
-        art.replaceChildren(poster({ ...item, poster: null }, () => {}));
-      };
-      art.append(
-        poster(
-          missing.has(item.id) ? { ...item, poster: null } : item,
-          fallback,
-        ),
-      );
-      const label = document.createElement("span");
-      label.className = "tile-label";
-      label.append(...nameContent(titleName(item)));
-      tile.append(art, label);
-      tile.addEventListener("click", () => open(start + offset));
       return tile;
     });
     grid.replaceChildren(...tiles);
@@ -518,8 +502,10 @@ export function section(
 
   function updateFooter() {
     const item = zone === "grid" ? titles[focus.index] : undefined;
+    // A focused title is named once, under its poster: the footer then only counts.
+    footerTitle.hidden = !!item;
     if (item) {
-      footerTitle.replaceChildren(...nameContent(titleName(item)));
+      footerTitle.replaceChildren();
       position.textContent = `${(focus.index + 1).toLocaleString("fr-FR")} sur ${titles.length.toLocaleString("fr-FR")}`;
     } else {
       const category = categories[applied];
@@ -528,7 +514,8 @@ export function section(
       );
       position.textContent = shelf ? plural(titles.length, "titre") : "";
     }
-    ambient.show(item && !missing.has(item.id) ? item.poster : null);
+    const art = item?.poster;
+    ambient.show(art && !missing.has(art) ? art : null);
   }
 
   function open(index: number) {

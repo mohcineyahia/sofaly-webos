@@ -42,9 +42,22 @@ async function signedIn() {
 const focused = () => document.activeElement?.textContent;
 const settle = (label: string) =>
   vi.waitFor(() => expect(focused()).toBe(label));
+// Home opens on the first poster of its first row.
+const settleHome = () =>
+  vi.waitFor(() =>
+    expect(document.activeElement?.closest(".home-row")).toBeTruthy(),
+  );
 
-test("Home opens a section, a poster opens its detail, and Back retraces each level", async () => {
+test("a Home poster and a section poster open their detail, and Back retraces each level", async () => {
   const { app, press } = await signedIn();
+  await settleHome();
+  const poster = focused();
+  press("ok");
+  await settle("Lire");
+  press("back");
+  expect(focused()).toBe(poster);
+
+  press("left", "down");
   expect(focused()).toBe("Films");
   press("ok");
   await settle("Tout");
@@ -60,7 +73,8 @@ test("Home opens a section, a poster opens its detail, and Back retraces each le
 
 test("the section menu switches sections without stacking them and leads Home", async () => {
   const { app, press } = await signedIn();
-  press("ok");
+  await settleHome();
+  press("left", "down", "ok");
   await settle("Tout");
   press("up");
   expect(focused()).toBe("Séries");
@@ -83,7 +97,8 @@ test("the section menu switches sections without stacking them and leads Home", 
 
 test("a series poster opens its seasons", async () => {
   const { press } = await signedIn();
-  press("right", "ok");
+  await settleHome();
+  press("left", "down", "down", "ok");
   await settle("Tout");
   press("right", "ok");
   await vi.waitFor(() =>
@@ -94,7 +109,8 @@ test("a series poster opens its seasons", async () => {
 test("language defaults are saved explicitly and Back discards later edits", async () => {
   const { app, storage, press } = await signedIn();
   const scope = app.account!.scope;
-  press("down", "right", "ok");
+  await settleHome();
+  press("left", "down", "down", "down", "down", "ok");
   expect(focused()).toBe("Audio : Français");
   press("right", "down", "right", "down", "ok");
   expect(focused()).toBe("Langues");
@@ -103,7 +119,8 @@ test("language defaults are saved explicitly and Back discards later edits", asy
     subtitles: "fr",
   });
   app.restart();
-  press("down", "right", "ok");
+  await settleHome();
+  press("left", "down", "down", "down", "down", "ok");
   expect(focused()).toBe("Audio : Anglais");
   press("right", "down", "right", "back", "ok", "down");
   expect(focused()).toBe("Sous-titres : Français");
@@ -120,15 +137,16 @@ function snapshot(storage: MemoryStorage) {
 
 test("a refused session requires sign-in, stops pending requests and keeps the saved account and its data", async () => {
   const { app, storage, press } = await signedIn();
+  await settleHome();
   const scope = app.account?.scope;
-  press("ok");
-  await settle("Tout");
-  press("right");
   const library = app.library();
   fake.override("get_series", { delayMs: 300 });
-  const pending = library.load("series").catch((error: unknown) => error);
+  const requests = fake.received("get_series");
+  const pending = library
+    .load("series", { refresh: true })
+    .catch((error: unknown) => error);
   await vi.waitFor(() =>
-    expect(fake.received("get_series")).toBeGreaterThan(0),
+    expect(fake.received("get_series")).toBeGreaterThan(requests),
   );
   const before = snapshot(storage);
   expect(Object.keys(before).some((key) => key.endsWith("movies.titles"))).toBe(
@@ -155,10 +173,10 @@ test("a refused session requires sign-in, stops pending requests and keeps the s
 });
 
 test("a refused account stays signed out after a relaunch until Retry confirms it", async () => {
-  const { app, storage, press } = await signedIn();
-  const scope = app.account?.scope ?? "";
+  // Home's own catalog request meets the refusal.
   fake.override("get_vod_streams", { body: { user_info: { auth: 0 } } });
-  press("ok");
+  const { app, storage } = await signedIn();
+  const scope = app.account?.scope ?? "";
   await settle("Se connecter");
 
   const relaunch = () => {
@@ -181,7 +199,7 @@ test("a refused account stays signed out after a relaunch until Retry confirms i
 
   next.stack.handleKey("down");
   next.stack.handleKey("ok");
-  await settle("Films");
+  await settleHome();
   expect(next.account?.scope).toBe(scope);
   expect(storage.getItem(scopeKey(scope, "refused"))).toBeNull();
   expect(relaunch().account?.scope).toBe(scope);
@@ -190,15 +208,14 @@ test("a refused account stays signed out after a relaunch until Retry confirms i
 test("a refusal under a full quota still keeps the account signed out after a relaunch", async () => {
   const { app, storage, press } = await signedIn();
   const scope = app.account?.scope ?? "";
-  press("ok");
-  await settle("Tout");
+  await settleHome();
   storage.setItem(scopeKey(scope, "history"), '{"movie:15":120}');
   storage.quota = [...storage.data].reduce(
     (used, [key, value]) => used + key.length + value.length,
     0,
   );
   fake.override("get_vod_info", { body: { user_info: { auth: 0 } } });
-  press("right", "ok");
+  press("ok");
   await settle("Se connecter");
 
   const container = document.createElement("div");
@@ -214,10 +231,9 @@ test("a refusal under a full quota still keeps the account signed out after a re
 });
 
 test("Retry restores the saved account only once the server confirms it", async () => {
+  fake.override("get_vod_streams", { body: { user_info: { auth: 0 } } });
   const { app, storage, press } = await signedIn();
   const scope = app.account?.scope;
-  fake.override("get_vod_streams", { body: { user_info: { auth: 0 } } });
-  press("ok");
   await settle("Se connecter");
 
   fake.override("get_vod_categories", { body: { user_info: { auth: 0 } } });
@@ -232,15 +248,14 @@ test("Retry restores the saved account only once the server confirms it", async 
   fake.override();
   press("ok");
   expect(app.account).toBeNull();
-  await settle("Films");
+  await settleHome();
   expect(app.account?.scope).toBe(scope);
   expect(storage.getItem("sofaly.account")).not.toBeNull();
 });
 
 test("opening sign-in during a Retry check cancels the check", async () => {
-  const { app, press } = await signedIn();
   fake.override("get_vod_streams", { body: { user_info: { auth: 0 } } });
-  press("ok");
+  const { app, press } = await signedIn();
   await settle("Se connecter");
 
   fake.override("get_vod_categories", { delayMs: 300 });

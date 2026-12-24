@@ -383,72 +383,144 @@
   margin-top: var(--space-3);
 }
 
-/* Home (U1, R2): two large sections, a quiet secondary row below. */
+/*
+ * Home (U1, R2): the brand and the rows in a column that slides under a fixed focus line.
+ * Moving between rows changes transform and opacity only.
+ */
 
 .home {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: var(--space-5);
-  padding-left: var(--content-x);
+  padding: 0;
   overflow: hidden;
+  /* Focusing a tile below the fold must not scroll the screen under the slide. */
+  overflow: clip;
   isolation: isolate;
 }
 
-.home-backdrop {
+.home-column {
   position: absolute;
-  z-index: -2;
-  inset: calc(-1 * var(--space-6));
-  background-position: center;
-  background-size: cover;
-  filter: blur(48px) brightness(0.35);
+  inset: 0;
+  transition: transform var(--duration-slide) var(--ease-out);
+  /* Kept as layers, so moving between rows re-composites them instead of re-rastering. */
+  will-change: transform;
+}
+
+.home-column > * {
+  position: absolute;
+  left: 0;
+  right: 0;
+  transition: opacity var(--duration-slow) var(--ease-out);
+}
+
+.home-column > .home-row,
+.home-column > .home-notice {
+  will-change: opacity;
+}
+
+.home-column > .is-above,
+.home-column > .is-below {
+  opacity: 0;
 }
 
 .home-header {
   position: absolute;
   top: var(--layout-margin);
   left: var(--content-x);
-}
-
-.home-header h1 {
-  font-size: var(--font-title);
-}
-
-.home-sections,
-.home-secondary {
+  right: var(--safe-x);
   display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.home-header .brand {
+  font-size: var(--font-heading);
+}
+
+.home-status {
+  height: 400px;
+  box-sizing: border-box;
+  padding: var(--space-6) 0 0 var(--content-x);
+}
+
+.home-notice {
+  height: 160px;
+  display: flex;
+  align-items: center;
+  padding-left: var(--content-x);
+}
+
+.home-notice .status-view {
+  flex-direction: row;
+  align-items: center;
   gap: var(--space-4);
 }
 
-.home-section {
-  --focus-radius: var(--radius-l);
-  width: 560px;
-  height: 300px;
-  align-items: flex-end;
-  justify-content: flex-start;
-  padding: var(--space-4);
-  border-radius: var(--radius-l);
-  font-size: var(--font-title);
-  font-weight: 650;
+/* A row: its heading, then a track of posters that slides under a fixed focus. */
+.home-row {
+  height: 450px;
+}
+
+.row-heading {
+  max-width: 1500px;
+  margin: 0 0 var(--space-2) var(--content-x);
+  font-size: 36px;
+  font-weight: 600;
   letter-spacing: var(--tracking-title);
-  text-align: left;
+  line-height: 44px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.home-section.is-current {
-  background: var(--color-surface-raised);
-  color: var(--color-text);
-  outline: 2px solid var(--color-accent);
-  outline-offset: -2px;
+.row-caption {
+  margin-left: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-caption);
+  font-weight: 500;
+  letter-spacing: 0;
 }
 
-.home-entry {
-  min-width: 240px;
+.row-track {
+  position: relative;
+  height: 390px;
+  margin-left: var(--content-x);
+  transition: transform var(--duration-row) var(--ease-out);
 }
 
-.home-version {
+.row-track > .tile {
   position: absolute;
-  right: var(--layout-inline);
-  bottom: var(--layout-margin);
+  top: 0;
+  transition:
+    transform var(--duration) var(--ease-out),
+    opacity var(--duration) linear;
+}
+
+/* Posters passed to the left slide under the menu; they fade instead of showing behind it. */
+.row-track > .tile.is-past {
+  opacity: 0;
+}
+
+.poster.poster-more {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  background: var(--color-surface-raised);
+}
+
+.poster-more-label {
+  color: var(--color-text);
+  font-size: var(--font-lead);
+  font-weight: 600;
+}
+
+.tile-more:focus .poster-more {
+  background: var(--color-text);
+}
+
+.tile-more:focus .poster-more-label,
+.tile-more:focus .caption {
+  color: var(--color-bg);
 }
 
 .home-placeholder {
@@ -897,8 +969,14 @@
   overflow-wrap: anywhere;
 }
 
+/* A focused poster is named under itself: the footer then only gives its position. */
+.footer-title[hidden] {
+  display: none;
+}
+
 .section-footer .caption {
   flex: none;
+  margin-inline-start: auto;
 }
 
 /* Blockage hint (#53): passive, above every layer, never focusable. */
