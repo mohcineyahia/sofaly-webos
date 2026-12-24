@@ -6,7 +6,7 @@ import {
   type FakeXtream,
 } from "../../scripts/fake-xtream.mjs";
 import { replaceAccount, scopeKey } from "../store/account";
-import { readLanguages } from "../store/languages";
+import { readLanguages, saveLanguages } from "../store/languages";
 import { MemoryStorage } from "../store/memory-storage";
 import type { Key } from "./keys";
 import { startShell } from "./shell";
@@ -106,13 +106,29 @@ test("a series poster opens its seasons", async () => {
   );
 });
 
-test("language defaults are saved explicitly and Back discards later edits", async () => {
+test("language defaults are picked in a sheet, saved explicitly, and Back discards later edits", async () => {
   const { app, storage, press } = await signedIn();
   const scope = app.account!.scope;
+  const value = () =>
+    document.activeElement?.querySelector(".setting-value")?.textContent;
+  const openLanguages = () =>
+    press("left", "down", "down", "down", "down", "ok");
   await settleHome();
-  press("left", "down", "down", "down", "down", "ok");
-  expect(focused()).toBe("Audio : Français");
-  press("right", "down", "right", "down", "ok");
+  openLanguages();
+  expect(value()).toBe("Français");
+  expect(press("left", "right")).toEqual([false, false]);
+  press("ok");
+  expect(focused()).toBe("Français");
+  expect(document.activeElement?.getAttribute("aria-pressed")).toBe("true");
+  press("down", "ok");
+  expect(value()).toBe("Anglais");
+  press("down", "ok");
+  expect(focused()).toBe("Désactivés");
+  press("down", "back");
+  expect(value()).toBe("Désactivés");
+  press("ok", "down", "ok");
+  expect(value()).toBe("Français");
+  press("down", "ok");
   expect(focused()).toBe("Langues");
   expect(readLanguages(storage, scope).value).toEqual({
     audio: "en",
@@ -120,12 +136,52 @@ test("language defaults are saved explicitly and Back discards later edits", asy
   });
   app.restart();
   await settleHome();
-  press("left", "down", "down", "down", "down", "ok");
-  expect(focused()).toBe("Audio : Anglais");
-  press("right", "down", "right", "back", "ok", "down");
-  expect(focused()).toBe("Sous-titres : Français");
+  openLanguages();
+  expect(value()).toBe("Anglais");
+  press("ok", "up", "ok");
+  expect(value()).toBe("Français");
+  press("back");
+  expect(focused()).toBe("Langues");
+  press("ok");
+  expect(value()).toBe("Anglais");
+  press("down");
+  expect(value()).toBe("Français");
 });
 
+test("only French and English are offered, and a language saved from the older list shows as-is until changed", async () => {
+  const { app, storage, press } = await signedIn();
+  const scope = app.account!.scope;
+  saveLanguages(storage, scope, { audio: "es", subtitles: "de" });
+  const value = () =>
+    document.activeElement?.querySelector(".setting-value")?.textContent;
+  const options = () =>
+    [...document.querySelectorAll(".sheet-list .action")].map(
+      (option) => option.textContent,
+    );
+  await settleHome();
+  press("left", "down", "down", "down", "down", "ok");
+  expect(value()).toBe("Espagnol");
+  press("ok");
+  expect(options()).toEqual(["Français", "Anglais"]);
+  expect(document.querySelector('.sheet-list [aria-pressed="true"]')).toBe(
+    null,
+  );
+  expect(focused()).toBe("Français");
+  press("back");
+  expect(value()).toBe("Espagnol");
+  press("down");
+  expect(value()).toBe("Allemand");
+  press("ok");
+  expect(options()).toEqual(["Désactivés", "Français", "Anglais"]);
+  press("down", "down", "ok");
+  expect(value()).toBe("Anglais");
+  press("down", "ok");
+  expect(focused()).toBe("Langues");
+  expect(readLanguages(storage, scope).value).toEqual({
+    audio: "es",
+    subtitles: "en",
+  });
+});
 function snapshot(storage: MemoryStorage) {
   const entries: Record<string, string | null> = {};
   for (let i = 0; i < storage.length; i++) {
