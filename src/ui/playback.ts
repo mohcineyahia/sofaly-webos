@@ -650,7 +650,14 @@ export function playback(
     // at either end still seeks.
     const cancelled = Math.abs(request - origin) < 1e-3;
     if (cancelled || Math.abs(target - origin) < 1e-3) {
-      if (!cancelled && reachable !== undefined)
+      // Only a request inside a gap, ahead in the direction of the last press, carries
+      // over: one past the outer ends or behind the start would add to the next jump.
+      if (
+        !cancelled &&
+        reachable !== undefined &&
+        insideGap(request) &&
+        direction * (request - origin) > 0
+      )
         gapCarry = { at: video.currentTime, request, direction };
       updateClock();
       if (ended) finished();
@@ -675,6 +682,17 @@ export function playback(
     seekTo(reachable);
     // A seek the player refused has already ended on the error screen.
     if ((ended || resume) && phase === "ready") resumeVideo();
+  }
+
+  /** Whether `time` falls between two reachable ranges, not past their outer ends. */
+  function insideGap(time: number) {
+    const ranges = video.seekable;
+    if (ranges.length < 2) return false;
+    if (time <= ranges.start(0) || time >= ranges.end(ranges.length - 1))
+      return false;
+    for (let i = 0; i < ranges.length; i++)
+      if (time >= ranges.start(i) && time <= ranges.end(i)) return false;
+    return true;
   }
 
   /** The reachable time closest to `time`, if seeking is possible at all. */
@@ -1335,9 +1353,10 @@ export function playback(
 
   /**
    * Opens a panel. Timing opened `from` Subtitles goes back there on Back, and Subtitles
-   * reopened `from` Timing starts on its timing entry.
+   * reopened `from` Timing starts on its timing entry; the round trip carries the failure
+   * the viewer already `dismissed` there, so it does not take over again.
    */
-  function openPanel(name: PanelName, from?: PanelName) {
+  function openPanel(name: PanelName, from?: PanelName, dismissed?: Selection) {
     if (panel || phase !== "ready") return;
     const layer = document.createElement("section");
     layer.className = "player-panel-layer";
@@ -1392,11 +1411,11 @@ export function playback(
     const goBack = () => {
       leave();
       if (name === "timing" && from === "subtitles")
-        openPanel("subtitles", "timing");
+        openPanel("subtitles", "timing", errorDismissed);
     };
     let first = true;
     let adjustment = false;
-    let errorDismissed: Selection | undefined;
+    let errorDismissed = dismissed;
     const hideError = () => {
       if (name !== "timing") errorDismissed = updates[name];
       list.items = [];
@@ -1510,7 +1529,7 @@ export function playback(
         const timing = trackOption(
           action(NAMES.timing, () => {
             leave();
-            openPanel("timing", "subtitles");
+            openPanel("timing", "subtitles", errorDismissed);
           }),
           "timing",
         );

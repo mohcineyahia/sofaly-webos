@@ -375,7 +375,8 @@
   flex: 1 1 auto;
   flex-direction: column;
   gap: var(--space-1);
-  min-height: 0;
+  /* Room for three rows, whatever the length of the diagnostic below. */
+  min-height: calc(3 * 64px + 2 * var(--space-1) + 2 * var(--space-3));
   margin: 0 calc(-1 * var(--space-4));
   padding: var(--space-3) var(--space-4);
   overflow-y: auto;
@@ -428,8 +429,12 @@
   color: inherit;
 }
 
+/* The diagnostic gives way first when a title lists very many tracks. */
 .player-diagnostic {
   order: 1;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden;
   padding-top: var(--space-2);
   border-top: 1px solid rgb(244 237 228 / 10%);
   color: var(--color-text-muted);

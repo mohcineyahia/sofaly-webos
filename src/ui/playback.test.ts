@@ -1861,3 +1861,65 @@ test("OK after a pointer moved focus off the timeline brings Play/Pause back wit
   expect(focused()).toBe("Pause");
   expect(video.paused).toBe(false);
 });
+
+test("a jump snapped back at the end of the reachable range adds nothing to the next one", async () => {
+  const { video, press } = mounted([track("fr", "FR", true)]);
+  let end = 20;
+  seekableRanges(video, () => [[0, end]]);
+  await vi.advanceTimersByTimeAsync(50);
+  video.currentTime = 20;
+  press("right");
+  await vi.advanceTimersByTimeAsync(700);
+  expect(video.currentTime).toBe(20);
+  end = 60;
+  press("right");
+  await vi.advanceTimersByTimeAsync(700);
+  expect(video.currentTime).toBe(30);
+});
+
+test("a turn back into a gap does not hold up the next jump back", async () => {
+  const { video, press } = mounted([track("fr", "FR", true)]);
+  seekableRanges(video, () => [
+    [0, 20],
+    [60, 120],
+  ]);
+  await vi.advanceTimersByTimeAsync(50);
+  video.currentTime = 20;
+  press("right");
+  press("right");
+  press("left");
+  await vi.advanceTimersByTimeAsync(700);
+  expect(video.currentTime).toBe(20);
+  press("left");
+  await vi.advanceTimersByTimeAsync(700);
+  expect(video.currentTime).toBe(10);
+});
+
+test("Back from the timing returns to the subtitle list the viewer had, past a dismissed failure", async () => {
+  const url = `${fixture.fake.origin}/fixture/en.vtt`;
+  const { panel, press, until } = await playingAss(
+    () =>
+      vi.mocked(fetch).mock.calls.at(-1)![0] === url
+        ? new Response("no", { status: 500 })
+        : undefined,
+    undefined,
+    {
+      status: "listed",
+      eligible: [{ language: "en", format: "vtt", url }],
+      ineligible: 0,
+    },
+  );
+  await until(1.5);
+  press("green");
+  while (focused() !== "Anglais · fichier externe") press("up");
+  press("ok");
+  await until(12);
+  expect(focused()).toBe("Réessayer");
+  press("back");
+  for (let i = 0; i < 10 && !focused()?.startsWith("Décalage"); i++)
+    press("down");
+  press("ok");
+  expect(panel()).toContain("Gauche : trop tard");
+  press("back");
+  expect(focused()).toMatch(/^Décalage/);
+});
