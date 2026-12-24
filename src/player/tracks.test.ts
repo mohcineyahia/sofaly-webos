@@ -1,10 +1,34 @@
 import { expect, test } from "vitest";
 import {
+  audioIdentity,
   cueAt,
+  matchingTrack,
   parseSubtitles,
   preferredAudio,
   trackDiagnostic,
 } from "./tracks";
+
+test("carried tracks normalize language aliases without losing region or uniqueness", () => {
+  const british = {
+    language: "eng_GB",
+    kind: "main",
+    label: "Original",
+    enabled: false,
+  };
+  const american = { ...british, language: "en-US" };
+  const wanted = { ...british, language: "en-GB" };
+  expect(matchingTrack([american, british], wanted, audioIdentity)).toBe(
+    british,
+  );
+  expect(matchingTrack([american], wanted, audioIdentity)).toBeUndefined();
+  expect(
+    matchingTrack(
+      [british, { ...british, language: "en-gb" }],
+      wanted,
+      audioIdentity,
+    ),
+  ).toBeUndefined();
+});
 
 test("the track diagnostic lists every track without labels, titles or addresses", () => {
   const video = {

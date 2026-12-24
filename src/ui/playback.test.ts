@@ -234,7 +234,7 @@ test("at natural end the countdown crosses the season in exactly 10 s and carrie
   const next = app.stack.top!.element.querySelector("video")!;
   expect(next.src).toMatch(/\/221\.mkv$/);
   const fr = track("fr", "FR");
-  const en = track("en", "EN");
+  const en = track("eng", "EN");
   const media = stubMedia(
     next,
     [fr, en],
@@ -2025,6 +2025,30 @@ function embedded(language: string, text: string) {
     cues: [{ startTime: 10, endTime: 12, text }],
   }) as unknown as TextTrack;
 }
+
+test("an announced duplicate carried subtitle stays ambiguous with only one ready track", async () => {
+  const duplicate = embedded("en", "Not ready");
+  Object.defineProperty(duplicate, "cues", { value: null });
+  const { caption, seeked } = mounted(
+    [track("fr", "FR")],
+    { audio: "fr", subtitles: "fr" },
+    {
+      embedded: [
+        embedded("fr", "Default French"),
+        embedded("en", "Ambiguous English"),
+        duplicate,
+      ],
+      item: {
+        trackIntent: {
+          subtitles: { language: "en", label: "EN", kind: "web:subtitles" },
+        },
+      },
+    },
+  );
+  await vi.advanceTimersByTimeAsync(50);
+  seeked(10);
+  expect(caption().textContent).toBe("Default French");
+});
 
 test.each([false, true])(
   "late carried text can replace the automatic fallback but not a manual Off (%s)",
