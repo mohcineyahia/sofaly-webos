@@ -4,6 +4,7 @@ import { XtreamError } from "../api/errors";
 import type { Kind, Shelf } from "../store/library";
 import { Ambient } from "./ambient";
 import type { App } from "./app";
+import { favoritesLabel, favoritesRow } from "./favorites";
 import { firstVisibleRow, gridStart, moveInGrid, type GridFocus } from "./grid";
 import type { Key } from "./keys";
 import { nameContent } from "./names";
@@ -17,6 +18,8 @@ export const COLUMNS = 6;
 const ROWS = 2;
 /** C4: a list older than this is reloaded when its section is shown again. */
 const FRESH_MS = 24 * 3_600_000;
+const FAVORITES = Symbol("favorites");
+type Filter = Category | null | typeof FAVORITES;
 
 const text = localized(
   {
@@ -49,6 +52,7 @@ const text = localized(
       "Aucun titre utilisable ici : des entrées illisibles ont été ignorées, la liste est incomplète.",
     noneInCategory: "Aucun titre dans cette catégorie.",
     noneInSection: "Aucun titre dans cette section.",
+    noFavorites: "Aucun favori disponible.",
     position: (index: string, total: string) => `${index} sur ${total}`,
   },
   {
@@ -81,6 +85,7 @@ const text = localized(
       "No usable title here: unreadable entries were ignored, the list is incomplete.",
     noneInCategory: "No title in this category.",
     noneInSection: "No title in this section.",
+    noFavorites: "No favorite available.",
     position: (index: string, total: string) => `${index} of ${total}`,
   },
 );
@@ -101,8 +106,13 @@ export interface SectionOptions {
   now?: () => number;
 }
 
-function categoryName(category: Category): string {
-  return category.name ?? text().unnamedCategory;
+function filterName(filter: Filter): string {
+  if (filter === FAVORITES) return favoritesLabel();
+  return filter ? (filter.name ?? text().unnamedCategory) : text().all;
+}
+
+function filterKey(filter: Filter) {
+  return filter === FAVORITES ? FAVORITES : (filter?.id ?? null);
 }
 
 function titleCount(count: number): string {
@@ -185,12 +195,13 @@ export function section(
   footer.append(footerTitle, position);
 
   let shelf: Shelf<Kind> | null = null;
-  let categories: (Category | null)[] = [null];
+  let categories: Filter[] = [null];
+  let favorites: Title[] = [];
   let applied = 0;
   let titles: Title[] = [];
   let focus: GridFocus = gridStart(0, COLUMNS);
   let firstRow = 0;
-  let zone: "status" | "menu" | "grid" = "status";
+  let zone: "status" | "menu" | "grid" | "empty-favorites" = "status";
   let tiles: HTMLButtonElement[] = [];
   let loading: AbortController | null = null;
   let revalidating: AbortController | null = null;
@@ -258,7 +269,7 @@ export function section(
     if (rail.element.contains(target)) {
       zone = "menu";
     } else if (status.element.contains(target)) {
-      zone = "status";
+      if (zone !== "empty-favorites") zone = "status";
     } else if (target.classList.contains("tile")) {
       const index = Number(target.dataset.index);
       if (index !== focus.index) focus = { index, column: index % COLUMNS };
@@ -277,7 +288,15 @@ export function section(
         void load(false);
         return;
       }
-      if (shelf) info.textContent = coverage(shelf, now());
+      if (shelf) {
+        const current = visibleFavorites(shelf);
+        if (
+          current.length !== favorites.length ||
+          current.some((item, i) => item.id !== favorites[i].id)
+        )
+          replaceShelf(shelf, current);
+        else info.textContent = coverage(shelf, now());
+      }
       restoreFocus();
       // An unknown (NaN) or future date counts as expired (C4).
       const listAge = shelf ? now() - shelf.savedAt : NaN;
@@ -323,20 +342,21 @@ export function section(
       if (controller.signal.aborted || !app.stack.contains(screen)) return;
       shelf = result;
       info.textContent = coverage(result, now());
-      categories = [null, ...(result.categories?.items ?? [])];
-      renderCategories();
-      // A menu entry explored while the list loaded keeps focus, as on a reload.
       const destination = exploredDestination();
+      loadFilters(result, visibleFavorites(result));
+      // A menu entry explored while the list loaded keeps focus, as on a reload.
       const wanted =
         options.category === undefined
           ? -1
           : options.category === null
             ? 0
-            : categories.findIndex((item) => item?.id === options.category);
+            : categories.findIndex(
+                (item) => filterKey(item) === options.category,
+              );
       if (
         wanted === 0 ||
         (wanted > 0 &&
-          app.library().titlesIn(result, categories[wanted]!.id).length > 0)
+          app.library().titlesIn(result, options.category ?? null).length > 0)
       )
         apply(wanted, true);
       // Home's "Tout voir" still lands on the posters when its category is gone.
@@ -400,9 +420,28 @@ export function section(
     }
   }
 
-  function replaceShelf(next: Shelf<Kind>) {
-    const previousCategory = categories[applied] ?? null;
+  function visibleFavorites(next: Shelf<Kind>) {
+    return openDetail
+      ? favoritesRow(app, { [kind]: next }).titles.map(({ title }) => title)
+      : [];
+  }
+
+  function loadFilters(next: Shelf<Kind>, visible: Title[]) {
+    favorites = visible;
+    categories = [
+      null,
+      ...(favorites.length ? ([FAVORITES] as const) : []),
+      ...(next.categories?.items ?? []),
+    ];
+    rail.setCategories(categories.map(filterName), (index) =>
+      apply(index, true),
+    );
+  }
+
+  function replaceShelf(next: Shelf<Kind>, visible = visibleFavorites(next)) {
     const previousZone = zone;
+    const previousCategory =
+      zone === "empty-favorites" ? FAVORITES : (categories[applied] ?? null);
     const previousFocus = focus;
     const previousTitle = titles[focus.index];
     const previousFirstRow = firstRow;
@@ -414,16 +453,22 @@ export function section(
 
     shelf = next;
     info.textContent = coverage(next, now());
-    categories = [null, ...(next.categories?.items ?? [])];
-    renderCategories();
-    let index = previousCategory
-      ? categories.findIndex((item) => item?.id === previousCategory.id)
-      : 0;
+    loadFilters(next, visible);
+    let index = categories.findIndex(
+      (item) => filterKey(item) === filterKey(previousCategory),
+    );
     if (index < 0) {
+      if (
+        previousCategory === FAVORITES &&
+        (previousZone === "grid" || previousZone === "empty-favorites")
+      ) {
+        showEmptyFavorites();
+        return;
+      }
       index = 0;
-      messages.push(text().categoryGone(categoryName(previousCategory!)));
+      messages.push(text().categoryGone(filterName(previousCategory)));
     }
-    apply(index, false);
+    apply(index, previousZone === "empty-favorites");
     const same = previousTitle
       ? titles.findIndex((item) => item.id === previousTitle.id)
       : -1;
@@ -450,7 +495,7 @@ export function section(
       if (app.stack.isTop(screen)) rail.focusAt(destination);
     } else if (explored !== undefined) {
       const index = categories.findIndex(
-        (item) => (item?.id ?? null) === (explored?.id ?? null),
+        (item) => filterKey(item) === filterKey(explored),
       );
       if (index >= 0 && app.stack.isTop(screen)) rail.focusAt(index);
     }
@@ -463,13 +508,21 @@ export function section(
     return zone === "menu" ? rail.exploredDestination : undefined;
   }
 
-  function renderCategories() {
-    rail.setCategories(
-      categories.map((category) =>
-        category ? categoryName(category) : text().all,
-      ),
-      (index) => apply(index, true),
-    );
+  function showEmptyFavorites() {
+    zone = "empty-favorites";
+    applied = 0;
+    rail.setApplied(0);
+    notice.hidden = true;
+    titles = [];
+    tiles = [];
+    status.set({
+      kind: "error",
+      message: text().noFavorites,
+      leave: () => apply(0, false),
+    });
+    grid.replaceChildren(status.element);
+    updateFooter();
+    if (app.stack.isTop(screen)) status.focus();
   }
 
   /** Applies a category; with `enter`, focus moves to its first poster when it has one. */
@@ -479,9 +532,10 @@ export function section(
     rail.setApplied(index);
     notice.hidden = true;
     const category = categories[index];
-    titles = app
-      .library()
-      .titlesIn(shelf, category ? category.id : null) as Title[];
+    titles =
+      category === FAVORITES
+        ? favorites
+        : app.library().titlesIn(shelf, category?.id ?? null);
     focus = gridStart(0, COLUMNS);
     firstRow = 0;
     if (titles.length === 0) {
@@ -565,7 +619,10 @@ export function section(
     const item = zone === "grid" ? titles[focus.index] : undefined;
     // A focused title is named once, under its poster: the footer then only counts.
     footerTitle.hidden = !!item;
-    if (item) {
+    if (zone === "empty-favorites") {
+      footerTitle.textContent = favoritesLabel();
+      position.textContent = "";
+    } else if (item) {
       footerTitle.replaceChildren();
       position.textContent = text().position(
         formatCount(focus.index + 1),
@@ -573,9 +630,7 @@ export function section(
       );
     } else {
       const category = categories[applied];
-      footerTitle.replaceChildren(
-        ...nameContent(category ? categoryName(category) : text().all),
-      );
+      footerTitle.replaceChildren(...nameContent(filterName(category ?? null)));
       position.textContent = shelf ? titleCount(titles.length) : "";
     }
     const art = item?.poster;
@@ -592,6 +647,11 @@ export function section(
   }
 
   function handleKey(key: Key): boolean {
+    if (zone === "empty-favorites") {
+      if (key !== "back" && key !== "left") return false;
+      apply(0, false);
+      return true;
+    }
     if (zone === "menu") {
       if (key === "up" || key === "down")
         return rail.move(key === "up" ? -1 : 1);

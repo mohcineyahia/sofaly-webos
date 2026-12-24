@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { version } from "../../package.json";
 import { FAKE_ACCOUNTS, startFakeXtream } from "../../scripts/fake-xtream.mjs";
 import { replaceAccount } from "../store/account";
+import { readFavorites, saveFavorite } from "../store/favorites";
 import { MemoryStorage } from "../store/memory-storage";
 import { saveWatchProgress } from "../store/watch-history";
 import { testLayer } from "./detail-fixture";
@@ -131,6 +132,93 @@ test("Continue watching opens the exact movie or episode on the fake server and 
     press("Enter");
     expect(container.textContent).not.toContain("Continuer à regarder");
     expect(tile()).toBe("Titre commun");
+  } finally {
+    await fake.close();
+  }
+});
+
+test("favorites can be toggled from both details, restored on relaunch and removed at the same Home rank", async () => {
+  const fake = await startFakeXtream();
+  try {
+    const storage = new MemoryStorage();
+    await replaceAccount(
+      storage,
+      { server: fake.origin, ...FAKE_ACCOUNTS.a },
+      {
+        confirm: async () => true,
+      },
+    );
+    const start = () => {
+      const container = document.createElement("div");
+      document.body.replaceChildren(container);
+      const { app } = startShell(container, {
+        version: "1.0.0",
+        buildMark: undefined,
+        storage,
+      });
+      return { app, container };
+    };
+    const { app } = start();
+    const scope = app.account!.scope;
+    const missing = { kind: "movies", id: "vanished" } as const;
+    expect(saveFavorite(storage, scope, missing, true)).toBe(true);
+    const label = () => document.activeElement?.textContent;
+    const tile = () =>
+      document.activeElement?.querySelector(".tile-label")?.textContent;
+    const toggle = async (primary: string, expected: boolean) => {
+      await vi.waitFor(() => expect(label()).toBe(primary));
+      const previous = document.activeElement;
+      press("ArrowUp");
+      expect(label()).toBe("Favori");
+      press("Enter");
+      expect(document.activeElement?.getAttribute("aria-pressed")).toBe(
+        String(expected),
+      );
+      press("ArrowDown");
+      expect(document.activeElement).toBe(previous);
+      press("Escape");
+    };
+    await vi.waitFor(() => expect(tile()).toBe("Titre commun"));
+    expect(document.querySelector(".row-heading")?.textContent).toMatch(
+      /^Films A/,
+    );
+    press("Enter");
+    await toggle("Lire", true);
+    expect(tile()).toBe("Titre commun");
+
+    press("ArrowDown");
+    expect(tile()).toBe("Série A");
+    press("Enter");
+    await vi.waitFor(() =>
+      expect(document.activeElement?.matches(".detail-seasons button")).toBe(
+        true,
+      ),
+    );
+    press("ArrowRight");
+    await toggle("Saison 1", true);
+
+    const { container } = start();
+    await vi.waitFor(() => expect(tile()).toBe("Série A"));
+    expect(container.querySelector(".row-heading")?.textContent).toBe(
+      "Favoris",
+    );
+    press("Enter");
+    await vi.waitFor(() =>
+      expect(document.activeElement?.matches(".detail-seasons button")).toBe(
+        true,
+      ),
+    );
+    press("ArrowRight");
+    await toggle("Saison 1", false);
+    expect(tile()).toBe("Titre commun");
+    press("Enter");
+    await toggle("Lire", false);
+    expect(label()).toBe("Retour");
+    press("Enter");
+    expect(container.querySelector(".row-heading")?.textContent).toMatch(
+      /^Films A/,
+    );
+    expect(readFavorites(storage, scope)).toEqual([missing]);
   } finally {
     await fake.close();
   }

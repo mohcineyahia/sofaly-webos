@@ -6,6 +6,7 @@ import {
   type FakeXtream,
 } from "../../scripts/fake-xtream.mjs";
 import { replaceAccount } from "../store/account";
+import { saveFavorite } from "../store/favorites";
 import { MemoryStorage } from "../store/memory-storage";
 import type { App } from "./app";
 import type { Key } from "./keys";
@@ -98,6 +99,43 @@ test("Home's All row opens All with focus on its first poster", async () => {
   press(app, "back");
   expect(focused().textContent).toBe("Tout");
   expect(focused().getAttribute("aria-pressed")).toBe("true");
+});
+
+test("the section's Favorites shows only its catalog matches and preserves rank on removal", async () => {
+  const { app, screen } = await open("a");
+  await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
+  const scope = app.account!.scope;
+  const save = (id: string, selected: boolean) =>
+    saveFavorite(app.storage, scope, { kind: "movies", id }, selected);
+  expect(save("vanished", true)).toBe(true);
+  expect(
+    saveFavorite(app.storage, scope, { kind: "series", id: "2" }, true),
+  ).toBe(true);
+  screen.show();
+  const filters = () =>
+    [...screen.element.querySelectorAll(".rail-category")].map(
+      (item) => item.textContent,
+    );
+  expect(filters()).not.toContain("Favoris");
+  expect(save("007", true)).toBe(true);
+  expect(save("15", true)).toBe(true);
+  screen.show();
+  press(app, "down");
+  expect(focused().textContent).toBe("Favoris");
+  press(app, "ok");
+  expect(focusedName()).toBe("Titre commun");
+  expect(footer()).toBe("1 sur 2");
+  press(app, "ok");
+  expect(save("15", false)).toBe(true);
+  press(app, "back");
+  expect(focusedName()).toBe("Agent A");
+  press(app, "ok");
+  expect(save("007", false)).toBe(true);
+  press(app, "back");
+  expect(focused().textContent).toBe("Retour");
+  expect(filters()).not.toContain("Favoris");
+  press(app, "ok");
+  expect(focused().textContent).toBe("Tout");
 });
 
 test("OK on a category applies it and focuses its first poster; Back returns one level at a time", async () => {

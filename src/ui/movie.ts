@@ -2,6 +2,7 @@ import { getVodInfo, type Movie, type MovieDetails } from "../api/catalog";
 import { XtreamError } from "../api/errors";
 import type { App } from "./app";
 import { detailRequest, detailView } from "./detail";
+import { favoriteControls } from "./favorites";
 import { playTitle } from "./resume";
 import { action, type Screen } from "./stack";
 import { isRecoverable } from "./status";
@@ -68,6 +69,17 @@ export function movieDetail(app: App, movie: Movie): Screen {
   });
   play.classList.add("detail-play");
   play.hidden = true;
+  function focusPrimary() {
+    if (!play.hidden) play.focus();
+    else view.status.focus();
+  }
+  const favorite = favoriteControls(
+    app,
+    { kind: "movies", id: movie.id },
+    view.summary,
+    focusPrimary,
+  );
+  view.controls.prepend(favorite.element);
   view.controls.append(play);
   const leave = () => app.stack.dismiss(screen);
 
@@ -104,18 +116,12 @@ export function movieDetail(app: App, movie: Movie): Screen {
       if (!started) {
         started = true;
         void request.start();
-      } else if (!play.hidden) {
-        play.focus();
       } else {
-        view.status.focus();
+        favorite.show();
+        focusPrimary();
       }
     },
-    handleKey(key) {
-      if (key !== "up" && key !== "down") return false;
-      const before = view.summary.scrollTop;
-      view.summary.scrollTop += key === "down" ? 160 : -160;
-      return view.summary.scrollTop !== before;
-    },
+    handleKey: favorite.handleKey,
     dispose() {
       request.dispose();
       view.dispose();

@@ -11,6 +11,7 @@ import type { Movie, Ref, Series } from "../api/catalog";
 import { account } from "./account";
 import type { App } from "./app";
 import { continueWatching } from "./continue-watching";
+import { favoritesRow } from "./favorites";
 import { BlockageHint } from "./hint";
 import { home, type Section } from "./home";
 import { readLocale, setLocale } from "./i18n";
@@ -144,7 +145,10 @@ export function startShell(container: HTMLElement, options: ShellOptions) {
               openSection,
               openAccount: account,
               openLanguages: languages,
-              personal: (shelves) => [continueWatching(app, shelves)],
+              personal: (shelves) => [
+                continueWatching(app, shelves),
+                favoritesRow(app, shelves),
+              ],
             })
           : signedOut(app),
       );
