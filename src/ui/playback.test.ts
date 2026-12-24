@@ -182,25 +182,36 @@ test("resume waits for a confirmed landing before starting playback", async () =
   expect(saved()?.position).toBe(47);
 });
 
-test("a changed duration offers only Start over or Back and keeps the saved point", async () => {
-  const resume = { position: 48, duration: 120 };
-  const { app, video, play, press } = mounted(
-    [track("fr", "FR", true)],
-    undefined,
-    { resume, remember: true },
-  );
-  saveWatchProgress(app.storage, app.account!.scope, watch, resume);
-  Object.defineProperty(video, "duration", { value: 150 });
-  await vi.advanceTimersByTimeAsync(50);
-  expect(focused()).toBe("Retour");
-  expect(document.querySelector(".player-opening")?.textContent).toContain(
-    "Recommencer",
-  );
-  expect(play).not.toHaveBeenCalled();
-  press("back");
-  expect(focused()).toBe("Lire");
-  expect(saved()?.position).toBe(48);
-});
+test.each([
+  { failure: "a changed duration", duration: 150, landing: null },
+  { failure: "an out-of-tolerance landing", duration: 120, landing: 45 },
+])(
+  "$failure offers Start over or Back and keeps the saved point",
+  async ({ duration, landing }) => {
+    const resume = { position: 48, duration: 120 };
+    const { app, video, play, press, seeked } = mounted(
+      [track("fr", "FR", true)],
+      undefined,
+      { resume, remember: true },
+    );
+    saveWatchProgress(app.storage, app.account!.scope, watch, resume);
+    Object.defineProperty(video, "duration", { value: duration });
+    await vi.advanceTimersByTimeAsync(50);
+    if (landing !== null) {
+      expect(video.currentTime).toBe(48);
+      seeked(landing);
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    expect(focused()).toBe("Retour");
+    expect(document.querySelector(".player-opening")?.textContent).toContain(
+      "Recommencer",
+    );
+    expect(play).not.toHaveBeenCalled();
+    press("back");
+    expect(focused()).toBe("Lire");
+    expect(saved()?.position).toBe(48);
+  },
+);
 
 test("retry uses the latest confirmed position rather than the original resume point", async () => {
   const resume = { position: 48, duration: 120 };
