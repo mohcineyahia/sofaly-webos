@@ -133,16 +133,22 @@ export function subtitleIdentity(choice: SubtitleChoice): TrackIdentity {
       };
 }
 
+function matchLanguage(tag: string) {
+  const [base, ...subtags] = tag.trim().toLowerCase().split(/[-_]/);
+  return [languageOf(base) ?? base, ...subtags].join("-");
+}
+
 export function matchingTrack<T>(
   choices: T[],
   wanted: TrackIdentity,
   identify: (choice: T) => TrackIdentity,
 ): T | undefined {
   if (!wanted.language && !wanted.label) return;
+  const languageKey = matchLanguage(wanted.language);
   const matches = choices.filter((choice) => {
     const { language, kind, label } = identify(choice);
     return (
-      language === wanted.language &&
+      matchLanguage(language) === languageKey &&
       kind === wanted.kind &&
       label === wanted.label
     );
