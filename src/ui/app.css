@@ -1130,13 +1130,14 @@
 }
 
 .tile-label-inner {
-  display: inline-block;
-  min-width: 100%;
+  display: inline;
   white-space: nowrap;
   transform: translateX(0);
 }
 
 .tile-label.is-marquee .tile-label-inner {
+  display: inline-block;
+  min-width: 100%;
   animation: tile-marquee 5.8s var(--ease-out) infinite;
 }
 

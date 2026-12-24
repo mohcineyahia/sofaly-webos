@@ -69,8 +69,9 @@ test("applied season controls have no decorative underline", () => {
 
 test("focused poster marquee uses transform and respects reduced motion", () => {
   const css = readFileSync("src/ui/app.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toMatch(/\.tile-label-inner\s*\{[^}]*display:\s*inline;/);
   expect(css).toMatch(
-    /\.tile-label\.is-marquee \.tile-label-inner\s*\{[^}]*animation:[^;}]*tile-marquee/,
+    /\.tile-label\.is-marquee \.tile-label-inner\s*\{[^}]*display:\s*inline-block;[^}]*animation:[^;}]*tile-marquee/,
   );
   expect(css).toContain("@keyframes tile-marquee");
   expect(css).toContain(
