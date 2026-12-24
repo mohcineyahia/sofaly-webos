@@ -257,11 +257,12 @@ export function playback(
   followFocus(openingActions, () => opening);
   const leaving = () => app.stack.dismiss(screen);
   const restart = (choice?: AudioIdentity) => {
-    const known = (native?.tracks ?? [])
-      .filter(isAss)
-      .map(({ index }) => index);
+    // A player that failed before the TV listed its tracks still passes on what it inherited.
+    const known = new Set(assTracks);
+    for (const track of native?.tracks ?? [])
+      if (isAss(track)) known.add(track.index);
     if (leaving())
-      app.stack.push(playback(app, item, choice, readsText, new Set(known)));
+      app.stack.push(playback(app, item, choice, readsText, known));
   };
   let phase: "opening" | "choose" | "starting" | "ready" | "terminal" =
     "opening";

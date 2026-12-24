@@ -519,6 +519,26 @@ test("after the video stops, playback resumes without the TV's text or extra rea
   expect(commands()).not.toContainEqual(SHOW_FR[0]);
 });
 
+test("an ASS track stays known through a retry that fails before the TV lists its tracks", async () => {
+  const { commands, freeze, press, until } = await playingAss();
+  await until(9);
+  freeze();
+  await vi.advanceTimersByTimeAsync(4000);
+  document.querySelector("video")!.dispatchEvent(new Event("error"));
+  press("ok");
+  // The second player fails before the TV has said anything about its tracks.
+  document.querySelector("video")!.dispatchEvent(new Event("error"));
+  expect(focused()).toBe("Réessayer");
+  press("ok");
+  const video = document.querySelector("video")!;
+  stubMedia(video, [track("fr", "FR", true)]);
+  video.dispatchEvent(new Event("loadedmetadata"));
+  await vi.advanceTimersByTimeAsync(50);
+  Object.assign(video, { mediaId: "_media" });
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(commands()).not.toContainEqual(SHOW_FR[0]);
+});
+
 test("a jump that never lands keeps the lines already read once it is retried", async () => {
   const { caption, commands, press, request, seeked, until, video } =
     await playingAss();
