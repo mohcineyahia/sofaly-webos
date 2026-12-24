@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { TextSources } from "../api/catalog";
 import { mkvFile, serveMkv } from "../player/mkv-fixture";
 import { type AudioTrack } from "../player/tracks";
+import { scopeKey } from "../store/account";
 import { saveLanguages, type Languages } from "../store/languages";
 import {
   readWatchEntry,
@@ -10,7 +11,8 @@ import {
   type WatchSample,
 } from "../store/watch-history";
 import { detailFixture, testLayer } from "./detail-fixture";
-import { playback } from "./playback";
+import { seriesDetail } from "./series";
+import { playback, type Playable } from "./playback";
 
 let fixture: Awaited<ReturnType<typeof detailFixture>>;
 const watch = { kind: "movie", id: "15" } as const;
@@ -92,11 +94,13 @@ function mounted(
     textSources = { status: "unknown" },
     resume,
     remember = false,
+    item = {},
   }: {
     embedded?: TextTrack[];
     textSources?: TextSources;
     resume?: WatchSample;
     remember?: boolean;
+    item?: Partial<Playable>;
   } = {},
 ) {
   const { app } = fixture;
@@ -110,6 +114,7 @@ function mounted(
     textSources,
     watch: remember ? watch : undefined,
     resume,
+    ...item,
   });
   const video = screen.element.querySelector("video")!;
   const media = stubMedia(video, tracks, embedded);
@@ -130,6 +135,245 @@ function saved() {
   const { app } = fixture;
   return readWatchEntry(app.storage, app.account!.scope, watch);
 }
+
+function seriesPlayback(season = 1, episode = 2) {
+  const id = `2${season}${episode}`;
+  const watched = {
+    kind: "episode",
+    id,
+    seriesId: "2",
+    season,
+    episode,
+  } as const;
+  const session = mounted([track("fr", "FR")], undefined, {
+    item: {
+      type: "series",
+      id,
+      watch: watched,
+      episodeOrigin: { seriesName: "Série A" },
+    },
+  });
+  Object.defineProperty(session.video, "duration", { value: 120 });
+  return { ...session, watched };
+}
+
+const upcoming = {
+  kind: "episode",
+  id: "221",
+  seriesId: "2",
+  season: 2,
+  episode: 1,
+} as const;
+
+function playNotice() {
+  return document.querySelector(".player:not([hidden]) .player-opening")
+    ?.textContent;
+}
+
+async function endEpisode(video: HTMLVideoElement) {
+  await vi.advanceTimersByTimeAsync(50);
+  video.currentTime = 120;
+  video.dispatchEvent(new Event("ended"));
+}
+
+test("at natural end the countdown crosses the season in exactly 10 s and carries confirmed tracks", async () => {
+  const { app } = fixture;
+  const series = seriesDetail(app, {
+    id: "2",
+    name: "Série A",
+    categoryIds: [],
+    poster: null,
+  });
+  app.stack.push(testLayer("Affiche"));
+  app.stack.push(series);
+  await vi.waitFor(() => expect(focused()).toBe("Bonus"));
+  const press = app.stack.handleKey.bind(app.stack);
+  saveLanguages(app.storage, app.account!.scope, {
+    audio: "fr",
+    subtitles: "fr",
+  });
+  press("right");
+  press("ok");
+  press("down");
+  press("ok");
+  const first = app.stack.top!.element.querySelector("video")!;
+  stubMedia(first, [track("en", "EN")], [embedded("en", "First")]);
+  Object.defineProperty(first, "duration", { value: 120 });
+  first.dispatchEvent(new Event("loadedmetadata"));
+  await vi.advanceTimersByTimeAsync(50);
+  press("green");
+  press("down");
+  press("ok");
+  press("back");
+  first.currentTime = 119;
+  first.dispatchEvent(new Event("timeupdate"));
+  expect(playNotice()).not.toContain("Épisode suivant");
+  const lookup = vi.spyOn(app.library(), "seriesDetails");
+  await endEpisode(first);
+  expect(lookup).toHaveBeenCalledOnce();
+  await lookup.mock.results[0].value;
+  await vi.advanceTimersByTimeAsync(0);
+  expect(playNotice()).toContain("Dans 10 s");
+  expect(focused()).toBe("Annuler");
+  expect(playNotice()).toContain("Série A S2E1");
+  expect(
+    readWatchEntry(app.storage, app.account!.scope, {
+      ...upcoming,
+      id: "212",
+      season: 1,
+      episode: 2,
+    })?.watched,
+  ).toBe(true);
+  await vi.advanceTimersByTimeAsync(9_999);
+  expect(playNotice()).toContain("Dans 1 s");
+  expect(app.stack.top?.element.querySelector("video")).toBe(first);
+  await vi.advanceTimersByTimeAsync(1);
+  await vi.waitFor(() =>
+    expect(app.stack.top?.element.querySelector("video")).not.toBe(first),
+  );
+  const next = app.stack.top!.element.querySelector("video")!;
+  expect(next.src).toMatch(/\/221\.mkv$/);
+  const fr = track("fr", "FR");
+  const en = track("en", "EN");
+  const media = stubMedia(
+    next,
+    [fr, en],
+    [embedded("fr", "Default"), embedded("en", "Carried")],
+  );
+  next.dispatchEvent(new Event("loadedmetadata"));
+  await vi.waitFor(() => expect(media.play).toHaveBeenCalledOnce());
+  expect(en.enabled).toBe(true);
+  expect(fr.enabled).toBe(false);
+  media.seeked(10);
+  expect(
+    app.stack.top!.element.querySelector(".player-caption")?.textContent,
+  ).toBe("Carried");
+  expect(app.stack.depth).toBe(3);
+  press("back");
+  expect(focused()).toBe("Épisode 1 · Série A S2E1");
+});
+
+test.each(["back", "ok", "hidden"] as const)(
+  "%s cancels the countdown and leaves the ended player on Return",
+  async (cancel) => {
+    const { app, video, screen, press } = seriesPlayback();
+    await endEpisode(video);
+    await vi.waitFor(() => expect(playNotice()).toContain("Dans 10 s"));
+    if (cancel === "hidden") {
+      const visibility = vi
+        .spyOn(document, "hidden", "get")
+        .mockReturnValue(true);
+      document.dispatchEvent(new Event("visibilitychange"));
+      visibility.mockRestore();
+    } else press(cancel);
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(app.stack.top).toBe(screen);
+    expect(focused()).toBe("Retour");
+    expect(playNotice()).toContain("Lecture terminée.");
+  },
+);
+
+test.each([
+  { position: 30, resume: true },
+  { position: 29, resume: false },
+])(
+  "a successor started at $position s waits for explicit permission",
+  async ({ position, resume }) => {
+    const { app, video, screen, press } = seriesPlayback();
+    saveWatchProgress(app.storage, app.account!.scope, upcoming, {
+      position,
+      duration: 120,
+    });
+    await endEpisode(video);
+    await vi.waitFor(() => expect(playNotice()).toContain("Épisode suivant"));
+    expect(playNotice()?.includes("Reprendre")).toBe(resume);
+    expect(playNotice()).toContain("Recommencer");
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(app.stack.top).toBe(screen);
+    press("back");
+    expect(focused()).toBe("Retour");
+    expect(
+      readWatchEntry(app.storage, app.account!.scope, upcoming)?.position,
+    ).toBe(resume ? position : null);
+  },
+);
+
+test("new progress during the countdown prevents a late automatic start", async () => {
+  const { app, video, screen } = seriesPlayback();
+  await endEpisode(video);
+  await vi.waitFor(() => expect(playNotice()).toContain("Dans 10 s"));
+  saveWatchProgress(app.storage, app.account!.scope, upcoming, {
+    position: 50,
+    duration: 120,
+  });
+  await vi.advanceTimersByTimeAsync(10_000);
+  await vi.waitFor(() =>
+    expect(playNotice()).toContain("progression a changé"),
+  );
+  expect(app.stack.top).toBe(screen);
+  expect(
+    readWatchEntry(app.storage, app.account!.scope, upcoming)?.position,
+  ).toBe(50);
+});
+
+test("a new checkpoint during D3 blocks the unmuted start", async () => {
+  const { app, video, screen, press } = seriesPlayback();
+  await endEpisode(video);
+  await vi.waitFor(() => expect(playNotice()).toContain("Dans 10 s"));
+  press("up");
+  expect(focused()).toBe("Lire maintenant");
+  press("ok");
+  await vi.waitFor(() => expect(app.stack.top).not.toBe(screen));
+  const next = app.stack.top!.element.querySelector("video")!;
+  const media = stubMedia(next, [track("en", "EN"), track("de", "DE")]);
+  next.dispatchEvent(new Event("loadedmetadata"));
+  expect(playNotice()).toContain("Choisissez la piste audio");
+  saveWatchProgress(app.storage, app.account!.scope, upcoming, {
+    position: 56,
+    duration: 120,
+  });
+  press("ok");
+  await vi.waitFor(() => expect(app.stack.top).toBe(screen));
+  expect(media.play).not.toHaveBeenCalled();
+  expect(focused()).toBe("Retour");
+  expect(
+    readWatchEntry(app.storage, app.account!.scope, upcoming)?.position,
+  ).toBe(56);
+});
+
+test("the last episode of the last nonempty season only offers Replay and Return", async () => {
+  const { video, screen } = seriesPlayback(2, 2);
+  await endEpisode(video);
+  await vi.waitFor(() => expect(playNotice()).toContain("Lecture terminée."));
+  expect(
+    [...screen.element.querySelectorAll(".player-opening button")].map(
+      (button) => button.textContent,
+    ),
+  ).toEqual(["Revoir", "Retour"]);
+  expect(focused()).toBe("Retour");
+});
+
+test("a seek to the endpoint does not start the next episode", async () => {
+  const { app, seeked, video } = seriesPlayback();
+  await vi.advanceTimersByTimeAsync(50);
+  const lookup = vi.spyOn(app.library(), "seriesDetails");
+  seeked(120);
+  video.dispatchEvent(new Event("ended"));
+  expect(focused()).toBe("Retour");
+  expect(lookup).not.toHaveBeenCalled();
+});
+
+test("unreadable history does not count as an unstarted successor", async () => {
+  const { app, video, screen } = seriesPlayback();
+  app.storage.setItem(scopeKey(app.account!.scope, "watch-history"), "{");
+  await endEpisode(video);
+  await vi.waitFor(() =>
+    expect(playNotice()).toContain("L’historique de l’épisode suivant"),
+  );
+  await vi.advanceTimersByTimeAsync(11_000);
+  expect(app.stack.top).toBe(screen);
+  expect(focused()).toBe("Retour");
+});
 
 test("saves every 15 seconds of media progression and flushes pause and Back, not a pending seek", async () => {
   const { video, pause, play, press } = mounted(

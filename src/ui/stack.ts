@@ -93,6 +93,15 @@ export class ScreenStack {
     return true;
   }
 
+  /** Disposes a covered screen without moving focus on the visible screen. */
+  discardCovered(screen: Screen): boolean {
+    const index = this.screens.indexOf(screen);
+    if (index < 1 || index === this.screens.length - 1) return false;
+    this.close(index);
+    this.refresh();
+    return true;
+  }
+
   /** Replaces every layer with a new root, for example after signing in or out. */
   reset(screen: Screen) {
     while (this.screens.length > 0) this.close(this.screens.length - 1);

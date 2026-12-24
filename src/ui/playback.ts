@@ -4,8 +4,10 @@ import {
   type TextSource,
   type TextSources,
 } from "../api/catalog";
+import { XtreamError } from "../api/errors";
 import {
   audioConfirmed,
+  audioIdentity,
   audioInventory,
   audioTracks,
   cueAt,
@@ -13,15 +15,19 @@ import {
   embeddedTracks,
   isMainAudio,
   languageOf,
+  matchingTrack,
   preferredAudio,
   readSidecar,
   requestAudio,
   safeTag,
+  subtitleIdentity,
   TRACK_TIMEOUT_MS,
   trackDiagnostic,
   type AudioTrack,
   type Cue,
   type SubtitleChoice,
+  type TrackIdentity,
+  type TrackIntent,
 } from "../player/tracks";
 import { mkvText, type MkvText } from "../player/mkv-text";
 import {
@@ -42,12 +48,20 @@ import {
   SAVE_INTERVAL,
   canResume,
   isWatched,
+  resumePoint,
   saveWatchProgress,
   type WatchId,
   type WatchSample,
 } from "../store/watch-history";
 import type { App } from "./app";
+import { episodePlayable, type EpisodeOrigin } from "./episode";
 import { toKey } from "./keys";
+import {
+  nextEpisode,
+  nextHistory,
+  sameNextHistory,
+  type EpisodeId,
+} from "./next-episode";
 import { action, FocusList, followFocus, type Screen } from "./stack";
 
 export interface Playable {
@@ -58,13 +72,15 @@ export interface Playable {
   textSources: TextSources;
   watch?: WatchId;
   resume?: WatchSample;
+  episodeOrigin?: EpisodeOrigin;
+  trackIntent?: TrackIntent;
 }
 
+type BeforePlay = (signal: AbortSignal) => Promise<(() => void) | null>;
 type Channel = "audio" | "subtitles";
 /** Panels opened from an entry of Subtitles; Back returns to that entry. */
 type SubtitleSetting = "timing" | "size";
 type PanelName = Channel | SubtitleSetting;
-type AudioIdentity = Pick<AudioTrack, "language" | "label" | "kind">;
 type Selection = {
   label: string;
   controller: AbortController;
@@ -128,6 +144,7 @@ const HOLD_GAP_MS = 150;
 /** A held arrow with no keyup after this long counts as released. */
 const HOLD_MAX_MS = 1_500;
 const CHROME_HIDE_MS = 5_000;
+const NEXT_EPISODE_MS = 10_000;
 
 function scrubStep(heldMs: number) {
   return heldMs < 1_500 ? JUMP_SECONDS : heldMs < 4_000 ? 30 : 60;
@@ -208,14 +225,16 @@ function sameSubtitle(a: SubtitleChoice | null, b: SubtitleChoice | null) {
 export function playback(
   app: App,
   item: Playable,
-  audioRetry?: AudioIdentity,
+  audioRetry?: TrackIdentity,
   /** Whether Sofaly may read embedded text itself without being asked again. */
   readsText = true,
   /** TV numbers of the tracks already known to be ASS or SSA. */
   assTracks: ReadonlySet<number> = new Set(),
+  beforePlay?: BeforePlay,
 ): Screen {
-  if (!app.account) throw new Error("No configured account");
-  const { account, scope } = app.account;
+  const active = app.account;
+  if (!active) throw new Error("No configured account");
+  const { account, scope } = active;
   const { value: defaults, unreadable } = readLanguages(app.storage, scope);
   const element = document.createElement("section");
   element.className = "screen player";
@@ -295,7 +314,7 @@ export function playback(
   followFocus(openingActions, () => opening);
   const leaving = () => app.stack.dismiss(screen);
   const restart = (
-    choice?: AudioIdentity,
+    choice?: TrackIdentity,
     resume: WatchSample | null | undefined = confirmed
       ? canResume(confirmed)
         ? confirmed
@@ -314,6 +333,7 @@ export function playback(
           choice,
           readsText,
           known,
+          beforePlay,
         ),
       );
   };
@@ -325,6 +345,7 @@ export function playback(
   let watchdog: ReturnType<typeof setTimeout> | undefined;
   let frame: number | undefined;
   let seekTarget: number | undefined;
+  let soughtToEnd = false;
   let lastProgress = 0;
   let resumeAttempt = 0;
   let startupChoices: readonly AudioTrack[] = [];
@@ -345,8 +366,12 @@ export function playback(
   let resumeIssued = false;
   let resumeApplied = false;
   let viewerSelectedText = false;
+  let confirmedText: TrackIntent["subtitles"] =
+    defaults.subtitles === "off" ? null : undefined;
   let captionSuspended = false;
   let unrequestedSeeks = 0;
+  let nextRequest: AbortController | undefined;
+  let countdown: ReturnType<typeof setTimeout> | undefined;
 
   /** After a viewer's seek the TV may hide its text: turn it back on once. */
   function reapplyNative() {
@@ -452,9 +477,13 @@ export function playback(
   };
   doc.addEventListener("keyup", onKeyup);
   const saveWhenHidden = () => {
-    if (doc.hidden) recordProgress(true);
+    if (doc.hidden) saveOnExit();
   };
-  const saveOnExit = () => recordProgress(true);
+  const saveOnExit = () => {
+    recordProgress(true);
+    if (stopNext()) showEnd();
+    if (beforePlay) leaving();
+  };
   doc.addEventListener("visibilitychange", saveWhenHidden);
   doc.defaultView?.addEventListener("pagehide", saveOnExit);
 
@@ -501,13 +530,30 @@ export function playback(
     updateNotice();
   }
 
-  function showOpening(text: string, buttons: HTMLButtonElement[], index = 0) {
+  function showOpening(
+    text: string,
+    buttons: HTMLButtonElement[],
+    index = 0,
+    heading = item.title,
+  ) {
     overlay.hidden = false;
+    title.textContent = heading;
     message.textContent = text;
     opening.items = buttons;
     opening.index = index;
     openingActions.replaceChildren(...buttons);
     if (app.stack.isTop(screen)) opening.focus();
+  }
+
+  function showEnd(text = "Lecture terminée.") {
+    showOpening(
+      [text, historyNote].filter(Boolean).join(" "),
+      [
+        action("Revoir", () => restart(undefined, null)),
+        action("Retour", leaving),
+      ],
+      1,
+    );
   }
 
   function fail(text: string, retry = () => restart(), ended = false) {
@@ -533,14 +579,14 @@ export function playback(
     hideChrome();
     caption.hidden = true;
     notice.textContent = "";
-    showOpening(
-      [text, historyNote].filter(Boolean).join(" "),
-      [
-        action(ended ? "Revoir" : "Réessayer", retry),
-        action("Retour", leaving),
-      ],
-      ended ? 1 : 0,
-    );
+    if (ended) {
+      showEnd(text);
+      return;
+    }
+    showOpening([text, historyNote].filter(Boolean).join(" "), [
+      action("Réessayer", retry),
+      action("Retour", leaving),
+    ]);
   }
 
   function clearWatchdog() {
@@ -854,10 +900,195 @@ export function playback(
     if (ended && phase === "ready") finished();
   }
 
-  function finished() {
+  function finished(natural = true) {
     if (phase !== "ready" || disposed) return;
+    const tracks: TrackIntent = {
+      audio:
+        audio && audioConfirmed(video, audio)
+          ? audioIdentity(audio)
+          : undefined,
+      subtitles: confirmedText,
+    };
     recordProgress(true, true);
-    fail("Lecture terminée.", () => restart(undefined, null), true);
+    fail("Lecture terminée.", undefined, true);
+    if (natural && item.watch?.kind === "episode" && item.episodeOrigin)
+      void offerNext(item.watch, item.episodeOrigin, tracks);
+  }
+
+  function stopNext() {
+    if (!nextRequest) return false;
+    nextRequest.abort();
+    nextRequest = undefined;
+    clearTimeout(countdown);
+    countdown = undefined;
+    return true;
+  }
+
+  async function offerNext(
+    current: EpisodeId,
+    origin: EpisodeOrigin,
+    tracks: TrackIntent,
+  ) {
+    if (
+      current.season === 0 ||
+      current.episode === 0 ||
+      doc.hidden ||
+      app.account !== active ||
+      !app.stack.isTop(screen)
+    )
+      return;
+    const request = new AbortController();
+    nextRequest = request;
+    const isCurrent = () =>
+      nextRequest === request &&
+      app.account === active &&
+      !doc.hidden &&
+      app.stack.isTop(screen);
+    const cancel = () => {
+      if (stopNext()) showEnd();
+    };
+    const unavailable = "L’épisode suivant n’a pas pu être vérifié.";
+    const changed = "L’épisode suivant ou sa progression a changé.";
+    function report(text: string) {
+      if (stopNext()) showEnd(text);
+    }
+    async function load(signal: AbortSignal) {
+      const details = await app
+        .library()
+        .seriesDetails(current.seriesId, signal);
+      const found = nextEpisode(details, current, origin.seriesName);
+      if (found.kind !== "next") return { kind: found.kind } as const;
+      const playable = episodePlayable(found.season, found.episode, origin);
+      if (!playable) return { kind: "uncertain" } as const;
+      return {
+        kind: "next",
+        details,
+        episode: found.episode,
+        playable,
+      } as const;
+    }
+    showOpening("Recherche de l’épisode suivant…", [action("Annuler", cancel)]);
+    try {
+      const offered = await load(request.signal);
+      if (!isCurrent()) return;
+      if (offered.kind !== "next") {
+        report(offered.kind === "none" ? "Lecture terminée." : unavailable);
+        return;
+      }
+      const { playable } = offered;
+      const history = nextHistory(app.storage, scope, playable.watch);
+      if (history === undefined) {
+        report("L’historique de l’épisode suivant n’a pas pu être vérifié.");
+        return;
+      }
+      const check = async (signal: AbortSignal) => {
+        if (signal.aborted || app.account !== active || doc.hidden) return null;
+        const fresh = await load(signal);
+        if (
+          signal.aborted ||
+          app.account !== active ||
+          doc.hidden ||
+          fresh.kind !== "next" ||
+          fresh.episode.id !== offered.episode.id ||
+          fresh.episode.number !== offered.episode.number ||
+          fresh.episode.season !== offered.episode.season ||
+          fresh.episode.title !== offered.episode.title ||
+          fresh.playable.extension !== playable.extension ||
+          JSON.stringify(fresh.playable.textSources) !==
+            JSON.stringify(playable.textSources) ||
+          !sameNextHistory(
+            history,
+            nextHistory(app.storage, scope, playable.watch),
+          )
+        )
+          return null;
+        return fresh;
+      };
+      let launching = false;
+      async function launch(resume?: WatchSample) {
+        if (launching || !isCurrent()) return;
+        launching = true;
+        clearTimeout(countdown);
+        showOpening("Vérification de l’épisode suivant…", [
+          action("Annuler", cancel),
+        ]);
+        try {
+          const fresh = await check(request.signal);
+          if (!isCurrent()) return;
+          if (!fresh) {
+            report(changed);
+            return;
+          }
+          cancel();
+          app.stack.push(
+            playback(
+              app,
+              { ...fresh.playable, resume, trackIntent: tracks },
+              undefined,
+              true,
+              undefined,
+              async (signal) => {
+                const verified = await check(signal);
+                if (!verified) {
+                  if (!signal.aborted && app.stack.contains(screen))
+                    showEnd(changed);
+                  return null;
+                }
+                return () => {
+                  origin.onNextStarted?.(verified.details, verified.episode);
+                  app.stack.discardCovered(screen);
+                };
+              },
+            ),
+          );
+        } catch (error) {
+          if (!isCurrent()) return;
+          if (error instanceof XtreamError && error.kind === "refused")
+            app.sessionRefused();
+          else report(unavailable);
+        }
+      }
+      const heading = "Épisode suivant";
+      if (history !== null) {
+        const point = resumePoint(history);
+        showOpening(
+          playable.title,
+          [
+            ...(point ? [action("Reprendre", () => void launch(point))] : []),
+            action("Recommencer", () => void launch()),
+            action("Retour", cancel),
+          ],
+          point ? 0 : 1,
+          heading,
+        );
+        return;
+      }
+      const deadline = Date.now() + NEXT_EPISODE_MS;
+      const buttons = [
+        action("Lire maintenant", () => void launch()),
+        action("Annuler", cancel),
+      ];
+      showOpening(playable.title, buttons, 1, heading);
+      const tick = () => {
+        if (!isCurrent()) {
+          cancel();
+          return;
+        }
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) {
+          void launch();
+          return;
+        }
+        message.textContent = `${playable.title} · Dans ${Math.ceil(remaining / 1000)} s`;
+        countdown = setTimeout(tick, Math.min(remaining, 1000));
+      };
+      tick();
+    } catch (error) {
+      if (!isCurrent()) return;
+      if (error instanceof XtreamError && error.kind === "refused")
+        app.sessionRefused();
+      else report(unavailable);
+    }
   }
 
   function seekTo(target: number) {
@@ -1131,6 +1362,14 @@ export function playback(
         );
       return;
     }
+    const wanted = item.trackIntent?.audio;
+    const carried =
+      openingAudio && wanted && matchingTrack(listed, wanted, audioIdentity);
+    if (carried) {
+      clearWatchdog();
+      selectAudio(carried, true);
+      return;
+    }
     const decision = preferredAudio(listed, defaults.audio);
     if (decision.kind === "unknown") {
       if (!openingAudio)
@@ -1214,17 +1453,52 @@ export function playback(
       prepareResume();
       return;
     }
+    if (beforePlay) {
+      phase = "starting";
+      clearWatchdog();
+      showOpening("Vérification de l’épisode suivant…", [
+        action("Annuler", leaving),
+      ]);
+      void beforePlay(inventory.signal)
+        .then((commit) => {
+          if (disposed || phase !== "starting" || !app.stack.isTop(screen))
+            return;
+          if (!commit || doc.hidden || app.account !== active) leaving();
+          else playVideo(commit);
+        })
+        .catch((error: unknown) => {
+          if (disposed || phase !== "starting" || !app.stack.isTop(screen))
+            return;
+          if (error instanceof XtreamError && error.kind === "refused")
+            app.sessionRefused();
+          else fail("L’épisode suivant n’a pas pu être vérifié.");
+        });
+      return;
+    }
+    playVideo();
+  }
+
+  function playVideo(commit?: () => void) {
     phase = "starting";
     video.muted = false;
     showOpening("Démarrage de la vidéo…", [action("Annuler", leaving)]);
     arm("La vidéo n’a pas démarré.");
-    chooseDefaultText();
+    chooseStartupText();
     void video
       .play()
       .then(() => {
         if (disposed || phase !== "starting") return;
+        if (
+          commit &&
+          (doc.hidden || app.account !== active || !app.stack.isTop(screen))
+        ) {
+          leaving();
+          return;
+        }
         clearWatchdog();
         phase = "ready";
+        beforePlay = undefined;
+        commit?.();
         recordProgress(true);
         overlay.hidden = true;
         if (app.stack.isTop(screen)) video.focus();
@@ -1258,6 +1532,22 @@ export function playback(
         (track): SubtitleChoice => ({ kind: "native", track }),
       ),
     ];
+  }
+
+  function chooseCarriedText() {
+    const wanted = item.trackIntent?.subtitles;
+    if (wanted === undefined) return false;
+    if (wanted === null) {
+      confirmedText = null;
+      return true;
+    }
+    const carried = matchingTrack(subtitleChoices(), wanted, subtitleIdentity);
+    if (carried) selectText(carried);
+    return !!carried;
+  }
+
+  function chooseStartupText() {
+    if (!chooseCarriedText()) chooseDefaultText();
   }
 
   function chooseDefaultText() {
@@ -1326,17 +1616,20 @@ export function playback(
     }
     if (
       (phase === "ready" || phase === "starting") &&
-      defaults.subtitles !== "off" &&
       !viewerSelectedText &&
       !subtitles
     ) {
-      const matches = tracks.filter(
-        (track) =>
-          languageOf(track.language) === defaults.subtitles &&
-          embeddedCues(track).length > 0,
-      );
-      if (matches.length === 1)
-        selectText({ kind: "embedded", track: matches[0] });
+      if (item.trackIntent?.subtitles !== undefined) {
+        if (!updates.subtitles) chooseStartupText();
+      } else if (defaults.subtitles !== "off") {
+        const matches = tracks.filter(
+          (track) =>
+            languageOf(track.language) === defaults.subtitles &&
+            embeddedCues(track).length > 0,
+        );
+        if (matches.length === 1)
+          selectText({ kind: "embedded", track: matches[0] });
+      }
     }
     if (panel?.name === "subtitles") panel.refresh();
   }
@@ -1349,7 +1642,7 @@ export function playback(
       !subtitles &&
       !updates.subtitles
     )
-      chooseDefaultText();
+      chooseStartupText();
     if (panel?.name === "subtitles") panel.refresh();
   }
 
@@ -1475,6 +1768,7 @@ export function playback(
           if (choice && !sameSubtitle(choice, lastSubtitles)) offset = 0;
           if (choice) lastSubtitles = choice;
           subtitles = choice;
+          confirmedText = choice ? subtitleIdentity(choice) : null;
           cues = ready;
           cueCount =
             choice?.kind === "embedded" ? (choice.track.cues?.length ?? 0) : 0;
@@ -1904,6 +2198,10 @@ export function playback(
     },
     handleKey(key, repeat = false) {
       if (phase !== "ready") {
+        if (key === "back" && stopNext()) {
+          showEnd();
+          return true;
+        }
         if (key === "up" || key === "down")
           return opening.move(key === "up" ? -1 : 1);
         return false;
@@ -1962,6 +2260,7 @@ export function playback(
     dispose() {
       recordProgress(true);
       disposed = true;
+      stopNext();
       clearWatchdog();
       clearTimeout(hideTimer);
       clearTimeout(scrubTimer);
@@ -2029,6 +2328,8 @@ export function playback(
     }
     // Only the viewer's own jumps re-enable TV text; the TV also reports seeks of its own.
     const requested = seekTarget !== undefined;
+    const end = duration();
+    soughtToEnd = end !== null && video.currentTime >= end - 0.05;
     if (!requested) {
       unrequestedSeeks++;
       if (panel?.name === "subtitles") panel.detail?.();
@@ -2079,7 +2380,7 @@ export function playback(
       endedDuringScrub = true;
       return;
     }
-    finished();
+    finished(!soughtToEnd && seekTarget === undefined && !video.seeking);
   });
 
   return screen;

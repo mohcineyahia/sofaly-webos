@@ -96,6 +96,60 @@ export type SubtitleChoice =
   | { kind: "mkv"; track: NativeTextTrack }
   | { kind: "external"; source: TextSource };
 
+export type TrackIdentity = Pick<AudioTrack, "language" | "kind" | "label">;
+
+export interface TrackIntent {
+  audio?: TrackIdentity;
+  /** Null is a confirmed Off, distinct from an unknown choice. */
+  subtitles?: TrackIdentity | null;
+}
+
+export function audioIdentity({
+  language,
+  kind,
+  label,
+}: AudioTrack): TrackIdentity {
+  return { language, kind, label };
+}
+
+export function subtitleIdentity(choice: SubtitleChoice): TrackIdentity {
+  if (choice.kind === "external")
+    return {
+      language: choice.source.language,
+      kind: `external:${choice.source.format}`,
+      label: "",
+    };
+  const { track } = choice;
+  return "kind" in track
+    ? {
+        language: track.language,
+        kind: `web:${track.kind}`,
+        label: track.label,
+      }
+    : {
+        language: track.language,
+        kind: `native:${track.format ?? ""}`,
+        label: "",
+      };
+}
+
+export function matchingTrack<T>(
+  choices: T[],
+  wanted: TrackIdentity,
+  identify: (choice: T) => TrackIdentity,
+): T | undefined {
+  if (!wanted.language && !wanted.label) return;
+  const matches = choices.filter((choice) => {
+    const { language, kind, label } = identify(choice);
+    return (
+      language === wanted.language &&
+      kind === wanted.kind &&
+      label === wanted.label
+    );
+  });
+  if (matches.length === 1) return matches[0];
+}
+
 export interface Cue {
   start: number;
   end: number;
