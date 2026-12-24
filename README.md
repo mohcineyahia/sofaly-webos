@@ -8,7 +8,7 @@ Sofaly is a personal webOS application planned for one LG C5. It targets webOS 2
 
 ## Version 1
 
-Connect to an Xtream account; browse movies, series, seasons and episodes; control playback with the remote; select audio and subtitles; adjust subtitle timing; save language preferences and resume playback. Live TV, multiple profiles, store publication and a transcoding server are outside v1.
+Connect to an Xtream account; browse movies, series, seasons and episodes; control playback with the remote; select audio and subtitles; adjust subtitle timing and look; save language preferences and resume playback. Live TV, multiple profiles, store publication and a transcoding server are outside v1.
 
 ## Status
 

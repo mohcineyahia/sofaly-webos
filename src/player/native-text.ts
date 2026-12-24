@@ -146,6 +146,14 @@ const MAX_MESSAGES = 30;
 const DETAIL_MS = 1000;
 const SELECT_DELAY_MS = 500;
 
+/** The look asked of the TV for the text it draws. */
+export interface NativeStyle {
+  /** The TV's own steps, from 0 (smallest) to 4; it starts each video at 2. */
+  size: number;
+  /** Opacity of the black box behind the text, from 0 (none) to 255. */
+  background: number;
+}
+
 export interface NativeText {
   readonly tracks: readonly NativeTextTrack[];
   /** Short, title-free discovery state for the diagnostic line. */
@@ -165,6 +173,12 @@ export interface NativeText {
   abandon(): void;
   /** Sends the confirmed track again, for example after a seek. */
   reapply(): void;
+  /**
+   * Sets the look of TV-drawn text: now if the TV confirmed that it is on, and after each
+   * activation.
+   * Best effort: a refusal only shows in the diagnostic line.
+   */
+  style(wanted: NativeStyle): void;
   /** Starts discovery again after an error or a missing media id. */
   retry(): void;
   dispose(): void;
@@ -204,6 +218,12 @@ export function nativeText(
   let lastCall = "aucun";
   let callSequence = 0;
   let reapplied = 0;
+  let look: NativeStyle | undefined;
+  let sentLook: NativeStyle | undefined;
+  /** What the TV confirmed, unlike `shown`: the look is only sent while its text is on. */
+  let confirmed: "off" | "on" | "stopping" = "off";
+  /** How the TV answered each call of the latest styling. */
+  let styled: { name: string; answer: string; drop?: () => void }[] = [];
   const pending = new Set<() => void>();
   let poll: ReturnType<typeof setInterval> | undefined;
   let deadline: ReturnType<typeof setTimeout> | undefined;
@@ -225,11 +245,13 @@ export function nativeText(
     poll = deadline = undefined;
   };
 
+  /** Returns how to give up on the answer. */
   function request(
     method: string,
     parameters: Record<string, unknown>,
     done?: (ok: boolean) => void,
-  ) {
+    tracked = method !== "unsubscribe",
+  ): (() => void) | undefined {
     if (!call || !mediaId || disposed) {
       done?.(false);
       return;
@@ -237,7 +259,6 @@ export function nativeText(
     let cancel: (() => void) | undefined;
     let answered = false;
     const sentAt = clock(video.currentTime);
-    const tracked = method !== "unsubscribe";
     // Only the latest subtitle call reports, so an older reply cannot hide a refusal.
     const sequence = tracked ? ++callSequence : 0;
     const report = (text: string) => {
@@ -269,6 +290,50 @@ export function nativeText(
         done?.(false);
       }
     }
+    return () => {
+      if (answered || !cancel) return;
+      answered = true;
+      pending.delete(cancel);
+      cancel();
+    };
+  }
+
+  /**
+   * Asks for the wanted look. The TV may drop it whenever text is turned on, so this follows
+   * each activation. An accepted call does not prove that the picture changed.
+   */
+  function applyStyle() {
+    if (!look) return;
+    sentLook = look;
+    // Unanswered calls must not pile up over a long playback.
+    for (const { drop } of styled) drop?.();
+    const answers: typeof styled = [];
+    styled = answers;
+    const send = (
+      name: string,
+      method: string,
+      parameters: Record<string, unknown>,
+    ) => {
+      const step: (typeof styled)[number] = { name, answer: "attente" };
+      answers.push(step);
+      step.drop = request(
+        method,
+        parameters,
+        (ok) => {
+          step.answer = ok ? "ok" : "refus";
+          if (!disposed && styled === answers) onDetail();
+        },
+        false,
+      );
+    };
+    const { size, background } = look;
+    send(`taille ${size}`, "setSubtitleFontSize", { fontSize: size });
+    if (background)
+      send("noir", "setSubtitleBackgroundColor", { bgColor: "black" });
+    send(`fond ${background}`, "setSubtitleBackgroundOpacity", {
+      bgOpacity: background,
+    });
+    onDetail();
   }
 
   /** Ends the pipeline subscription; the working reference keeps it open only for the list. */
@@ -419,6 +484,8 @@ export function nativeText(
       if (!live()) return;
       note("activation", enabled);
       if (!enabled) return done?.(false);
+      confirmed = "on";
+      applyStyle();
       later(() => {
         if (!other) return finish();
         choose(other, (ok) => {
@@ -432,9 +499,19 @@ export function nativeText(
   /** Turns text off. It counts as off until the TV refuses the latest request. */
   function disable(done: (ok: boolean) => void) {
     off = true;
+    if (confirmed === "on") confirmed = "stopping";
     const run = generation;
     request("setSubtitleEnable", { enable: false }, (ok) => {
-      if (!ok && run === generation) off = false;
+      if (run === generation) {
+        if (ok) confirmed = "off";
+        else {
+          off = false;
+          if (confirmed === "stopping") {
+            confirmed = "on";
+            if (sentLook !== look) applyStyle();
+          }
+        }
+      }
       done(ok);
     });
   }
@@ -468,7 +545,7 @@ export function nativeText(
     get detail() {
       if (!call) return "";
       const text = shown ? "activé" : used ? "coupé" : "jamais activé";
-      return `texte TV ${text} · abonnement ${subscriptionState} · messages ${messages} · dernier ${lastCall} · réapplications ${reapplied}${back.length ? ` · retour TV [${back.join(", ")}]` : ""}`;
+      return `texte TV ${text} · abonnement ${subscriptionState} · messages ${messages} · dernier ${lastCall} · réapplications ${reapplied}${back.length ? ` · retour TV [${back.join(", ")}]` : ""}${styled.length ? ` · style TV [${styled.map(({ name, answer }) => `${name} ${answer}`).join(", ")}]` : ""}`;
     },
     get shown() {
       return shown;
@@ -517,7 +594,14 @@ export function nativeText(
       reapplied++;
       onDetail();
       // Like the working reference: only turn the text back on, never choose the track again.
-      request("setSubtitleEnable", { enable: true });
+      const run = generation;
+      request("setSubtitleEnable", { enable: true }, (ok) => {
+        if (ok && run === generation) applyStyle();
+      });
+    },
+    style(wanted) {
+      look = wanted;
+      if (confirmed === "on") applyStyle();
     },
     retry() {
       if (!this.canRetry) return;
