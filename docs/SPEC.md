@@ -1,6 +1,6 @@
 # Sofaly specification
 
-The [M0-M6 acceptance criteria](ACCEPTANCE.md) define what must work and what counts as evidence for each milestone. This specification summarizes the design.
+The [M0-M7 acceptance criteria](ACCEPTANCE.md) define what must work and what counts as evidence for each milestone. This specification summarizes the design.
 
 ## Goal and usage
 
@@ -100,10 +100,12 @@ On the C5, embedded subtitles of MKV files do not reach `textTracks`; the TV pip
 | M2 — Xtream client | Typed client, fake server and passing tests for movie and series actions. |
 | M3 — TV interface | Home, grids, details, seasons and episodes navigable entirely by remote on the TV. |
 | M4 — Player | Playback, track selection, subtitle timing, language preferences and basic title search; hear French, English, French before and again after a seek in one direct playback of a multi-audio MKV with synchronized French text on the C5 (L4). |
-| M5 — Convenience | Resume playback, favorites, design refinement and automatic playback only for an eligible, unstarted next episode (R3). |
-| M6 — Maintenance | Demonstrate unattended Developer Mode renewal and, separately, one calendar month of use without owner maintenance (V2). |
+| M4.1 — Player fixes | No yellow band at the screen edges, subtitles that return after a jump, and every line of embedded ASS and SSA (L1). |
+| M5 — Redesign | New visual design, left menu, Home rows, search posters and player controls, validated by the owner on the C5 and still smooth there. |
+| M6 — Comfort | Resume playback, favorites and automatic playback only for an eligible, unstarted next episode (R3). |
+| M7 — Maintenance | Demonstrate unattended Developer Mode renewal and, separately, one calendar month of use without owner maintenance (V2). |
 
-M0 to M3 are complete. M2 provides the typed client in `src/api/`, the account and catalog cache store in `src/store/` and the fake server in `scripts/fake-xtream.mjs`. M3 provides the remote-driven screens in `src/ui/`: sign-in, Home, category strips and poster grids, details, seasons and episodes, and Account. M4 adds direct playback, Languages on Home, and a local search in each of Movies and Series that matches any part of a title and ignores leading provider tags. Its C5 acceptance is still open.
+M0 to M3 are complete. M2 provides the typed client in `src/api/`, the account and catalog cache store in `src/store/` and the fake server in `scripts/fake-xtream.mjs`. M3 provides the remote-driven screens in `src/ui/`: sign-in, Home, category strips and poster grids, details, seasons and episodes, and Account. M4 adds direct playback, Languages on Home, and a local search in each of Movies and Series that matches any part of a title and ignores leading provider tags. M4.1 adds the reading of embedded ASS and SSA. Both are closed on real playback on the C5; the checks not made there are listed in [TV capabilities](TV_CAPABILITIES.md) and [#96](https://github.com/mohcineyahia/sofaly-webos/issues/96).
 
 ## Risks and contingency
 
