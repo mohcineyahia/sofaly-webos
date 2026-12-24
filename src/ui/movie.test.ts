@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Movie } from "../api/catalog";
 import { detailView } from "./detail";
 import { detailFixture, expectFocus, openFromPoster } from "./detail-fixture";
-import { movieDetail } from "./movie";
+import { movieDetail, runtime } from "./movie";
 
 const movie: Movie = {
   id: "15",
@@ -16,6 +16,18 @@ const movie: Movie = {
 let fixture: Awaited<ReturnType<typeof detailFixture>>;
 beforeEach(async () => (fixture = await detailFixture()));
 afterEach(() => fixture.fake.close());
+
+test("a running time reads in hours and minutes from one hour", () => {
+  expect([42, 60, 45 * 60 + 59, 3600, 3660, 9000, 9059].map(runtime)).toEqual([
+    "42 s",
+    "1 min",
+    "45 min",
+    "1 h",
+    "1 h 01",
+    "2 h 30",
+    "2 h 30",
+  ]);
+});
 
 test("confirmed details supply a missing format and Back restores Play then the same poster", async () => {
   const { app, fake } = fixture;
@@ -40,7 +52,7 @@ test("confirmed details supply a missing format and Back restores Play then the 
   await expectFocus("Lire");
   const play = document.activeElement;
   expect(detail.element.querySelector("h1")?.textContent).toBe(title);
-  expect(detail.element.textContent).toContain("2020 · 90 min");
+  expect(detail.element.textContent).toContain("2020 · 1 h 30");
   expect(detail.element.textContent).toContain("Synopsis synthétique.");
   expect(
     detail.element.querySelector(".detail-poster img")?.getAttribute("src"),
