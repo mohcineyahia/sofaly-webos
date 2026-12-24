@@ -63,6 +63,8 @@ const NOTICE_HEIGHT = 160;
 const NOTICE_STRIDE = 200;
 /** A line below the focus shows only when at least this much of it fits on screen. */
 const PEEK_MIN = 200;
+/** The column's slide in ms (tokens: --duration-slide). */
+const SLIDE_MS = 600;
 
 /** One vertical stop of Home: a status, a notice or a row. */
 interface Line {
@@ -173,6 +175,7 @@ export function home(app: App, options: HomeOptions = {}): Screen {
   let started = false;
   // Set when another screen's request replaced Home's, so Home loads again when shown.
   let interrupted = false;
+  let settling: ReturnType<typeof setTimeout> | undefined;
 
   // Focus moved by other means (pointer, Tab) updates the remembered position.
   element.addEventListener("focusin", (event) => {
@@ -222,6 +225,7 @@ export function home(app: App, options: HomeOptions = {}): Screen {
     handleKey,
     dispose() {
       loading?.abort();
+      clearTimeout(settling);
     },
   };
 
@@ -487,8 +491,19 @@ export function home(app: App, options: HomeOptions = {}): Screen {
         "is-below",
         index > line && top > SCREEN_HEIGHT - PEEK_MIN,
       );
-      item.row?.mount(index >= line - 1 && index <= line + 2);
+      // A press only builds the rows on screen; far rows let their tiles go.
+      if (index === line || index === line + 1) item.row?.mount(true);
+      else if (index < line - 2 || index > line + 3) item.row?.mount(false);
     });
+    // Once the slide is over, the rows one step away get their tiles for the next press.
+    clearTimeout(settling);
+    settling = setTimeout(
+      () =>
+        lines.forEach((item, index) =>
+          item.row?.mount(index >= line - 1 && index <= line + 2),
+        ),
+      SLIDE_MS,
+    );
   }
 
   function focusLine() {

@@ -183,6 +183,22 @@ test("the focused row settles where the first one starts and the rows above it f
   expect(above()).toEqual([false, false, false]);
 });
 
+test("a press builds only the rows on screen; the rows next to them follow after the slide", async () => {
+  vi.useFakeTimers();
+  const press = await start();
+  const tiles = (index: number) =>
+    document.querySelectorAll(".home-row")[index].querySelectorAll(".tile")
+      .length;
+  expect(tiles(2)).toBe(0);
+  vi.advanceTimersByTime(600);
+  expect(tiles(2)).toBeGreaterThan(0);
+  // A passed row keeps its tiles while the column slides, then lets them go.
+  press("down", "down");
+  expect(tiles(0)).toBeGreaterThan(0);
+  vi.advanceTimersByTime(600);
+  expect(tiles(0)).toBe(0);
+});
+
 test("Left of a row's first poster opens the menu on Accueil, and Right comes back", async () => {
   const openSection = vi.fn((_app: App, kind: string) => child(kind));
   const press = await start({ openSection });

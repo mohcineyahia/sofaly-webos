@@ -74,4 +74,4 @@ Sofaly bundles **Geist** (variable, Latin subset, SIL Open Font License), inline
 
 ## TV performance
 
-The LG C5 renders at 1920 x 1080 on a modest CPU. Keep 60 fps by animating only composited properties, keeping the number of live DOM nodes small (rows and grids render only what is near the viewport), loading images lazily and never running per-frame JavaScript for an animation CSS can do.
+The LG C5 renders at 1920 x 1080 on a modest CPU. Keep 60 fps by animating only composited properties, keeping the number of live DOM nodes small (rows and grids render only what is near the viewport), loading images lazily and never running per-frame JavaScript for an animation CSS can do. On Home the column and its rows stay on their own compositor layers (`will-change`), so moving between rows re-composites them instead of re-rastering, and a press only builds the rows on screen: the rows one step away get their tiles once the slide is over. Measure a change of this kind with a Chromium performance trace at 1920 x 1080 and a 4x CPU slowdown, comparing a press between rows with a press along a row.
