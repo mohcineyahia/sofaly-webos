@@ -13,6 +13,7 @@ import type { App } from "./app";
 import { continueWatching } from "./continue-watching";
 import { BlockageHint } from "./hint";
 import { home, type Section } from "./home";
+import { readLocale, setLocale } from "./i18n";
 import { toKey } from "./keys";
 import { languages } from "./languages";
 import { movieDetail } from "./movie";
@@ -102,6 +103,7 @@ function openSection(app: App, kind: Section, category?: Ref | null): Screen {
  * root. One key listener routes the remote to the top layer.
  */
 export function startShell(container: HTMLElement, options: ShellOptions) {
+  setLocale(readLocale(options.storage));
   const stack = new ScreenStack(container);
   let library: { scope: string; value: Library } | null = null;
   const saved = loadAccount(options.storage);

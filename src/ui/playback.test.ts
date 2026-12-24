@@ -10,6 +10,7 @@ import {
   type WatchSample,
 } from "../store/watch-history";
 import { detailFixture, testLayer } from "./detail-fixture";
+import { setLocale } from "./i18n";
 import { playback } from "./playback";
 
 let fixture: Awaited<ReturnType<typeof detailFixture>>;
@@ -1058,6 +1059,31 @@ test("the Subtitles panel shows a title-free track diagnostic", async () => {
   expect(document.querySelector(".player-diagnostic")?.textContent).toContain(
     "audio 3 [main/fr, main/en, main/de]",
   );
+});
+
+test("the player chrome and panels speak the English interface", async () => {
+  setLocale("en");
+  try {
+    const { press } = mounted([track("fr", "FR", true)], {
+      audio: "fr",
+      subtitles: "off",
+    });
+    await vi.advanceTimersByTimeAsync(50);
+    press("ok");
+    expect(focused()).toBe("Pause");
+    press("ok");
+    expect(focused()).toBe("Resume");
+    press("right");
+    press("right");
+    expect(focused()).toBe("Subtitles");
+    press("ok");
+    const panel = document.querySelector(".player-panel")!;
+    expect(panel.querySelector("h2")?.textContent).toBe("Subtitles");
+    expect(focused()).toBe("Turn off");
+    expect(panel.textContent).toContain("Black background");
+  } finally {
+    setLocale("fr");
+  }
 });
 
 test("audio tracks announced after metadata can start playback", async () => {

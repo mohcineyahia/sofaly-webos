@@ -1,4 +1,10 @@
+import { counted, messages } from "./i18n";
 import { posterTile, type MissingArt, type Title } from "./tile";
+
+const text = messages(
+  { more: "Tout voir", title: "titre", titles: "titres" },
+  { more: "See all", title: "title", titles: "titles" },
+);
 
 /** Poster width plus the gap to the next one, in px (tokens: --poster-width, --space-4). */
 export const TILE_STEP = 232 + 40;
@@ -150,11 +156,11 @@ export class PosterRow {
     surface.className = "poster poster-more";
     const label = document.createElement("span");
     label.className = "poster-more-label";
-    label.textContent = "Tout voir";
+    label.textContent = text().more;
     const count = document.createElement("span");
     count.className = "caption";
     const total = more?.total ?? 0;
-    count.textContent = `${total.toLocaleString("fr-FR")} titre${total > 1 ? "s" : ""}`;
+    count.textContent = counted(total, text().title, text().titles);
     surface.append(label, count);
     tile.append(surface);
     tile.addEventListener("click", () => more?.open());

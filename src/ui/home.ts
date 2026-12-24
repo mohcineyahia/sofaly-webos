@@ -1,3 +1,4 @@
+import { messages } from "./i18n";
 import type { Category, Ref } from "../api/catalog";
 import { XtreamError } from "../api/errors";
 import type { Kind, Shelf } from "../store/library";
@@ -49,14 +50,39 @@ export interface HomeOptions {
 }
 
 const KINDS: Kind[] = ["movies", "series"];
-const SECTION_NAMES: Record<Kind, string> = {
-  movies: "Films",
-  series: "Séries",
-};
-const ALL_NAMES: Record<Kind, string> = {
-  movies: "Tous les films",
-  series: "Toutes les séries",
-};
+const text = messages(
+  {
+    sections: { movies: "Films", series: "Séries" } as Record<Kind, string>,
+    all: {
+      movies: "Tous les films",
+      series: "Toutes les séries",
+    } as Record<Kind, string>,
+    unnamedCategory: "Catégorie sans nom",
+    account: "Compte",
+    languages: "Langues",
+    canceled: "Le chargement a été annulé.",
+    failed: (section: string, problem: string) => `${section} : ${problem}`,
+    someCategories: "certaines catégories n’ont pas pu être chargées.",
+    emptyPersonal: (label: string) => `Aucun titre dans ${label}.`,
+    emptyAccount: "Aucun titre sur ce compte pour le moment.",
+    upcoming: "Cette rubrique arrive avec la prochaine version.",
+    back: "Retour",
+  },
+  {
+    sections: { movies: "Films", series: "Series" },
+    all: { movies: "All films", series: "All series" },
+    unnamedCategory: "Unnamed category",
+    account: "Account",
+    languages: "Languages",
+    canceled: "Loading was canceled.",
+    failed: (section: string, problem: string) => `${section}: ${problem}`,
+    someCategories: "some categories could not be loaded.",
+    emptyPersonal: (label: string) => `No title in ${label}.`,
+    emptyAccount: "No title on this account yet.",
+    upcoming: "This section comes with the next version.",
+    back: "Back",
+  },
+);
 /** Titles shown in a category row before its "Tout voir" tile. */
 const ROW_LIMIT = 30;
 /** C4: lists older than this are reloaded when Home is shown again. */
@@ -90,7 +116,7 @@ interface Line {
 }
 
 function categoryName(category: Category): string {
-  return category.name ?? "Catégorie sans nom";
+  return category.name ?? text().unnamedCategory;
 }
 
 function personalNotice(text: string, key: string, leave?: () => void): Line {
@@ -180,7 +206,7 @@ export function home(app: App, options: HomeOptions = {}): Screen {
   const openSection = (kind: Kind, category?: Ref | null) =>
     open(
       options.openSection?.(app, kind, category) ??
-        placeholder(app, SECTION_NAMES[kind]),
+        placeholder(app, text().sections[kind]),
     );
   const rail = new Rail({
     place: "home",
@@ -198,9 +224,11 @@ export function home(app: App, options: HomeOptions = {}): Screen {
       else if (destination === "movies" || destination === "series")
         openSection(destination);
       else if (destination === "account")
-        open(options.openAccount?.(app) ?? placeholder(app, "Compte"));
+        open(options.openAccount?.(app) ?? placeholder(app, text().account));
       else if (destination === "languages")
-        open(options.openLanguages?.(app) ?? placeholder(app, "Langues"));
+        open(
+          options.openLanguages?.(app) ?? placeholder(app, text().languages),
+        );
     },
   });
 
@@ -305,7 +333,7 @@ export function home(app: App, options: HomeOptions = {}): Screen {
         cancel: () => {
           controller.abort();
           loading = null;
-          showStatus("Le chargement a été annulé.", () => void load(false));
+          showStatus(text().canceled, () => void load(false));
         },
       });
       setLines([statusLine()]);
@@ -403,11 +431,10 @@ export function home(app: App, options: HomeOptions = {}): Screen {
       };
       notice.set({
         kind: "error",
-        message: `${SECTION_NAMES[failed.kind]} : ${
-          failed.partial
-            ? "certaines catégories n’ont pas pu être chargées."
-            : failureMessage(failed.error)
-        }`,
+        message: text().failed(
+          text().sections[failed.kind],
+          failed.partial ? text().someCategories : failureMessage(failed.error),
+        ),
         retry,
         leave: retry,
       });
@@ -437,7 +464,7 @@ export function home(app: App, options: HomeOptions = {}): Screen {
       ) {
         next.push(
           personalNotice(
-            personal.notice ?? `Aucun titre dans ${personal.label}.`,
+            personal.notice ?? text().emptyPersonal(personal.label),
             key,
             () => {
               returningFromEmpty = true;
@@ -485,10 +512,7 @@ export function home(app: App, options: HomeOptions = {}): Screen {
         if (item) next.push(rowLine(categoryRow(item)));
 
     if (next.length === 0) {
-      showStatus(
-        "Aucun titre sur ce compte pour le moment.",
-        () => void load(true),
-      );
+      showStatus(text().emptyAccount, () => void load(true));
       return;
     }
 
@@ -513,8 +537,8 @@ export function home(app: App, options: HomeOptions = {}): Screen {
       key: `${item.kind}:${item.category?.id ?? "all"}`,
       heading: item.category
         ? nameContent(categoryName(item.category))
-        : [document.createTextNode(ALL_NAMES[item.kind])],
-      caption: item.category ? SECTION_NAMES[item.kind] : undefined,
+        : [document.createTextNode(text().all[item.kind])],
+      caption: item.category ? text().sections[item.kind] : undefined,
       titles: item.titles.slice(0, ROW_LIMIT),
       open: (title) => openTitle(item.kind, title),
       more: {
@@ -691,8 +715,8 @@ function placeholder(app: App, label: string): Screen {
   const heading = document.createElement("h1");
   heading.textContent = label;
   const note = document.createElement("p");
-  note.textContent = "Cette rubrique arrive avec la prochaine version.";
-  const back = action("Retour", () => app.stack.dismiss(screen));
+  note.textContent = text().upcoming;
+  const back = action(text().back, () => app.stack.dismiss(screen));
   element.append(heading, note, back);
   const screen: Screen = {
     element,

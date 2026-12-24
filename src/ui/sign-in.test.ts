@@ -15,6 +15,7 @@ import {
 } from "../../scripts/fake-xtream.mjs";
 import { loadAccount } from "../store/account";
 import { MemoryStorage } from "../store/memory-storage";
+import { saveLocale, setLocale } from "./i18n";
 import { startShell } from "./shell";
 
 let fake: FakeXtream;
@@ -297,4 +298,26 @@ test("a failed save is reported and nothing is presented as configured", async (
   await vi.waitFor(() =>
     expect(container.querySelector(".home")).not.toBeNull(),
   );
+});
+
+test("in English, the sign-in form and its keyboard keys are in English", () => {
+  const storage = new MemoryStorage();
+  // The shell applies the TV's saved interface language when it starts.
+  saveLocale(storage, "en");
+  try {
+    openForm(storage);
+    expect(container.querySelector(".sign-in h1")?.textContent).toBe("Sign in");
+    expect(container.querySelector(".submit")?.textContent).toBe("Sign in");
+    expect(fields()[0].querySelector(".field-label")?.textContent).toBe(
+      "Server address",
+    );
+    expect(fields()[0].querySelector(".field-value")?.textContent).toBe(
+      "Not filled in",
+    );
+    fields()[0].click();
+    expect(keyButton("Done")).toBeDefined();
+    expect(keyButton("Terminé")).toBeUndefined();
+  } finally {
+    setLocale("fr");
+  }
 });

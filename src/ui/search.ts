@@ -10,6 +10,7 @@ import type { Kind, Shelf } from "../store/library";
 import { Ambient } from "./ambient";
 import type { App } from "./app";
 import { PosterRow } from "./row";
+import { counted, formatCount, messages } from "./i18n";
 import { keyboard } from "./sign-in";
 import { action, clippedLabel, type Screen } from "./stack";
 import { type MissingArt } from "./tile";
@@ -21,10 +22,60 @@ type Zone = "field" | "retry" | Kind;
 /** Space between the tops of two result rows, in px (as Home's rows). */
 const ROW_STRIDE = 480;
 
-const ROW_NAMES: Record<Kind, string> = { movies: "Films", series: "Séries" };
-
-const count = (total: number, noun: string) =>
-  `${total.toLocaleString("fr-FR")} ${noun}${total > 1 ? "s" : ""}`;
+const text = messages(
+  {
+    rows: { movies: "Films", series: "Séries" } as Record<Kind, string>,
+    headingBoth: "Rechercher un film ou une série",
+    headingMovies: "Rechercher un film",
+    headingSeries: "Rechercher une série",
+    field: "Titre",
+    fieldValue: (value: string) => `Titre : ${value}`,
+    prompt: "Saisir un mot ou une partie du titre",
+    retry: "Réessayer le chargement",
+    loading: "Chargement du catalogue…",
+    unavailable: "Le catalogue est indisponible.",
+    hintBoth: "Saisissez un mot ou une partie d’un titre de film ou de série.",
+    hintMovies: "Saisissez un mot ou une partie d’un titre de film.",
+    hintSeries: "Saisissez un mot ou une partie d’un titre de série.",
+    noneInAvailable: "Aucun titre trouvé dans les listes disponibles.",
+    none: "Aucun titre trouvé.",
+    found: (count: number) =>
+      `${formatCount(count)} titre${count > 1 ? "s" : ""} trouvé${count > 1 ? "s" : ""}.`,
+    categoryOnly: "Listes par catégorie : liste complète non confirmée.",
+    partial: "Résultats issus d’un catalogue partiel ou ancien.",
+    notRefreshed: "Certaines listes n’ont pas pu être actualisées.",
+    results: "Résultats",
+    title: "titre",
+    titles: "titres",
+    position: (index: string, total: string) => `${index} sur ${total}`,
+  },
+  {
+    rows: { movies: "Films", series: "Series" },
+    headingBoth: "Search for a film or a series",
+    headingMovies: "Search for a film",
+    headingSeries: "Search for a series",
+    field: "Title",
+    fieldValue: (value: string) => `Title: ${value}`,
+    prompt: "Type a word or part of the title",
+    retry: "Retry loading",
+    loading: "Loading the catalog…",
+    unavailable: "The catalog is unavailable.",
+    hintBoth: "Type a word or part of a film or series title.",
+    hintMovies: "Type a word or part of a film title.",
+    hintSeries: "Type a word or part of a series title.",
+    noneInAvailable: "No title found in the available lists.",
+    none: "No title found.",
+    found: (count: number) =>
+      `${formatCount(count)} title${count !== 1 ? "s" : ""} found.`,
+    categoryOnly: "Lists by category: complete list not confirmed.",
+    partial: "Results from a partial or older catalog.",
+    notRefreshed: "Some lists could not be refreshed.",
+    results: "Results",
+    title: "title",
+    titles: "titles",
+    position: (index: string, total: string) => `${index} of ${total}`,
+  },
+);
 
 export interface SearchOptions {
   /** The catalogs searched, in row order: one from a section, both from Home. */
@@ -65,10 +116,10 @@ export function search(app: App, options: SearchOptions): Screen {
   header.className = "search-header";
   const heading = document.createElement("h1");
   heading.textContent = both
-    ? "Rechercher un film ou une série"
+    ? text().headingBoth
     : options.kinds[0] === "movies"
-      ? "Rechercher un film"
-      : "Rechercher une série";
+      ? text().headingMovies
+      : text().headingSeries;
   const summary = document.createElement("p");
   summary.className = "status-message";
   summary.setAttribute("role", "status");
@@ -97,8 +148,8 @@ export function search(app: App, options: SearchOptions): Screen {
   let zone: Zone = "field";
   // The result row in view while the focus is on the query or Retry.
   let shown: Kind | undefined;
-  const titleLabel = "Titre";
-  const searchPrompt = "Saisir un mot ou une partie du titre";
+  const titleLabel = text().field;
+  const searchPrompt = text().prompt;
   const field = action(titleLabel, () => {
     app.stack.push(
       keyboard(app, {
@@ -112,7 +163,7 @@ export function search(app: App, options: SearchOptions): Screen {
           field.classList.toggle("is-empty", !value);
           field.setAttribute(
             "aria-label",
-            value.trim() ? `${titleLabel} : ${value}` : searchPrompt,
+            value.trim() ? text().fieldValue(value) : searchPrompt,
           );
           shown = undefined;
           for (const group of groups) updateMatches(group);
@@ -123,7 +174,7 @@ export function search(app: App, options: SearchOptions): Screen {
   });
   field.classList.add("search-field", "is-empty");
   field.setAttribute("aria-label", searchPrompt);
-  const retry = action("Réessayer le chargement", () => {
+  const retry = action(text().retry, () => {
     for (const group of groups)
       if (group.failed || !group.loaded) void load(group, true);
   });
@@ -189,32 +240,24 @@ export function search(app: App, options: SearchOptions): Screen {
     const partial = groups.some((group) => group.partial);
     const categoryOnly = groups.some((group) => group.categoryOnly);
     summary.textContent = groups.some((group) => group.loading)
-      ? "Chargement du catalogue…"
+      ? text().loading
       : failed() && groups.every((group) => group.catalog.length === 0)
-        ? "Le catalogue est indisponible."
+        ? text().unavailable
         : [
             !hasQuery
-              ? `Saisissez un mot ou une partie d’un titre ${
-                  both
-                    ? "de film ou de série"
-                    : options.kinds[0] === "movies"
-                      ? "de film"
-                      : "de série"
-                }.`
+              ? both
+                ? text().hintBoth
+                : options.kinds[0] === "movies"
+                  ? text().hintMovies
+                  : text().hintSeries
               : total === 0
                 ? partial
-                  ? "Aucun titre trouvé dans les listes disponibles."
-                  : "Aucun titre trouvé."
-                : `${count(total, "titre")} trouvé${total > 1 ? "s" : ""}.`,
-            categoryOnly
-              ? "Listes par catégorie : liste complète non confirmée."
-              : "",
-            partial && !categoryOnly
-              ? "Résultats issus d’un catalogue partiel ou ancien."
-              : "",
-            failed() && categoryOnly
-              ? "Certaines listes n’ont pas pu être actualisées."
-              : "",
+                  ? text().noneInAvailable
+                  : text().none
+                : text().found(total),
+            categoryOnly ? text().categoryOnly : "",
+            partial && !categoryOnly ? text().partial : "",
+            failed() && categoryOnly ? text().notRefreshed : "",
           ]
             .filter(Boolean)
             .join(" ");
@@ -231,9 +274,13 @@ export function search(app: App, options: SearchOptions): Screen {
       group.row = new PosterRow({
         key: `results:${group.kind}`,
         heading: [
-          document.createTextNode(both ? ROW_NAMES[group.kind] : "Résultats"),
+          document.createTextNode(
+            both ? text().rows[group.kind] : text().results,
+          ),
         ],
-        caption: both ? count(group.matches.length, "titre") : undefined,
+        caption: both
+          ? counted(group.matches.length, text().title, text().titles)
+          : undefined,
         titles: group.matches.map((entry) => entry.title),
         open: (title) =>
           app.stack.push(options.open(group.kind, title as Movie | Series)),
@@ -274,7 +321,10 @@ export function search(app: App, options: SearchOptions): Screen {
       ambient.show(null);
       return;
     }
-    position.textContent = `${(row.index + 1).toLocaleString("fr-FR")} sur ${focused.matches.length.toLocaleString("fr-FR")}`;
+    position.textContent = text().position(
+      formatCount(row.index + 1),
+      formatCount(focused.matches.length),
+    );
     const art = title.poster;
     ambient.show(art && !missing.has(art) ? art : null);
   }

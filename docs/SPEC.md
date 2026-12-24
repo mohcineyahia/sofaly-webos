@@ -17,6 +17,7 @@ Audio and subtitles reportedly work on another device. PC simulations can check 
 - Adjust subtitle timing in steps of 0.1 or 0.5 seconds, bounded from -5 to +5 seconds.
 - Choose one subtitle look for every title: small, medium or large text, with or without a black background.
 - Save preferred audio and subtitle languages and resume previously watched content.
+- Choose the interface language for this TV: French (default) or English. Provider titles and synopses stay as the server sends them.
 - Support the remote's directional, OK, Back and color buttons. Provide an ordinary-key alternative to every color shortcut.
 
 ### Out of scope

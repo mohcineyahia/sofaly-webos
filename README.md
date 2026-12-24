@@ -26,6 +26,8 @@ M6 watch history: Home offers Continue watching for films and exact episodes. Re
 
 Typing a search from a phone (M6): in Search's keyboard, Up from the first row of keys focuses a real text input. The TV's own keyboard then opens, and the LG ThinQ phone app can type into it; the remote keys, Effacer and Tout effacer keep editing the same text. This native path is still to confirm on the TV ([#146](https://github.com/mohcineyahia/sofaly-webos/issues/146)).
 
+Interface language (M6): Languages offers French (default) or English for every interface string, including menus, notices, errors, the keyboard and the player. The choice belongs to this TV, not to an account, so it also applies before sign-in; saving a new one redraws the interface from Home. Provider titles and synopses stay as the server sends them, and diagnostic readouts stay in French. Strings live next to their screen in `messages(fr, en)` tables (`src/ui/i18n.ts`); the English table must have every French key, which the type check enforces.
+
 See [the specification](docs/SPEC.md) and [acceptance criteria](docs/ACCEPTANCE.md) for the planned features and device checks.
 
 ## Verify a CI package

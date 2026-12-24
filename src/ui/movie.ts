@@ -6,6 +6,24 @@ import { playTitle } from "./resume";
 import { action, type Screen } from "./stack";
 import { isRecoverable } from "./status";
 import { runtime } from "./time";
+import { messages } from "./i18n";
+
+const text = messages(
+  {
+    untitled: "Film sans titre",
+    kind: "Film",
+    play: "Lire",
+    unconfirmed: "Impossible de confirmer l’identité du film ou son format.",
+    unavailable: "Les informations du film sont indisponibles.",
+  },
+  {
+    untitled: "Untitled film",
+    kind: "Film",
+    play: "Play",
+    unconfirmed: "The film’s identity or format cannot be confirmed.",
+    unavailable: "The film’s information is unavailable.",
+  },
+);
 
 export function moviePlayable(movie: Movie, details: MovieDetails) {
   if (
@@ -28,15 +46,15 @@ export function moviePlayable(movie: Movie, details: MovieDetails) {
 }
 
 export function movieDetail(app: App, movie: Movie): Screen {
-  const title = movie.name ?? "Film sans titre";
-  const view = detailView("Film", title);
+  const title = movie.name ?? text().untitled;
+  const view = detailView(text().kind, title);
   view.artwork(movie.poster);
   const metadata = document.createElement("p");
   const synopsis = document.createElement("p");
   metadata.hidden = synopsis.hidden = true;
   view.summary.append(metadata, synopsis);
   let playable: Pick<MovieDetails, "extension" | "textSources"> | undefined;
-  const play = action("Lire", () => {
+  const play = action(text().play, () => {
     if (playable?.extension) {
       playTitle(app, {
         title: view.heading.textContent ?? title,
@@ -73,7 +91,7 @@ export function movieDetail(app: App, movie: Movie): Screen {
     } else {
       view.status.set({
         kind: "error",
-        message: "Impossible de confirmer l’identité du film ou son format.",
+        message: text().unconfirmed,
         leave,
       });
     }
@@ -113,7 +131,7 @@ export function movieDetail(app: App, movie: Movie): Screen {
       if (!movie.extension || !isRecoverable(error)) return false;
       view.status.set({
         kind: "notice",
-        message: "Les informations du film sont indisponibles.",
+        message: text().unavailable,
       });
       playable = {
         extension: movie.extension,

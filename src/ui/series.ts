@@ -9,19 +9,59 @@ import { XtreamError } from "../api/errors";
 import type { App } from "./app";
 import { detailRequest, detailView } from "./detail";
 import { playTitle } from "./resume";
+import { counted, messages } from "./i18n";
 import { FocusList, action, type Screen } from "./stack";
 
+const text = messages(
+  {
+    season: (number: number) => `Saison ${number}`,
+    untitledEpisode: "Épisode sans titre",
+    episode: (number: number) => `Épisode ${number}`,
+    kind: "Série",
+    untitled: "Série sans titre",
+    seasons: "Saisons",
+    episodes: "Épisodes",
+    readSummary: "Haut : lire le résumé",
+    readingSummary: "Haut / Bas : défiler · OK ou Retour : quitter le résumé",
+    unknownFormat: "Le format de cet épisode est inconnu.",
+    unknownEpisodes: "La liste des épisodes de cette saison est inconnue.",
+    noEpisodes: "Cette saison ne contient aucun épisode.",
+    omitted: "épisode écarté.",
+    omitteds: "épisodes écartés.",
+    noSeasons: "Aucune saison disponible.",
+  },
+  {
+    season: (number: number) => `Season ${number}`,
+    untitledEpisode: "Untitled episode",
+    episode: (number: number) => `Episode ${number}`,
+    kind: "Series",
+    untitled: "Untitled series",
+    seasons: "Seasons",
+    episodes: "Episodes",
+    readSummary: "Up: read the summary",
+    readingSummary: "Up / Down: scroll · OK or Back: leave the summary",
+    unknownFormat: "This episode’s format is unknown.",
+    unknownEpisodes: "This season’s episode list is unknown.",
+    noEpisodes: "This season has no episodes.",
+    omitted: "episode left out.",
+    omitteds: "episodes left out.",
+    noSeasons: "No season available.",
+  },
+);
+
 export function seasonLabel(season: Season) {
-  return season.name ?? `Saison ${season.number}`;
+  return season.name ?? text().season(season.number);
 }
 
 export function episodeLabel({ title, number }: Episode) {
-  if (number === null) return title ?? "Épisode sans titre";
-  return title ? `Épisode ${number} · ${title}` : `Épisode ${number}`;
+  if (number === null) return title ?? text().untitledEpisode;
+  return title
+    ? `${text().episode(number)} · ${title}`
+    : text().episode(number);
 }
 
 export function seriesDetail(app: App, series: Series): Screen {
-  const view = detailView("Série", series.name ?? "Série sans titre");
+  const view = detailView(text().kind, series.name ?? text().untitled);
   view.artwork(series.poster);
   const synopsis = document.createElement("p");
   synopsis.hidden = true;
@@ -30,12 +70,12 @@ export function seriesDetail(app: App, series: Series): Screen {
   const seasonRow = document.createElement("div");
   seasonRow.className = "detail-seasons";
   seasonRow.setAttribute("role", "group");
-  seasonRow.setAttribute("aria-label", "Saisons");
+  seasonRow.setAttribute("aria-label", text().seasons);
   seasonRow.hidden = true;
   const summaryCue = document.createElement("p");
   summaryCue.className = "status-message detail-summary-cue";
   summaryCue.hidden = true;
-  summaryCue.textContent = "Haut : lire le résumé";
+  summaryCue.textContent = text().readSummary;
   view.summary.tabIndex = -1;
   const omitted = document.createElement("p");
   omitted.className = "status-message detail-omitted";
@@ -43,7 +83,7 @@ export function seriesDetail(app: App, series: Series): Screen {
   const episodeColumn = document.createElement("div");
   episodeColumn.className = "detail-episodes";
   episodeColumn.setAttribute("role", "group");
-  episodeColumn.setAttribute("aria-label", "Épisodes");
+  episodeColumn.setAttribute("aria-label", text().episodes);
   episodeColumn.hidden = true;
   view.controls.replaceChildren(
     summaryCue,
@@ -70,8 +110,8 @@ export function seriesDetail(app: App, series: Series): Screen {
   function updateSummaryCue() {
     summaryCue.hidden = !readingSummary && (inEpisodes || !summaryOverflows());
     summaryCue.textContent = readingSummary
-      ? "Haut / Bas : défiler · OK ou Retour : quitter le résumé"
-      : "Haut : lire le résumé";
+      ? text().readingSummary
+      : text().readSummary;
   }
 
   function focusSeason() {
@@ -105,7 +145,7 @@ export function seriesDetail(app: App, series: Series): Screen {
         if (!episode.extension) {
           view.status.set({
             kind: "notice",
-            message: "Le format de cet épisode est inconnu.",
+            message: text().unknownFormat,
           });
           return;
         }
@@ -137,9 +177,7 @@ export function seriesDetail(app: App, series: Series): Screen {
     view.status.set({
       kind: "notice",
       message:
-        season.episodes === null
-          ? "La liste des épisodes de cette saison est inconnue."
-          : "Cette saison ne contient aucun épisode.",
+        season.episodes === null ? text().unknownEpisodes : text().noEpisodes,
     });
     focusSeason();
   }
@@ -159,8 +197,7 @@ export function seriesDetail(app: App, series: Series): Screen {
     view.artwork(poster, result.backdrop ?? poster);
     const count = result.omittedEpisodes;
     omitted.hidden = count === 0;
-    omitted.textContent =
-      count === 1 ? "1 épisode écarté." : `${count} épisodes écartés.`;
+    omitted.textContent = counted(count, text().omitted, text().omitteds);
     seasons.items = result.seasons.map((season, index) => {
       const button = action(seasonLabel(season), () =>
         applySeason(season, index),
@@ -174,7 +211,7 @@ export function seriesDetail(app: App, series: Series): Screen {
     } else {
       view.status.set({
         kind: "error",
-        message: "Aucune saison disponible.",
+        message: text().noSeasons,
         leave,
       });
     }
