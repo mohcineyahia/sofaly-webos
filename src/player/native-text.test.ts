@@ -524,3 +524,148 @@ test("native text reports a refused call, a missing media id and a missing bridg
     "luna indisponible",
   );
 });
+
+test("the look follows every activation, and a TV that refuses it changes nothing else", async () => {
+  vi.useFakeTimers();
+  const styles = /^setSubtitle(?:FontSize|Background)/;
+  let answersStyle: unknown = { returnValue: true };
+  const luna = fakeLuna((method) =>
+    method === "subscribe"
+      ? {
+          sourceInfo: {
+            programInfo: [{ subtitleTrackInfo: [{ language: "fr" }] }],
+          },
+        }
+      : styles.test(method)
+        ? answersStyle
+        : { returnValue: true },
+  );
+  const video = { mediaId: "_m9", currentTime: 0 } as HTMLVideoElement & {
+    mediaId?: string;
+  };
+  let shown = "";
+  const text = nativeText(
+    video,
+    () => {},
+    luna.call,
+    () => {
+      shown = text.detail;
+    },
+  );
+  const sent = (from: number) =>
+    luna.calls.slice(from).map(({ method }) => method);
+  text.style({ size: 0, background: 219 });
+  await vi.advanceTimersByTimeAsync(300);
+  // The TV's text was never turned on, so its look is not touched either.
+  expect(sent(0)).toEqual(["subscribe", "unsubscribe"]);
+  expect(text.detail).not.toContain("style TV");
+
+  const done = vi.fn();
+  text.select(text.tracks[0], done);
+  await vi.advanceTimersByTimeAsync(500);
+  const activation = [
+    "setSubtitleEnable",
+    "setSubtitleFontSize",
+    "setSubtitleBackgroundColor",
+    "setSubtitleBackgroundOpacity",
+  ];
+  expect(sent(2)).toEqual([...activation, "selectTrack"]);
+  expect(done).toHaveBeenLastCalledWith(true);
+
+  // Refused after a jump, then left unanswered on the way back from Off.
+  answersStyle = { returnValue: false, errorCode: -1 };
+  let from = luna.calls.length;
+  text.reapply();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sent(from)).toEqual(activation);
+  expect(text.detail).toContain("dernier setSubtitleEnable ok");
+  expect(text.detail).toContain(
+    "style TV [taille 0 refus, noir refus, fond 219 refus]",
+  );
+  text.select(null, done);
+  await vi.advanceTimersByTimeAsync(0);
+  from = luna.calls.length;
+  text.style({ size: 1, background: 0 });
+  expect(sent(from)).toEqual([]);
+
+  answersStyle = undefined;
+  done.mockClear();
+  text.select(text.tracks[0], done);
+  await vi.advanceTimersByTimeAsync(500);
+  expect(luna.calls.slice(from).map(({ body }) => body)).toEqual([
+    { mediaId: "_m9", enable: true },
+    { mediaId: "_m9", fontSize: 1 },
+    { mediaId: "_m9", bgOpacity: 0 },
+    { mediaId: "_m9", type: "text", index: 0 },
+  ]);
+  expect(done).toHaveBeenLastCalledWith(true);
+  expect(text.detail).toContain("dernier selectTrack ok");
+  const waiting = "style TV [taille 1 attente, fond 0 attente]";
+  expect(text.detail).toContain(waiting);
+
+  // The next activation gives up on those answers and shows the new ones as awaited at once.
+  const unanswered = () =>
+    luna.calls.filter(({ method }) => styles.test(method)).length -
+    luna.cancelled.filter((method) => styles.test(method)).length;
+  expect(unanswered()).toBe(2);
+  answersStyle = { returnValue: true };
+  text.style({ size: 1, background: 0 });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(shown).toContain("style TV [taille 1 ok, fond 0 ok]");
+  answersStyle = undefined;
+  for (let jump = 0; jump < 3; jump++) {
+    text.reapply();
+    await vi.advanceTimersByTimeAsync(0);
+  }
+  expect(unanswered()).toBe(2);
+  expect(shown).toContain(waiting);
+});
+
+test("a look changed while the TV turns its text on or off waits for the answer", async () => {
+  vi.useFakeTimers();
+  const luna = fakeLuna((method) =>
+    method === "subscribe"
+      ? {
+          sourceInfo: {
+            programInfo: [{ subtitleTrackInfo: [{ language: "fr" }] }],
+          },
+        }
+      : method === "setSubtitleEnable"
+        ? undefined
+        : { returnValue: true },
+  );
+  const video = { mediaId: "_m10", currentTime: 0 } as HTMLVideoElement & {
+    mediaId?: string;
+  };
+  const text = nativeText(video, () => {}, luna.call);
+  const answer = (returnValue: boolean) =>
+    luna.listeners.get("setSubtitleEnable")?.({ returnValue });
+  text.style({ size: 0, background: 0 });
+  await vi.advanceTimersByTimeAsync(300);
+
+  let from = luna.calls.length;
+  const sizes = () =>
+    luna.calls
+      .slice(from)
+      .flatMap(({ body }) => ("fontSize" in body ? [body.fontSize] : []));
+  text.select(text.tracks[0], () => {});
+  text.style({ size: 1, background: 0 });
+  expect(sizes()).toEqual([]);
+  answer(true);
+  await vi.advanceTimersByTimeAsync(500);
+  expect(sizes()).toEqual([1]);
+
+  from = luna.calls.length;
+  text.select(null, () => {});
+  text.style({ size: 0, background: 0 });
+  expect(sizes()).toEqual([]);
+  // Refused: the TV still shows its text, which then takes the look chosen meanwhile.
+  answer(false);
+  expect(sizes()).toEqual([0]);
+
+  from = luna.calls.length;
+  text.select(null, () => {});
+  answer(true);
+  text.style({ size: 1, background: 0 });
+  expect(sizes()).toEqual([]);
+});
