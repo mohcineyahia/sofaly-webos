@@ -5,3 +5,4 @@ ipk/
 delivery/
 .env*
 probe-results/
+.impeccable/hook.cache.json
