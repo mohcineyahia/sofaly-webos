@@ -9,11 +9,10 @@ import {
 import type { Kind, Shelf } from "../store/library";
 import { Ambient } from "./ambient";
 import type { App } from "./app";
-import { nameContent } from "./names";
 import { PosterRow } from "./row";
 import { keyboard } from "./sign-in";
 import { action, clippedLabel, type Screen } from "./stack";
-import { titleName, type MissingArt } from "./tile";
+import { type MissingArt } from "./tile";
 
 type Match = { title: Movie | Series; key: TitleKey };
 /** Focus stops, top to bottom: the query, Retry when a read failed, then the results. */
@@ -24,7 +23,8 @@ const count = (total: number, noun: string) =>
 
 /**
  * Search within one section (Films or Séries). Results are a row of posters that slides
- * under a fixed focus, like a Home row; the footer names the focused title in full.
+ * under a fixed focus, like a Home row, each named under its poster; the footer gives the
+ * focused result's position.
  */
 export function search(
   app: App,
@@ -48,11 +48,9 @@ export function search(
   results.className = "search-results";
   const footer = document.createElement("footer");
   footer.className = "search-footer";
-  const footerTitle = document.createElement("h2");
-  footerTitle.className = "footer-title";
   const position = document.createElement("span");
   position.className = "caption";
-  footer.append(footerTitle, position);
+  footer.append(position);
   const missing: MissingArt = new Set();
   let query = "";
   let catalog: Match[] = [];
@@ -182,12 +180,10 @@ export function search(
     const title = row?.title;
     footer.hidden = !title;
     if (!title || !row) {
-      footerTitle.replaceChildren();
       position.textContent = "";
       ambient.show(null);
       return;
     }
-    footerTitle.replaceChildren(...nameContent(titleName(title)));
     position.textContent = `${(row.index + 1).toLocaleString("fr-FR")} sur ${matches.length.toLocaleString("fr-FR")}`;
     const art = title.poster;
     ambient.show(art && !missing.has(art) ? art : null);

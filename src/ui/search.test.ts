@@ -376,8 +376,10 @@ test.each([false, true])(
       expect(press("left")).toBe(false);
       expect(press("right")).toBe(true);
       expect(position()).toBe("2 sur 8");
-      expect(focusedTitle()).toBe(
-        document.querySelector(".search-footer .footer-title")?.textContent,
+      // The focused result is named once, under its poster; the footer only counts.
+      expect(focusedTitle()).toBeTruthy();
+      expect(document.querySelector(".search-footer")?.textContent).toBe(
+        "2 sur 8",
       );
     } finally {
       await fake.close();

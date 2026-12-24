@@ -227,7 +227,7 @@
 .search-footer {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: var(--space-4);
   height: var(--layout-footer);
   padding: 0 var(--safe-x) 0 var(--content-x);
