@@ -1125,6 +1125,34 @@
   contain: paint;
 }
 
+.tile-label-inner {
+  display: inline-block;
+  min-width: 100%;
+  white-space: nowrap;
+  transform: translateX(0);
+}
+
+.tile-label.is-marquee .tile-label-inner {
+  animation: tile-marquee 5.8s var(--ease-out) infinite;
+}
+
+@keyframes tile-marquee {
+  0%,
+  17% {
+    transform: translateX(0);
+  }
+  82%,
+  100% {
+    transform: translateX(calc(-1 * var(--marquee-distance)));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile-label.is-marquee .tile-label-inner {
+    animation: none;
+  }
+}
+
 .section-footer {
   display: flex;
   align-items: center;

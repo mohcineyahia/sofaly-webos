@@ -47,6 +47,36 @@ export function posterArt(title: Title, missing: MissingArt): HTMLElement {
   return art;
 }
 
+export function posterMarquee(tile: HTMLButtonElement): void {
+  const label = tile.querySelector<HTMLElement>(".tile-label");
+  if (!label) return;
+  let timer: number | undefined;
+
+  const stop = () => {
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+      timer = undefined;
+    }
+    label.classList.remove("is-marquee");
+  };
+
+  const start = () => {
+    stop();
+    const media = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    if (media?.matches) return;
+    const overflow = label.scrollWidth - label.clientWidth;
+    if (overflow <= 0) return;
+    label.style.setProperty("--marquee-distance", `${overflow}px`);
+    timer = window.setTimeout(() => {
+      timer = undefined;
+      label.classList.add("is-marquee");
+    }, 1000);
+  };
+
+  tile.addEventListener("focus", start);
+  tile.addEventListener("blur", stop);
+}
+
 /** A focusable poster with its name below; OK (click) opens it. */
 export function posterTile(
   title: Title,
@@ -58,8 +88,12 @@ export function posterTile(
   tile.className = "tile focusable";
   const label = document.createElement("span");
   label.className = "tile-label";
-  label.append(...nameContent(titleName(title)));
+  const text = document.createElement("span");
+  text.className = "tile-label-inner";
+  text.append(...nameContent(titleName(title)));
+  label.append(text);
   tile.append(posterArt(title, missing), label);
   tile.addEventListener("click", open);
+  posterMarquee(tile);
   return tile;
 }
