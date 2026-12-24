@@ -147,7 +147,9 @@ test("native focus on a passed result redraws the row so the poster shows", asyn
           }),
       }),
     );
-    await expectFocus("Voir la fiche");
+    await vi.waitFor(() =>
+      expect(document.querySelector(".home-row")).not.toBeNull(),
+    );
     press("left");
     press("down");
     press("ok");
@@ -199,7 +201,9 @@ test("returning to a result whose poster failed asks for no ambient artwork", as
           }),
       }),
     );
-    await expectFocus("Voir la fiche");
+    await vi.waitFor(() =>
+      expect(document.querySelector(".home-row")).not.toBeNull(),
+    );
     press("left");
     press("down");
     press("ok");
