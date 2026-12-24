@@ -295,6 +295,10 @@ export function playback(
   let onTimeline = false;
   progress.addEventListener("focus", () => (onTimeline = true));
   row.addEventListener("focusin", () => (onTimeline = false));
+  // Focus moved without the remote (Tab, pointer) is activity too.
+  bar.addEventListener("focusin", () => {
+    if (!bar.hidden) scheduleHide();
+  });
   let hideTimer: ReturnType<typeof setTimeout> | undefined;
   /** A jump being prepared: presses move the target, one seek follows when they stop. */
   let scrub:
@@ -548,7 +552,8 @@ export function playback(
     scrub.target = nearestSeekable(scrub.request) ?? scrub.request;
     scrub.last = now;
     heldArrow = direction < 0 ? "left" : "right";
-    if (bar.hidden || !onTimeline) showChrome("timeline");
+    // A pointer may have moved focus off the timeline: put its ring back.
+    if (bar.hidden || doc.activeElement !== progress) showChrome("timeline");
     else scheduleHide();
     updateClock();
     clearTimeout(scrubTimer);
@@ -573,10 +578,14 @@ export function playback(
       scrubTimer = setTimeout(() => commitScrub(now), SCRUB_RETRY_MS);
       return;
     }
-    const { origin, target } = scrub;
+    const { origin, request } = scrub;
     scrub = undefined;
     const ended = endedDuringScrub;
     endedDuringScrub = false;
+    // The reachable ranges may have changed since the presses: resolve the requested time
+    // against the current ones.
+    const reachable = nearestSeekable(request);
+    const target = reachable ?? request;
     // Presses that cancel each other out leave playback where it is; the tolerance only
     // absorbs floating-point noise, so a jump clamped at either end still seeks.
     if (Math.abs(target - origin) < 1e-3) {
@@ -590,8 +599,6 @@ export function playback(
       finished();
       return;
     }
-    // The reachable ranges may have changed since the presses.
-    const reachable = nearestSeekable(target);
     if (reachable === undefined) {
       playbackNote = "Le saut n’est pas disponible pour cette vidéo.";
       updateNotice();

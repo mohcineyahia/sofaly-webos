@@ -1095,6 +1095,73 @@ test("Right carries the requested time across a gap in the seekable ranges", asy
   expect(video.currentTime).toBe(40);
 });
 
+test("a jump resolves its requested time against the ranges of the moment it seeks", async () => {
+  const { screen, video, press } = mounted([track("fr", "FR", true)]);
+  let gap = true;
+  Object.defineProperty(video, "seekable", {
+    get: () =>
+      gap
+        ? {
+            length: 2,
+            start: (i: number) => [0, 40][i],
+            end: (i: number) => [25, 120][i],
+          }
+        : { length: 1, start: () => 0, end: () => 120 },
+  });
+  await vi.advanceTimersByTimeAsync(50);
+  video.currentTime = 20;
+  press("right");
+  expect(screen.element.querySelector(".player-scrub")?.textContent).toBe(
+    "0:25+0:05",
+  );
+  gap = false;
+  await vi.advanceTimersByTimeAsync(600);
+  expect(video.currentTime).toBe(30);
+});
+
+test("a jump asked for during a seek waits for it to land, then seeks once", async () => {
+  const { video, press } = mounted([track("fr", "FR", true)]);
+  await vi.advanceTimersByTimeAsync(50);
+  const writes: number[] = [];
+  let time = 0;
+  Object.defineProperty(video, "currentTime", {
+    get: () => time,
+    set: (value: number) => {
+      time = value;
+      writes.push(value);
+    },
+  });
+  press("right");
+  await vi.advanceTimersByTimeAsync(600);
+  expect(writes).toEqual([10]);
+  press("right");
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(writes).toEqual([10]);
+  video.dispatchEvent(new Event("seeked"));
+  await vi.advanceTimersByTimeAsync(600);
+  expect(writes).toEqual([10, 20]);
+});
+
+test("controls stay up while focus moves without the remote, and arrows restore the timeline", async () => {
+  const { screen, video, press } = mounted([track("fr", "FR", true)]);
+  await vi.advanceTimersByTimeAsync(50);
+  const chrome = screen.element.querySelector<HTMLElement>(".player-chrome")!;
+  const progress =
+    screen.element.querySelector<HTMLElement>(".player-progress")!;
+  press("ok");
+  await vi.advanceTimersByTimeAsync(4_000);
+  video.currentTime = 4;
+  video.dispatchEvent(new Event("timeupdate"));
+  // Tab onto the timeline restarts the five seconds.
+  progress.focus();
+  await vi.advanceTimersByTimeAsync(4_000);
+  expect(chrome.hidden).toBe(false);
+  // A click on the video takes focus; the next arrow puts it back on the timeline.
+  video.focus();
+  press("right");
+  expect(document.activeElement).toBe(progress);
+});
+
 test("a jump clamped at the start still rewinds", async () => {
   const { video, press } = mounted([track("fr", "FR", true)]);
   await vi.advanceTimersByTimeAsync(50);
