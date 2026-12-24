@@ -121,7 +121,8 @@ export function languages(app: App): Screen {
     const previous = locale();
     const changed = chosenLocale !== previous;
     // The interface language is written first, so a failed default write can undo it.
-    if (changed && !saveLocale(app.storage, chosenLocale)) {
+    // It is written on every Save so storage cannot stay out of step after a failed rollback.
+    if (!saveLocale(app.storage, chosenLocale)) {
       note.textContent = text().saveFailed;
       note.hidden = false;
       return;

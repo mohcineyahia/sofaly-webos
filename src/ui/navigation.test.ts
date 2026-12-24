@@ -267,6 +267,27 @@ test("a failed save of the interface language keeps the defaults unsaved", async
   expect(readLanguages(storage, scope).value.audio).toBe("fr");
 });
 
+test("saving again after a failed rollback stores the interface language shown", async () => {
+  const { storage, press } = await signedIn();
+  await settleHome();
+  press("left", "down", "down", "down", "down", "ok");
+  press("ok", "down", "ok");
+  const write = storage.setItem.bind(storage);
+  storage.setItem = (key: string, value: string) => {
+    if (key.endsWith("languages")) throw new Error("full");
+    if (key === "sofaly.interfaceLanguage" && value === "fr")
+      throw new Error("full");
+    write(key, value);
+  };
+  press("down", "down", "down", "ok");
+  expect(storage.getItem("sofaly.interfaceLanguage")).toBe("en");
+  expect(document.documentElement.lang).not.toBe("en");
+  storage.setItem = write;
+  press("up", "up", "up", "ok", "up", "ok", "down", "down", "down", "ok");
+  expect(storage.getItem("sofaly.interfaceLanguage")).toBe("fr");
+  expect(document.documentElement.lang).not.toBe("en");
+});
+
 function snapshot(storage: MemoryStorage) {
   const entries: Record<string, string | null> = {};
   for (let i = 0; i < storage.length; i++) {
