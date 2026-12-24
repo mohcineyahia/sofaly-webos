@@ -675,13 +675,12 @@
   white-space: nowrap;
   transition:
     transform var(--duration) var(--ease-out),
-    opacity var(--duration-fast) linear,
-    visibility var(--duration-fast);
+    opacity var(--duration-fast) linear;
 }
 
 .rail-category.is-out {
   opacity: 0;
-  visibility: hidden;
+  pointer-events: none;
 }
 
 /* Applied differs from focused by more than color: weight and a terracotta dot. */
