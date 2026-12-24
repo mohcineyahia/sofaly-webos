@@ -5,6 +5,7 @@ import { mkvFile, serveMkv } from "../player/mkv-fixture";
 import { type AudioTrack } from "../player/tracks";
 import { scopeKey } from "../store/account";
 import { saveLanguages, type Languages } from "../store/languages";
+import { readTrackIntent, saveTrackIntent } from "../store/track-preferences";
 import {
   readWatchEntry,
   saveWatchProgress,
@@ -2046,6 +2047,148 @@ function embedded(language: string, text: string) {
     cues: [{ startTime: 10, endTime: 12, text }],
   }) as unknown as TextTrack;
 }
+
+test("a fresh player restores confirmed choices, including Off, before carried or default languages", async () => {
+  const defaults = { audio: "fr", subtitles: "fr" } as const;
+  const initial = mounted([track("fr", "FR"), track("en", "EN")], defaults, {
+    remember: true,
+    embedded: [
+      embedded("fr", "Default French"),
+      embedded("en", "Chosen English"),
+    ],
+  });
+  await vi.advanceTimersByTimeAsync(50);
+  initial.press("red");
+  initial.press("down");
+  initial.press("ok");
+  await vi.advanceTimersByTimeAsync(50);
+  initial.press("back");
+  initial.press("green");
+  initial.press("down");
+  initial.press("ok");
+  initial.press("back");
+  initial.seeked(10);
+  expect(initial.caption().textContent).toBe("Chosen English");
+  initial.app.stack.dismiss(initial.screen);
+
+  const carried = {
+    audio: { language: "fr", kind: "main", label: "FR" },
+    subtitles: { language: "fr", kind: "web:subtitles", label: "FR" },
+  };
+  const en = track("eng", "EN");
+  const replay = mounted([en, track("fr", "FR")], defaults, {
+    remember: true,
+    embedded: [
+      embedded("en", "Remembered English"),
+      embedded("fr", "Default French"),
+    ],
+    item: { trackIntent: carried },
+  });
+  await vi.advanceTimersByTimeAsync(50);
+  expect(replay.play).toHaveBeenCalledOnce();
+  expect(en.enabled).toBe(true);
+  replay.seeked(10);
+  expect(replay.caption().textContent).toBe("Remembered English");
+  replay.press("green");
+  replay.press("up");
+  expect(focused()).toBe("Désactiver");
+  replay.press("ok");
+  replay.app.stack.dismiss(replay.screen);
+
+  const again = mounted([track("fr", "FR"), track("en", "EN")], defaults, {
+    remember: true,
+    embedded: [embedded("fr", "Not drawn"), embedded("en", "Not drawn")],
+    item: { trackIntent: carried },
+  });
+  await vi.advanceTimersByTimeAsync(50);
+  again.seeked(10);
+  expect(again.caption().hidden).toBe(true);
+  expect(
+    readTrackIntent(again.app.storage, again.app.account!.scope, watch)
+      ?.subtitles,
+  ).toBeNull();
+});
+
+test("ambiguous or absent remembered tracks use D3 without saving the automatic fallback", async () => {
+  const { app } = fixture;
+  const scope = app.account!.scope;
+  const saved = {
+    audio: { language: "en", kind: "main", label: "Original" },
+    subtitles: { language: "en", kind: "web:subtitles", label: "EN" },
+  };
+  expect(saveTrackIntent(app.storage, scope, watch, saved)).toBe(true);
+  const french = track("fr", "FR");
+  const german = track("de", "DE");
+  const { caption, play, seeked } = mounted(
+    [track("en", "Original"), french, track("eng", "Original"), german],
+    { audio: "fr", subtitles: "fr" },
+    {
+      remember: true,
+      embedded: [
+        embedded("fr", "Default French"),
+        embedded("de", "Carried German"),
+      ],
+      item: {
+        trackIntent: {
+          audio: { language: "de", kind: "main", label: "DE" },
+          subtitles: { language: "de", kind: "web:subtitles", label: "DE" },
+        },
+      },
+    },
+  );
+  await vi.advanceTimersByTimeAsync(50);
+  expect(play).toHaveBeenCalledOnce();
+  expect(french.enabled).toBe(true);
+  expect(german.enabled).toBe(false);
+  seeked(10);
+  expect(caption().textContent).toBe("Default French");
+  expect(readTrackIntent(app.storage, scope, watch)).toEqual(saved);
+});
+
+test("an audio selection that times out is not saved as a manual choice", async () => {
+  const fr = track("fr", "FR");
+  const noAck: AudioTrack = {
+    language: "en",
+    kind: "main",
+    label: "EN",
+    get enabled() {
+      return false;
+    },
+    set enabled(_value: boolean) {},
+  };
+  const { app, press } = mounted([fr, noAck], undefined, { remember: true });
+  await vi.advanceTimersByTimeAsync(50);
+  press("red");
+  press("down");
+  press("ok");
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(focused()).toBe("Réessayer");
+  expect(
+    readTrackIntent(app.storage, app.account!.scope, watch),
+  ).toBeUndefined();
+});
+
+test("a manual startup choice is saved only after D3's audio confirmation", async () => {
+  const { app, play, press } = mounted(
+    [track("en", "EN"), track("de", "DE")],
+    undefined,
+    { remember: true },
+  );
+  const preference = () =>
+    readTrackIntent(app.storage, app.account!.scope, watch);
+  expect(focused()).toBe("EN");
+  press("down");
+  press("ok");
+  expect(preference()).toBeUndefined();
+  expect(play).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(50);
+  expect(preference()?.audio).toEqual({
+    language: "de",
+    kind: "main",
+    label: "DE",
+  });
+  expect(play).toHaveBeenCalledOnce();
+});
 
 test("an announced duplicate carried subtitle stays ambiguous with only one ready track", async () => {
   const duplicate = embedded("en", "Not ready");

@@ -44,6 +44,7 @@ import {
   type SubtitleSize,
   type SubtitleStyle,
 } from "../store/subtitle-style";
+import { readTrackIntent, saveTrackIntent } from "../store/track-preferences";
 import {
   SAVE_INTERVAL,
   canResume,
@@ -78,6 +79,7 @@ export interface Playable {
 
 type BeforePlay = (signal: AbortSignal) => Promise<(() => void) | null>;
 type Channel = "audio" | "subtitles";
+type AudioRetry = { identity: TrackIdentity; explicit: boolean };
 /** Panels opened from an entry of Subtitles; Back returns to that entry. */
 type SubtitleSetting = "timing" | "size";
 type PanelName = Channel | SubtitleSetting;
@@ -225,7 +227,7 @@ function sameSubtitle(a: SubtitleChoice | null, b: SubtitleChoice | null) {
 export function playback(
   app: App,
   item: Playable,
-  audioRetry?: TrackIdentity,
+  audioRetry?: AudioRetry,
   /** Whether Sofaly may read embedded text itself without being asked again. */
   readsText = true,
   /** TV numbers of the tracks already known to be ASS or SSA. */
@@ -236,6 +238,13 @@ export function playback(
   if (!active) throw new Error("No configured account");
   const { account, scope } = active;
   const { value: defaults, unreadable } = readLanguages(app.storage, scope);
+  const remembered =
+    item.watch && readTrackIntent(app.storage, scope, item.watch);
+  const wantedAudio = remembered?.audio ?? item.trackIntent?.audio;
+  const wantedSubtitles =
+    remembered?.subtitles === undefined
+      ? item.trackIntent?.subtitles
+      : remembered.subtitles;
   const element = document.createElement("section");
   element.className = "screen player";
   const video = document.createElement("video");
@@ -314,7 +323,7 @@ export function playback(
   followFocus(openingActions, () => opening);
   const leaving = () => app.stack.dismiss(screen);
   const restart = (
-    choice?: TrackIdentity,
+    choice?: AudioRetry,
     resume: WatchSample | null | undefined = confirmed
       ? canResume(confirmed)
         ? confirmed
@@ -357,6 +366,7 @@ export function playback(
   let offset = 0;
   let step = 1;
   const languageNote = unreadable ? "Préférences de langue illisibles." : "";
+  const preferenceNotes: Partial<Record<Channel, string>> = {};
   let audioFallback = "";
   let textNote = "";
   let playbackNote = "";
@@ -366,7 +376,7 @@ export function playback(
   let resumeIssued = false;
   let resumeApplied = false;
   let viewerSelectedText = false;
-  let requestedCarriedText: SubtitleChoice | undefined;
+  let requestedStartupText: SubtitleChoice | undefined;
   let confirmedText: TrackIntent["subtitles"] =
     defaults.subtitles === "off" ? null : undefined;
   let captionSuspended = false;
@@ -1183,6 +1193,9 @@ export function playback(
       textNote,
     ];
     for (const channel of ["audio", "subtitles"] as const) {
+      const preferenceNote = preferenceNotes[channel];
+      if (preferenceNote && panel?.name !== channel)
+        messages.push(preferenceNote);
       if (
         !updates[channel] ||
         updates[channel].quiet ||
@@ -1194,6 +1207,13 @@ export function playback(
         messages.push(`Ouvrez ${NAMES[channel]} pour Réessayer ou Retour.`);
     }
     notice.textContent = messages.filter(Boolean).join(" ");
+  }
+
+  function rememberChoice(channel: Channel, intent: TrackIntent) {
+    if (!item.watch || app.account !== active) return;
+    if (saveTrackIntent(app.storage, scope, item.watch, intent))
+      delete preferenceNotes[channel];
+    else preferenceNotes[channel] = `${NAMES[channel]} : choix non mémorisé.`;
   }
 
   function begin(
@@ -1253,7 +1273,11 @@ export function playback(
     );
   }
 
-  function selectAudio(track: AudioTrack, preplay = false) {
+  function selectAudio(
+    track: AudioTrack,
+    preplay = false,
+    explicit = !preplay,
+  ) {
     if (preplay) phase = "starting";
     const label = trackLabel(track, audioTracks(video).indexOf(track));
     begin(
@@ -1262,9 +1286,8 @@ export function playback(
       () => {
         if (preplay) {
           // A fresh media element cannot acknowledge an expired request from the old player.
-          const { language, label, kind } = track;
-          restart({ language, label, kind });
-        } else selectAudio(track);
+          restart({ identity: audioIdentity(track), explicit });
+        } else selectAudio(track, false, explicit);
       },
       (signal, confirm, reject) => {
         try {
@@ -1281,6 +1304,8 @@ export function playback(
           if (!audioConfirmed(video, track)) return;
           audio = track;
           if (!preplay) audioFallback = "";
+          if (explicit)
+            rememberChoice("audio", { audio: audioIdentity(track) });
           confirm();
           if (preplay) startVideo();
         }, 50);
@@ -1308,7 +1333,7 @@ export function playback(
         : reason,
       [
         ...choices.map((track, i) =>
-          action(labels[i], () => selectAudio(track, true)),
+          action(labels[i], () => selectAudio(track, true, true)),
         ),
         action("Retour", leaving),
       ],
@@ -1343,15 +1368,17 @@ export function playback(
     const openingAudio = phase === "opening";
     const listed = audioTracks(video);
     if (audioRetry) {
+      const { identity, explicit } = audioRetry;
       const matches = listed.filter(
         ({ language, label, kind }) =>
-          language === audioRetry.language &&
-          label === audioRetry.label &&
-          kind === audioRetry.kind,
+          language === identity.language &&
+          label === identity.label &&
+          kind === identity.kind,
       );
       if (openingAudio && matches.length === 0) return;
       clearWatchdog();
-      if (openingAudio && matches.length === 1) selectAudio(matches[0], true);
+      if (openingAudio && matches.length === 1)
+        selectAudio(matches[0], true, explicit);
       else
         chooseAudio(
           matches.length === 0
@@ -1363,12 +1390,13 @@ export function playback(
         );
       return;
     }
-    const wanted = item.trackIntent?.audio;
-    const carried =
-      openingAudio && wanted && matchingTrack(listed, wanted, audioIdentity);
-    if (carried) {
+    const preferred =
+      openingAudio &&
+      wantedAudio &&
+      matchingTrack(listed, wantedAudio, audioIdentity);
+    if (preferred) {
       clearWatchdog();
-      selectAudio(carried, true);
+      selectAudio(preferred, true);
       return;
     }
     const decision = preferredAudio(listed, defaults.audio);
@@ -1535,8 +1563,8 @@ export function playback(
     ];
   }
 
-  function chooseCarriedText() {
-    const wanted = item.trackIntent?.subtitles;
+  function chooseTitleText() {
+    const wanted = wantedSubtitles;
     if (wanted === undefined) return false;
     if (wanted === null) {
       confirmedText = null;
@@ -1554,16 +1582,16 @@ export function playback(
       return false;
     if (
       !sameSubtitle(carried, subtitles) &&
-      (!requestedCarriedText || !sameSubtitle(carried, requestedCarriedText))
+      (!requestedStartupText || !sameSubtitle(carried, requestedStartupText))
     ) {
-      requestedCarriedText = carried;
+      requestedStartupText = carried;
       selectText(carried);
     }
     return true;
   }
 
   function chooseStartupText() {
-    if (!chooseCarriedText()) chooseDefaultText();
+    if (!chooseTitleText()) chooseDefaultText();
   }
 
   function chooseDefaultText() {
@@ -1633,10 +1661,10 @@ export function playback(
     if (
       (phase === "ready" || phase === "starting") &&
       !viewerSelectedText &&
-      !chooseCarriedText() &&
+      !chooseTitleText() &&
       !subtitles
     ) {
-      if (item.trackIntent?.subtitles !== undefined) {
+      if (wantedSubtitles !== undefined) {
         if (!updates.subtitles) chooseDefaultText();
       } else if (defaults.subtitles !== "off") {
         const matches = tracks.filter(
@@ -1656,7 +1684,7 @@ export function playback(
     if (
       (phase === "ready" || phase === "starting") &&
       !viewerSelectedText &&
-      !chooseCarriedText() &&
+      !chooseTitleText() &&
       !subtitles &&
       !updates.subtitles
     )
@@ -1674,9 +1702,10 @@ export function playback(
     ) {
       // Already read by Sofaly: only drop another change, unanswered or failed.
       retire("subtitles");
+      rememberChoice("subtitles", { subtitles: subtitleIdentity(subtitles) });
       panel?.refresh();
       updateNotice();
-    } else selectText(choice);
+    } else selectText(choice, true);
   }
 
   /**
@@ -1758,7 +1787,7 @@ export function playback(
     );
   }
 
-  function selectText(wanted: SubtitleChoice | null) {
+  function selectText(wanted: SubtitleChoice | null, explicit = false) {
     // Who draws an embedded track depends on its format and on whether Sofaly may read it.
     const choice: SubtitleChoice | null =
       wanted?.kind === "native" || wanted?.kind === "mkv"
@@ -1775,7 +1804,7 @@ export function playback(
     begin(
       "subtitles",
       label,
-      () => selectText(choice),
+      () => selectText(choice, explicit),
       (signal, confirm, reject) => {
         let committed = false;
         const use = (ready: Cue[]) => {
@@ -1787,6 +1816,8 @@ export function playback(
           if (choice) lastSubtitles = choice;
           subtitles = choice;
           confirmedText = choice ? subtitleIdentity(choice) : null;
+          if (explicit)
+            rememberChoice("subtitles", { subtitles: confirmedText });
           cues = ready;
           cueCount =
             choice?.kind === "embedded" ? (choice.track.cues?.length ?? 0) : 0;
@@ -2000,9 +2031,13 @@ export function playback(
         );
       } else if (name === "audio") {
         const confirmed = audio && audioConfirmed(video, audio) ? audio : null;
-        info.textContent =
+        info.textContent = [
           selectionMessage(name) ||
-          (confirmed ? audioFallback : "Piste active non confirmée.");
+            (confirmed ? audioFallback : "Piste active non confirmée."),
+          preferenceNotes.audio,
+        ]
+          .filter(Boolean)
+          .join(" ");
         const tracks = audioTracks(video);
         const labels = distinctLabels(tracks.map(trackLabel));
         next.push(
@@ -2025,7 +2060,11 @@ export function playback(
         );
         const labels = distinctLabels(choices.map(subtitleLabel));
         info.textContent =
-          [selectionMessage(name) || textNote, styleNote]
+          [
+            selectionMessage(name) || textNote,
+            styleNote,
+            preferenceNotes.subtitles,
+          ]
             .filter(Boolean)
             .join(" ") ||
           (subtitles ? subtitleLabel(subtitles, 0) : "Sous-titres désactivés");
