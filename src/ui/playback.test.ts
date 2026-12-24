@@ -612,7 +612,9 @@ test("a TV that refuses the track back is not asked again unasked", async () => 
   await until(300);
   // One attempt, then the text is confirmed off, twice.
   expect(commands()).toEqual([SHOW_FR[0], HIDE, HIDE]);
-  expect(notice()).toContain("Français · intégré (TV) : changement impossible");
+  expect(notice()).toContain(
+    "Sous-titres · Français · intégré (TV) : changement impossible",
+  );
   // The lines already read are still drawn.
   await until(301);
   expect(caption().textContent).toBe("L75");

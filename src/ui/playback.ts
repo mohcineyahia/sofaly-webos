@@ -816,7 +816,7 @@ export function playback(
         panel?.name === channel
       )
         continue;
-      messages.push(`${NAMES[channel]} — ${selectionMessage(channel)}`);
+      messages.push(`${NAMES[channel]} · ${selectionMessage(channel)}`);
       if (updates[channel]?.state !== "pending")
         messages.push(`Ouvrez ${NAMES[channel]} pour Réessayer ou Retour.`);
     }
