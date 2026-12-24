@@ -82,7 +82,8 @@ export function coverage(shelf: Shelf<Kind>, now: number): string {
 
 /**
  * A section (Movies or Series): the menu with the section's categories, a six-column
- * poster grid with two visible rows, and a footer naming the focused title (U1, C2, C4).
+ * poster grid with two visible rows, and a footer giving the focused poster's position, or the
+ * applied category with its count (U1, C2, C4).
  * Back goes from the grid to the applied category in the menu, then to Home.
  */
 export function section(
@@ -496,8 +497,10 @@ export function section(
 
   function updateFooter() {
     const item = zone === "grid" ? titles[focus.index] : undefined;
+    // A focused title is named once, under its poster: the footer then only counts.
+    footerTitle.hidden = !!item;
     if (item) {
-      footerTitle.replaceChildren(...nameContent(titleName(item)));
+      footerTitle.replaceChildren();
       position.textContent = `${(focus.index + 1).toLocaleString("fr-FR")} sur ${titles.length.toLocaleString("fr-FR")}`;
     } else {
       const category = categories[applied];

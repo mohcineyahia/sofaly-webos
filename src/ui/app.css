@@ -969,8 +969,14 @@
   overflow-wrap: anywhere;
 }
 
+/* A focused poster is named under itself: the footer then only gives its position. */
+.footer-title[hidden] {
+  display: none;
+}
+
 .section-footer .caption {
   flex: none;
+  margin-inline-start: auto;
 }
 
 /* Blockage hint (#53): passive, above every layer, never focusable. */

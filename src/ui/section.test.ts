@@ -58,6 +58,7 @@ const press = (app: App, ...keys: Key[]) =>
   keys.map((key) => app.stack.handleKey(key));
 const footer = () =>
   document.querySelector(".section-footer")?.textContent?.replace(/\s/g, " ");
+const focusedName = () => focused().querySelector(".tile-label")?.textContent;
 
 test("loading focuses Cancel, then All with the coverage stated", async () => {
   const { app } = await open("large");
@@ -71,8 +72,9 @@ test("loading focuses Cancel, then All with the coverage stated", async () => {
 
   press(app, "right", "down", "down", "right");
   expect(focused().dataset.index).toBe("13");
-  expect(footer()).toContain("Film synthétique 14");
-  expect(footer()).toContain("14 sur 3 001");
+  // The focused title is named once, under its poster; the footer only counts.
+  expect(focusedName()).toContain("Film synthétique 14");
+  expect(footer()).toBe("14 sur 3 001");
   // Only the two visible rows are rendered.
   expect(document.querySelectorAll(".tile")).toHaveLength(12);
 
@@ -325,7 +327,7 @@ test("returning after 24 h reloads the list and keeps the focused title and rows
       expect.objectContaining({ refresh: true }),
     );
     await vi.waitFor(() => expect(focused().dataset.index).toBe("14"));
-    expect(footer()).toContain("Titre 14");
+    expect(focusedName()).toContain("Titre 14");
     expect((document.querySelector(".tile") as HTMLElement).dataset.index).toBe(
       "6",
     );
@@ -350,7 +352,7 @@ test("a title removed by the reload leaves focus on its old rank and says so", a
       ),
     );
     expect(focused().dataset.index).toBe("13");
-    expect(footer()).toContain("Titre 15");
+    expect(focusedName()).toContain("Titre 15");
   } finally {
     vi.restoreAllMocks();
   }
@@ -437,7 +439,7 @@ test("a reload that empties the category still names the removed title", async (
   const { app } = await open("a");
   await vi.waitFor(() => expect(focused().textContent).toBe("Tout"));
   press(app, "down", "ok");
-  expect(footer()).toContain("Titre 1");
+  expect(focusedName()).toContain("Titre 1");
   try {
     fake.override("get_vod_streams", { body: [inCategory(2, "2")] });
     await returnLater(app, 25);
