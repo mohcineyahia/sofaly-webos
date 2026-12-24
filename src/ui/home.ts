@@ -2,10 +2,9 @@ import type { Category, Ref } from "../api/catalog";
 import { XtreamError } from "../api/errors";
 import type { Kind, Shelf } from "../store/library";
 import { versionLabel, type App } from "./app";
-import { daySeed, Hero, heroPicks, type HeroInfo, type HeroPick } from "./hero";
 import type { Key } from "./keys";
 import { brandTitle } from "./logo";
-import { nameContent, splitName } from "./names";
+import { nameContent } from "./names";
 import { Rail } from "./rail";
 import { PosterRow } from "./row";
 import { action, type Screen } from "./stack";
@@ -55,20 +54,17 @@ const FRESH_MS = 24 * 3_600_000;
 
 /** Vertical layout in px on the 1920 x 1080 screen (docs/DESIGN.md). */
 const SCREEN_HEIGHT = 1080;
-const LEAD_HEIGHT = 660;
+/** Where the first line starts, below the brand; the focused line always settles here. */
+const TOP = 128;
+const STATUS_HEIGHT = 400;
 const ROW_HEIGHT = 450;
 const ROW_STRIDE = 480;
 const NOTICE_HEIGHT = 160;
 const NOTICE_STRIDE = 200;
-/** Where a focused row below the first one settles, from the top of the screen. */
-const ROW_ANCHOR = 96;
-const BOTTOM_MARGIN = 40;
 /** A line below the focus shows only when at least this much of it fits on screen. */
 const PEEK_MIN = 200;
-const PARALLAX = 0.38;
-const PARALLAX_MAX = 96;
 
-/** One vertical stop of Home: the hero (or a status in its place), a notice or a row. */
+/** One vertical stop of Home: a status, a notice or a row. */
 interface Line {
   key: string;
   element: HTMLElement;
@@ -84,33 +80,18 @@ function categoryName(category: Category): string {
   return category.name ?? "Catégorie sans nom";
 }
 
-function plural(count: number, word: string): string {
-  return `${count.toLocaleString("fr-FR")} ${word}${count > 1 ? "s" : ""}`;
-}
-
-/** "2 h 04" or "45 min"; null when the length is unknown. */
-export function runtime(seconds: number | null): string | null {
-  if (seconds === null || !Number.isFinite(seconds) || seconds < 60)
-    return null;
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes} min`;
-  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")}`;
-}
-
 interface CategoryRow {
   kind: Kind;
   category: Category | null;
   titles: Title[];
 }
 
-/** A shelf's non-empty categories in provider order, in one pass over its titles. */
+/**
+ * A shelf's non-empty categories in provider order, in one pass over its titles. Without
+ * categories, or when none of them holds a title, one row offers all the titles.
+ */
 function categoryRows(shelf: Shelf<Kind>): CategoryRow[] {
   const titles = shelf.titles.items as Title[];
-  const categories = shelf.categories?.items ?? [];
-  if (categories.length === 0)
-    return titles.length > 0
-      ? [{ kind: shelf.kind, category: null, titles }]
-      : [];
   const members = new Map<Ref, Title[]>();
   for (const title of titles)
     for (const id of title.categoryIds) {
@@ -118,18 +99,19 @@ function categoryRows(shelf: Shelf<Kind>): CategoryRow[] {
       if (list) list.push(title);
       else members.set(id, [title]);
     }
-  return categories.flatMap((category) => {
+  const rows = (shelf.categories?.items ?? []).flatMap((category) => {
     const list = members.get(category.id);
     return list ? [{ kind: shelf.kind, category, titles: list }] : [];
   });
+  if (rows.length > 0 || titles.length === 0) return rows;
+  return [{ kind: shelf.kind, category: null, titles }];
 }
 
 /**
- * Signed-in root (U1, R2): the left menu, the day's editorial hero and rows of posters by
- * category, movies and series alternating. The viewer's own rows (M6) come first when they
- * hold titles. Up and Down move between rows, Left and Right along a row or through the
- * hero; Left of a row's first poster opens the menu. Back returns to the hero, then to
- * the platform.
+ * Signed-in root (U1, R2): the left menu and rows of posters by category, movies and
+ * series alternating. The viewer's own rows (M6) come first when they hold titles. Up and
+ * Down move between rows, Left and Right along a row; Left of a row's first poster opens
+ * the menu. Back returns to the first row, then to the platform.
  */
 export function home(app: App, options: HomeOptions = {}): Screen {
   const now = () => (options.now ?? Date.now)();
@@ -145,21 +127,17 @@ export function home(app: App, options: HomeOptions = {}): Screen {
   version.className = "caption home-version";
   version.textContent = versionLabel(app);
   header.append(brandTitle(), version);
-  const lead = document.createElement("div");
-  lead.className = "home-lead";
 
   const status = new StatusView();
+  const statusElement = document.createElement("div");
+  statusElement.className = "home-status";
+  statusElement.append(status.element);
   const notice = new StatusView();
   const noticeElement = document.createElement("div");
   noticeElement.className = "home-notice";
   noticeElement.append(notice.element);
 
   const missing: MissingArt = new Set();
-  const hero = new Hero({
-    open: (pick) => openTitle(pick.kind, pick.title),
-    details,
-    canAdvance: () => app.stack.isTop(screen),
-  });
 
   const open = (next: Screen) => app.stack.push(next);
   const openSection = (kind: Kind, category?: Ref | null) =>
@@ -181,7 +159,7 @@ export function home(app: App, options: HomeOptions = {}): Screen {
     },
   });
 
-  element.append(hero.stage, column, rail.element);
+  element.append(column, rail.element);
 
   const shelves: Partial<Record<Kind, Shelf<Kind>>> = {};
   // A section that failed, or whose shelf arrived without some categories (`partial`).
@@ -195,8 +173,6 @@ export function home(app: App, options: HomeOptions = {}): Screen {
   let started = false;
   // Set when another screen's request replaced Home's, so Home loads again when shown.
   let interrupted = false;
-  // The local day of the hero's picks (see `daySeed`).
-  let builtDay = 0;
 
   // Focus moved by other means (pointer, Tab) updates the remembered position.
   element.addEventListener("focusin", (event) => {
@@ -232,12 +208,8 @@ export function home(app: App, options: HomeOptions = {}): Screen {
         if (zone === "menu" && app.stack.isTop(screen)) rail.focus();
         return;
       }
-      // A new local day brings that day's picks, from the lists already loaded.
-      if (
-        Object.keys(shelves).length > 0 &&
-        (options.personal || daySeed(now()) !== builtDay)
-      )
-        build();
+      // The viewer's own rows may have changed meanwhile; the lists are already loaded.
+      if (Object.keys(shelves).length > 0 && options.personal) build();
       if (zone === "menu") rail.focus();
       else focusLine();
       // Rows on screen stay, each in its place, while their lists load again.
@@ -250,7 +222,6 @@ export function home(app: App, options: HomeOptions = {}): Screen {
     handleKey,
     dispose() {
       loading?.abort();
-      hero.dispose();
     },
   };
 
@@ -283,7 +254,7 @@ export function home(app: App, options: HomeOptions = {}): Screen {
           showStatus("Le chargement a été annulé.", () => void load(false));
         },
       });
-      setLines([leadLine("status", status.element, () => status.focus())]);
+      setLines([statusLine()]);
       if (app.stack.isTop(screen) && zone === "content") focusLine();
     }
     // A refusal ends the session as soon as it arrives, stopping the other request.
@@ -351,39 +322,14 @@ export function home(app: App, options: HomeOptions = {}): Screen {
 
   function showStatus(message: string, retry: () => void) {
     status.set({ kind: "error", message, retry, leave: retry });
-    setLines([leadLine("status", status.element, () => status.focus())]);
+    setLines([statusLine()]);
     if (app.stack.isTop(screen) && zone === "content") focusLine();
   }
 
-  /** Rebuilds the hero and the rows, keeping the focused row and title when they remain. */
+  /** Rebuilds the rows, keeping the focused row and title when they remain. */
   function build() {
     const previous = lines[line];
-    const available = KINDS.flatMap((kind) => {
-      const shelf = shelves[kind];
-      return shelf ? [shelf] : [];
-    });
-
     const next: Line[] = [];
-    builtDay = daySeed(now());
-    const picks = heroPicks(
-      available.map((shelf) => ({
-        kind: shelf.kind,
-        titles: shelf.titles.items as Title[],
-        category: (title) => firstCategory(shelf, title),
-      })),
-      builtDay,
-    );
-    if (picks.length > 0) {
-      hero.setPicks(picks);
-      next.push(
-        leadLine(
-          "hero",
-          hero.element,
-          () => hero.focus(),
-          (step) => hero.move(step),
-        ),
-      );
-    }
 
     if (failed) {
       // Retry keeps the rows and their places; only the notice shows the wait.
@@ -487,28 +433,14 @@ export function home(app: App, options: HomeOptions = {}): Screen {
     });
   }
 
-  function firstCategory(shelf: Shelf<Kind>, title: Title): string | null {
-    for (const id of title.categoryIds) {
-      const category = shelf.categories?.items.find((item) => item.id === id);
-      if (category?.name) return splitName(category.name).title;
-    }
-    return null;
-  }
-
-  function leadLine(
-    key: string,
-    body: HTMLElement,
-    focus: () => void,
-    move: (step: -1 | 1) => boolean = () => false,
-  ): Line {
-    lead.replaceChildren(header, body);
+  function statusLine(): Line {
     return {
-      key,
-      element: lead,
-      height: LEAD_HEIGHT,
-      stride: LEAD_HEIGHT,
-      focus,
-      move,
+      key: "status",
+      element: statusElement,
+      height: STATUS_HEIGHT,
+      stride: STATUS_HEIGHT,
+      focus: () => status.focus(),
+      move: () => false,
     };
   }
 
@@ -527,39 +459,30 @@ export function home(app: App, options: HomeOptions = {}): Screen {
   function setLines(next: Line[], focused = 0) {
     lines = next;
     tops = [];
-    let top = 0;
+    let top = TOP;
     for (const item of lines) {
       item.element.style.top = `${top}px`;
       tops.push(top);
       top += item.stride;
     }
-    column.replaceChildren(...lines.map((item) => item.element));
+    column.replaceChildren(header, ...lines.map((item) => item.element));
     line = Math.max(0, Math.min(focused, lines.length - 1));
     layout();
   }
 
   /**
-   * Scrolls the column for the focused line: the hero and the first row share the first
-   * screen; a later row settles near the top while the lines above it fade out and the
-   * artwork dims and drifts up (parallax). Only transform and opacity change.
+   * Slides the column so the focused line settles where the first one starts, as a row's
+   * track keeps its focused poster at the content edge; the brand slides away above it.
+   * Lines above the focus fade out, and so do lines starting too low to show more than a
+   * sliver, so no row is ever cut through its text by the screen edge. Only transform and
+   * opacity change.
    */
   function layout() {
-    let scroll = 0;
-    if (line === 1)
-      scroll = Math.max(
-        0,
-        tops[1] + lines[1].height - (SCREEN_HEIGHT - BOTTOM_MARGIN),
-      );
-    else if (line >= 2) scroll = tops[line] - ROW_ANCHOR;
+    const scroll = tops[line] - TOP;
     column.style.transform = `translateY(${-scroll}px)`;
-    hero.stage.style.transform = `translateY(${-Math.min(scroll * PARALLAX, PARALLAX_MAX)}px)`;
-    element.classList.toggle("is-lifted", scroll > 0);
-    element.classList.toggle("is-scrolled", line >= 2);
     lines.forEach((item, index) => {
-      // Lines above a lower focused row fade out, and so do lines starting too low to show
-      // more than a sliver, so no row is ever cut through its text by the screen edge.
       const top = tops[index] - scroll;
-      item.element.classList.toggle("is-above", line >= 2 && index < line);
+      item.element.classList.toggle("is-above", index < line);
       item.element.classList.toggle(
         "is-below",
         index > line && top > SCREEN_HEIGHT - PEEK_MIN,
@@ -581,43 +504,6 @@ export function home(app: App, options: HomeOptions = {}): Screen {
 
   function openTitle(kind: Kind, title: Title) {
     if (options.open) open(options.open(kind, title));
-  }
-
-  async function details(
-    pick: HeroPick,
-    signal: AbortSignal,
-  ): Promise<HeroInfo | null> {
-    try {
-      if (pick.kind === "movies") {
-        const movie = await app.library().movieDetails(pick.title.id, signal);
-        // Details that do not name the requested title may describe another one.
-        if (!movie.identityConfirmed) return null;
-        return {
-          backdrop: movie.backdrop,
-          plot: movie.plot,
-          facts: [movie.year, runtime(movie.durationSeconds)].filter(
-            (fact): fact is string => fact !== null,
-          ),
-        };
-      }
-      const series = await app.library().seriesDetails(pick.title.id, signal);
-      return {
-        backdrop: series.backdrop,
-        plot: series.plot,
-        facts:
-          series.seasons.length > 0
-            ? [plural(series.seasons.length, "saison")]
-            : [],
-      };
-    } catch (error) {
-      if (
-        error instanceof XtreamError &&
-        error.kind === "refused" &&
-        app.stack.contains(screen)
-      )
-        app.sessionRefused();
-      return null;
-    }
   }
 
   function handleKey(key: Key): boolean {
@@ -648,7 +534,7 @@ export function home(app: App, options: HomeOptions = {}): Screen {
         focusAt(line + 1);
         return true;
       case "back":
-        // Back climbs to the hero first; on the hero it belongs to the platform.
+        // Back climbs to the first row first; there it belongs to the platform.
         if (line === 0) return false;
         focusAt(0);
         return true;

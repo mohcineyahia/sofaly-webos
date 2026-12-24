@@ -65,7 +65,9 @@ test.each([false, true])(
         }),
       );
       // Home reads both lists once; a section and its search then work from them.
-      await expectFocus("Voir la fiche");
+      await vi.waitFor(() =>
+        expect(document.querySelector(".home-row")).not.toBeNull(),
+      );
       press("left");
       for (const [result, detail, oppositeAction] of [
         ["Film : |FR| Éclipse boréale", "Lire", "get_series"],

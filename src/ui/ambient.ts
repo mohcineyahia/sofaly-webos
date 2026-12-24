@@ -26,9 +26,9 @@ export class Ambient {
   private wanted: string | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(className = "ambient") {
+  constructor() {
     this.element = document.createElement("div");
-    this.element.className = className;
+    this.element.className = "ambient";
     this.element.setAttribute("aria-hidden", "true");
     this.layers = [0, 1].map(() => {
       const canvas = document.createElement("canvas");

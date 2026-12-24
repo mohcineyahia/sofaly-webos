@@ -63,7 +63,7 @@ async function onAccountScreen(storage = new MemoryStorage()) {
   });
   // Home caches the catalog first; then Account opens from the menu (Accueil, Films,
   // Séries, Compte).
-  await vi.waitFor(() => expect(focused().textContent).toBe("Voir la fiche"));
+  await vi.waitFor(() => expect(focused().closest(".home-row")).not.toBeNull());
   press("ArrowLeft");
   press("ArrowDown");
   press("ArrowDown");

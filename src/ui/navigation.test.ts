@@ -42,11 +42,15 @@ async function signedIn() {
 const focused = () => document.activeElement?.textContent;
 const settle = (label: string) =>
   vi.waitFor(() => expect(focused()).toBe(label));
+// Home opens on the first poster of its first row.
+const settleHome = () =>
+  vi.waitFor(() =>
+    expect(document.activeElement?.closest(".home-row")).toBeTruthy(),
+  );
 
 test("a Home poster and a section poster open their detail, and Back retraces each level", async () => {
   const { app, press } = await signedIn();
-  await settle("Voir la fiche");
-  press("down");
+  await settleHome();
   const poster = focused();
   press("ok");
   await settle("Lire");
@@ -69,7 +73,7 @@ test("a Home poster and a section poster open their detail, and Back retraces ea
 
 test("the section menu switches sections without stacking them and leads Home", async () => {
   const { app, press } = await signedIn();
-  await settle("Voir la fiche");
+  await settleHome();
   press("left", "down", "ok");
   await settle("Tout");
   press("up");
@@ -93,7 +97,7 @@ test("the section menu switches sections without stacking them and leads Home", 
 
 test("a series poster opens its seasons", async () => {
   const { press } = await signedIn();
-  await settle("Voir la fiche");
+  await settleHome();
   press("left", "down", "down", "ok");
   await settle("Tout");
   press("right", "ok");
@@ -105,7 +109,7 @@ test("a series poster opens its seasons", async () => {
 test("language defaults are saved explicitly and Back discards later edits", async () => {
   const { app, storage, press } = await signedIn();
   const scope = app.account!.scope;
-  await settle("Voir la fiche");
+  await settleHome();
   press("left", "down", "down", "down", "down", "ok");
   expect(focused()).toBe("Audio : Français");
   press("right", "down", "right", "down", "ok");
@@ -115,7 +119,7 @@ test("language defaults are saved explicitly and Back discards later edits", asy
     subtitles: "fr",
   });
   app.restart();
-  await settle("Voir la fiche");
+  await settleHome();
   press("left", "down", "down", "down", "down", "ok");
   expect(focused()).toBe("Audio : Anglais");
   press("right", "down", "right", "back", "ok", "down");
@@ -133,7 +137,7 @@ function snapshot(storage: MemoryStorage) {
 
 test("a refused session requires sign-in, stops pending requests and keeps the saved account and its data", async () => {
   const { app, storage, press } = await signedIn();
-  await settle("Voir la fiche");
+  await settleHome();
   const scope = app.account?.scope;
   const library = app.library();
   fake.override("get_series", { delayMs: 300 });
@@ -150,7 +154,7 @@ test("a refused session requires sign-in, stops pending requests and keeps the s
   );
   // A 403 would fail the CORS preflight in this test DOM; the auth flag is an explicit refusal too.
   fake.override("get_vod_info", { body: { user_info: { auth: 0 } } });
-  press("down", "ok");
+  press("ok");
   await vi.waitFor(() =>
     expect(document.body.textContent).toContain(
       "Le serveur a refusé l'accès au compte enregistré",
@@ -195,7 +199,7 @@ test("a refused account stays signed out after a relaunch until Retry confirms i
 
   next.stack.handleKey("down");
   next.stack.handleKey("ok");
-  await settle("Voir la fiche");
+  await settleHome();
   expect(next.account?.scope).toBe(scope);
   expect(storage.getItem(scopeKey(scope, "refused"))).toBeNull();
   expect(relaunch().account?.scope).toBe(scope);
@@ -204,14 +208,14 @@ test("a refused account stays signed out after a relaunch until Retry confirms i
 test("a refusal under a full quota still keeps the account signed out after a relaunch", async () => {
   const { app, storage, press } = await signedIn();
   const scope = app.account?.scope ?? "";
-  await settle("Voir la fiche");
+  await settleHome();
   storage.setItem(scopeKey(scope, "history"), '{"movie:15":120}');
   storage.quota = [...storage.data].reduce(
     (used, [key, value]) => used + key.length + value.length,
     0,
   );
   fake.override("get_vod_info", { body: { user_info: { auth: 0 } } });
-  press("down", "ok");
+  press("ok");
   await settle("Se connecter");
 
   const container = document.createElement("div");
@@ -244,7 +248,7 @@ test("Retry restores the saved account only once the server confirms it", async 
   fake.override();
   press("ok");
   expect(app.account).toBeNull();
-  await settle("Voir la fiche");
+  await settleHome();
   expect(app.account?.scope).toBe(scope);
   expect(storage.getItem("sofaly.account")).not.toBeNull();
 });
