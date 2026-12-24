@@ -514,3 +514,37 @@ test("a row keeps its title when its list reloads while the focus is elsewhere",
     await fake.close();
   }
 });
+
+test("Home keeps a notice for a list Search could not read either", async () => {
+  const { app, fake } = await detailFixture();
+  const press = app.stack.handleKey.bind(app.stack);
+  try {
+    fake.override("get_vod_streams", { body: { invalid: true } });
+    fake.override("get_series", { body: { invalid: true } });
+    app.stack.push(
+      home(app, {
+        open: (kind, title) =>
+          kind === "movies"
+            ? movieDetail(app, title as Movie)
+            : seriesDetail(app, title as Series),
+      }),
+    );
+    await expectFocus("Réessayer");
+    fake.override("get_vod_streams", { body: [film] });
+    press("left");
+    press("up");
+    expect(focused()).toBe("Recherche");
+    press("ok");
+    await vi.waitFor(() =>
+      expect(document.querySelector(".search-results .home-row")).toBeNull(),
+    );
+    await vi.waitFor(() => expect(status()).toContain("Saisissez"));
+    press("back");
+    expect(document.querySelector(".home .home-row")).not.toBeNull();
+    expect(document.querySelector(".home-notice")?.textContent).toContain(
+      "Séries",
+    );
+  } finally {
+    await fake.close();
+  }
+});

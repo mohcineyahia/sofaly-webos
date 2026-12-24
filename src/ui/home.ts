@@ -207,6 +207,8 @@ export function home(app: App, options: HomeOptions = {}): Screen {
   element.append(column, rail.element);
 
   const shelves: Partial<Record<Kind, Shelf<Kind>>> = {};
+  // The error of each list whose last read was rejected, until a read succeeds.
+  const rejected: Partial<Record<Kind, XtreamError>> = {};
   // A section that failed, or whose shelf arrived without some categories (`partial`).
   let failed: { kind: Kind; error: XtreamError; partial: boolean } | null =
     null;
@@ -343,9 +345,11 @@ export function home(app: App, options: HomeOptions = {}): Screen {
       if (app.stack.isTop(screen)) screen.show();
       return;
     }
-    results.forEach((result) => {
-      if (result.status === "fulfilled")
+    results.forEach((result, i) => {
+      if (result.status === "fulfilled") {
         shelves[result.value.kind] = result.value;
+        delete rejected[KINDS[i]];
+      } else rejected[KINDS[i]] = errors[i]!;
     });
     // A refresh that failed over a kept list, or categories left out of the one that
     // arrived, still earn the notice and Retry (C4).
@@ -618,19 +622,21 @@ export function home(app: App, options: HomeOptions = {}): Screen {
   /** Takes a list that Search read: its rows, and its failure notice or the end of it. */
   function adopt(shelf: Shelf<Kind>) {
     shelves[shelf.kind] = shelf;
-    const problemOf = (item: Shelf<Kind>) =>
-      item.refreshError ?? item.categoryError ?? null;
-    // The notice moves to another list that still has a problem, if any.
-    const next = [shelf, ...Object.values(shelves)].find(
-      (item) => item && problemOf(item),
+    delete rejected[shelf.kind];
+    // The notice goes to a list that could not be read first, then to a partial one.
+    const missing = KINDS.find((kind) => rejected[kind]);
+    const partial = KINDS.map((kind) => shelves[kind]).find(
+      (item) => item && (item.refreshError ?? item.categoryError),
     );
-    if (next)
-      failed = {
-        kind: next.kind,
-        error: problemOf(next)!,
-        partial: !next.refreshError,
-      };
-    else if (failed && shelves[failed.kind]) failed = null;
+    failed = missing
+      ? { kind: missing, error: rejected[missing]!, partial: false }
+      : partial
+        ? {
+            kind: partial.kind,
+            error: (partial.refreshError ?? partial.categoryError)!,
+            partial: !partial.refreshError,
+          }
+        : null;
     reloaded = true;
   }
 
