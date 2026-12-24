@@ -390,6 +390,7 @@
   flex-direction: column;
   justify-content: center;
   gap: var(--space-5);
+  padding-left: var(--content-x);
   overflow: hidden;
   isolation: isolate;
 }
@@ -406,7 +407,7 @@
 .home-header {
   position: absolute;
   top: var(--layout-margin);
-  left: var(--layout-inline);
+  left: var(--content-x);
 }
 
 .home-header h1 {
@@ -468,104 +469,314 @@
   margin-top: var(--space-4);
 }
 
-/* Section: category strip, poster grid and footer (U1 layout). */
+/*
+ * Left menu (Galerie): icons at rest; while one of its entries has focus it opens into
+ * labels (and a section's categories) over a static scrim. Only opacity and transform move.
+ */
+
+.rail {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 2;
+  width: 560px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--safe-y) 0 var(--safe-y) 40px;
+  pointer-events: none;
+}
+
+/* A quiet shade keeps the icons readable over artwork while the menu is closed. */
+.rail::before,
+.rail-scrim {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  pointer-events: none;
+}
+
+.rail::before {
+  width: 240px;
+  background: linear-gradient(
+    90deg,
+    rgb(var(--scrim) / 70%),
+    rgb(var(--scrim) / 0%)
+  );
+}
+
+.rail-scrim {
+  width: 1920px;
+  background: linear-gradient(
+    90deg,
+    rgb(var(--scrim) / 97%) 0,
+    rgb(var(--scrim) / 94%) 520px,
+    rgb(var(--scrim) / 62%) 980px,
+    rgb(var(--scrim) / 48%)
+  );
+  opacity: 0;
+  transition: opacity var(--duration) var(--ease-out);
+}
+
+.rail:focus-within .rail-scrim {
+  opacity: 1;
+}
+
+/* Closed, only the icon discs take the pointer; the hidden labels and categories do not. */
+.rail > :not(.rail-scrim) {
+  position: relative;
+}
+
+.rail-disc,
+.rail:focus-within > :not(.rail-scrim) {
+  pointer-events: auto;
+}
+
+.rail-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.rail-bottom {
+  margin-top: auto;
+}
+
+.rail-item {
+  --focus-radius: var(--radius-pill);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: max-content;
+  max-width: 480px;
+  height: 72px;
+  padding: 0 var(--space-4) 0 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--font-lead);
+  font-weight: 550;
+  transition: transform var(--duration) var(--ease-out);
+}
+
+.rail-disc {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+}
+
+.rail-icon {
+  width: 36px;
+  height: 36px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The current place: brighter, on a raised disc. */
+.rail-item[aria-current="page"] {
+  color: var(--color-text);
+}
+
+.rail-item[aria-current="page"] .rail-disc {
+  background: var(--color-surface-raised);
+}
+
+.rail-label {
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateX(-12px);
+  transition:
+    opacity var(--duration-fast) linear,
+    transform var(--duration) var(--ease-out);
+}
+
+.rail:focus-within .rail-label {
+  opacity: 1;
+  transform: none;
+}
+
+.rail-item:focus {
+  background: var(--color-text);
+  color: var(--color-bg);
+}
+
+.rail-item:focus .rail-disc {
+  background: transparent;
+}
+
+.rail-categories {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: 0;
+  padding-left: 72px;
+  opacity: 0;
+  transition: opacity var(--duration) var(--ease-out);
+}
+
+.rail-categories[hidden] {
+  display: none;
+}
+
+.rail:focus-within .rail-categories {
+  opacity: 1;
+}
+
+.rail-heading {
+  margin: 0 0 0 20px;
+  color: var(--color-text-muted);
+  font-size: var(--font-caption);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/*
+ * The categories slide by transform, one entry per step, inside a list that never clips:
+ * entries past its height fade out instead, so the focus ring and halo stay whole.
+ */
+.rail-category-list {
+  flex: 1;
+  min-height: 0;
+}
+
+.rail-category-track {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: transform var(--duration) var(--ease-out);
+}
+
+.rail-category {
+  --focus-radius: var(--radius-pill);
+  display: flex;
+  align-items: center;
+  flex: none;
+  width: max-content;
+  max-width: 400px;
+  box-sizing: border-box;
+  padding: 8px 20px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--font-body);
+  text-align: left;
+  white-space: nowrap;
+  transition:
+    transform var(--duration) var(--ease-out),
+    opacity var(--duration-fast) linear;
+}
+
+.rail-category.is-out {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Applied differs from focused by more than color: weight and a terracotta dot. */
+.rail-category[aria-pressed="true"] {
+  color: var(--color-text);
+  font-weight: 650;
+}
+
+.rail-category[aria-pressed="true"]::before {
+  content: "";
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin: 0 14px 0 -4px;
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+
+.rail-category:focus {
+  background: var(--color-text);
+  color: var(--color-bg);
+}
+
+/* Ambient light: the focused artwork, drawn small and blurred once, under a scrim. */
+
+.ambient {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ambient canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity var(--duration-slow) var(--ease-out);
+}
+
+.ambient canvas.is-shown {
+  opacity: 0.42;
+}
+
+.ambient::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgb(var(--scrim) / 30%),
+    rgb(var(--scrim) / 75%)
+  );
+}
+
+/* Section (U1): the menu, a header, two rows of six posters and a footer. */
 
 .section {
   display: grid;
   grid-template-rows:
     var(--layout-header) calc(2 * var(--layout-row) + var(--layout-gap))
     var(--layout-footer);
+  padding: var(--layout-margin) var(--safe-x) 0 var(--content-x);
   overflow: hidden;
 }
 
-.backdrop {
-  position: absolute;
-  inset: -80px;
-  width: calc(100% + 160px);
-  height: calc(100% + 160px);
-  object-fit: cover;
-  filter: blur(48px) brightness(0.45);
-  opacity: 0.5;
-  pointer-events: none;
-}
-
-.backdrop[hidden] {
-  display: none;
-}
-
-.section > :not(.backdrop) {
+.section > :not(.ambient, .rail) {
   position: relative;
 }
 
 .section-header {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: center;
   min-width: 0;
 }
 
 .section-heading {
   display: flex;
-  align-items: flex-end;
-  gap: var(--space-3);
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: var(--space-3);
 }
 
 /* Coverage may wrap to a second line: its disclosures must stay readable (C2, C4). */
 .section-heading .caption {
-  padding-bottom: 10px;
   line-height: 1.25;
-}
-
-.strip {
-  display: flex;
-  gap: var(--space-2);
-  padding: 10px;
-  margin: -10px;
-  overflow: hidden;
-}
-
-.chip {
-  --focus-radius: var(--radius-pill);
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  max-width: 480px;
-  box-sizing: border-box;
-  padding: 0 var(--space-3);
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: rgb(26 22 20 / 80%);
-  color: var(--color-text-muted);
-  font: inherit;
-  font-size: var(--font-caption);
-  white-space: nowrap;
-}
-
-/* The label carries the vertical padding so the applied underline stays inside its clip. */
-.chip > .label-clip {
-  padding-block: 10px;
-}
-
-/* Applied differs from focused by more than color: text weight and an underline bar. */
-.chip[aria-pressed="true"] {
-  color: var(--color-text);
-  font-weight: 600;
-  text-decoration: underline 3px var(--color-accent);
-  text-underline-offset: 8px;
-}
-
-.chip:focus {
-  background: var(--color-text);
-  color: var(--color-bg);
 }
 
 .poster-grid {
   display: grid;
-  grid-template-columns: repeat(var(--grid-columns), 200px);
+  grid-template-columns: repeat(var(--grid-columns), var(--poster-width));
   grid-auto-rows: var(--layout-row);
   row-gap: var(--layout-gap);
-  column-gap: 48px;
-  justify-content: center;
+  column-gap: var(--space-4);
   align-content: start;
 }
 
@@ -579,22 +790,52 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  align-self: center;
-  width: 200px;
+  align-self: start;
+  width: var(--poster-width);
   padding: 0;
   border: 0;
   border-radius: var(--radius);
   background: transparent;
-  color: var(--color-text);
+  color: var(--color-text-muted);
   font: inherit;
   text-align: left;
+}
+
+.tile:focus {
+  color: var(--color-text);
+}
+
+/* The ring frames the poster only; the caption stays below it. */
+.tile::after {
+  bottom: auto;
+  height: calc(var(--poster-width) * 3 / 2 + 2 * var(--focus-gap));
+}
+
+/* Provider tags ("FR", "4K") as a quiet badge before the title. */
+.name-tag {
+  display: inline-block;
+  padding: 0 0.4em;
+  border-radius: var(--radius-s);
+  background: rgb(244 237 228 / 12%);
+  color: var(--color-text-muted);
+  font-size: 0.78em;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  line-height: 1.45;
+  vertical-align: 0.08em;
+}
+
+.rail-category:focus .name-tag,
+.action:focus .name-tag {
+  background: rgb(14 12 11 / 12%);
+  color: inherit;
 }
 
 .poster {
   display: grid;
   place-items: center;
-  width: 200px;
-  height: 300px;
+  width: var(--poster-width);
+  aspect-ratio: 2 / 3;
   overflow: hidden;
   border-radius: var(--radius);
   background: var(--color-surface);
@@ -618,14 +859,23 @@
   overflow: hidden;
 }
 
+/*
+ * The caption is bound to the poster's width on its own box, whatever the title or its
+ * parent's layout, and paints nothing outside it: a long title ends with an ellipsis and
+ * never reaches the next tile.
+ */
 .tile-label {
-  padding: 2px var(--space-1);
-  border-radius: 6px;
-  background: rgb(var(--scrim) / 70%);
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--poster-width);
+  min-width: 0;
+  padding: 0 4px;
   font-size: var(--font-caption);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  contain: paint;
 }
 
 .section-footer {

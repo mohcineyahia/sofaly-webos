@@ -76,6 +76,9 @@ function openSection(app: App, kind: Section): Screen {
       kind === "movies"
         ? movieDetail(app, title as Movie)
         : seriesDetail(app, title as Series),
+    openSection,
+    openAccount: account,
+    openLanguages: languages,
   });
 }
 

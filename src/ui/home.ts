@@ -1,5 +1,6 @@
 import { versionLabel, type App } from "./app";
 import { brandTitle } from "./logo";
+import { Rail } from "./rail";
 import { action, FocusList, type Screen } from "./stack";
 
 export type Section = "movies" | "series";
@@ -79,6 +80,26 @@ export function home(app: App, options: HomeOptions = {}): Screen {
   const sections = new FocusList(sectionButtons);
   const secondary = new FocusList([account, languages]);
   let row: FocusList = sections;
+  let inMenu = false;
+
+  const rail = new Rail({
+    place: "home",
+    entries: ["home", "movies", "series", "account", "languages"],
+    go(destination) {
+      if (destination === "home") enter(row);
+      else if (destination === "movies" || destination === "series")
+        open(
+          options.openSection?.(app, destination) ??
+            placeholder(app, destination === "movies" ? "Films" : "Séries"),
+        );
+      else if (destination === "account")
+        open(options.openAccount?.(app) ?? placeholder(app, "Compte"));
+      else if (destination === "languages")
+        open(options.openLanguages?.(app) ?? placeholder(app, "Langues"));
+    },
+  });
+  element.append(rail.element);
+  rail.element.addEventListener("focusin", () => (inMenu = true));
 
   const mark = () =>
     // The section to return to stays marked while the focus is in the secondary row.
@@ -101,6 +122,7 @@ export function home(app: App, options: HomeOptions = {}): Screen {
       item.addEventListener("focus", () => {
         row = list;
         list.index = index;
+        inMenu = false;
         mark();
       }),
     );
@@ -108,11 +130,23 @@ export function home(app: App, options: HomeOptions = {}): Screen {
 
   return {
     element,
-    show: () => enter(row),
+    show: () => (inMenu ? rail.focus() : enter(row)),
     handleKey(key) {
+      if (inMenu) {
+        if (key === "up" || key === "down")
+          return rail.move(key === "up" ? -1 : 1);
+        // Right or Back closes the menu (one layer per Back); Home's own Back is the platform's.
+        if (key === "right" || key === "back") {
+          enter(row);
+          return true;
+        }
+        return false;
+      }
       switch (key) {
         case "left":
-          return row.move(-1);
+          if (row.move(-1)) return true;
+          rail.focusCurrent();
+          return true;
         case "right":
           return row.move(1);
         case "down":

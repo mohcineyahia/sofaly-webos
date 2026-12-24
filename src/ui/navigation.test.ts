@@ -48,7 +48,7 @@ test("Home opens a section, a poster opens its detail, and Back retraces each le
   expect(focused()).toBe("Films");
   press("ok");
   await settle("Tout");
-  press("down", "right", "ok");
+  press("right", "right", "ok");
   await settle("Lire");
   expect(document.body.textContent).toContain("Agent A");
   press("back");
@@ -58,11 +58,34 @@ test("Home opens a section, a poster opens its detail, and Back retraces each le
   expect(app.stack.depth).toBe(1);
 });
 
+test("the section menu switches sections without stacking them and leads Home", async () => {
+  const { app, press } = await signedIn();
+  press("ok");
+  await settle("Tout");
+  press("up");
+  expect(focused()).toBe("Séries");
+  press("ok");
+  await vi.waitFor(() =>
+    expect(document.querySelector(".section h1")?.textContent).toBe("Séries"),
+  );
+  await settle("Tout");
+  expect(app.stack.depth).toBe(2);
+  press("back");
+  expect(app.stack.depth).toBe(1);
+  expect(focused()).toBe("Films");
+  press("ok");
+  await settle("Tout");
+  press("up", "up", "up");
+  expect(focused()).toBe("Accueil");
+  press("ok");
+  expect(app.stack.depth).toBe(1);
+});
+
 test("a series poster opens its seasons", async () => {
   const { press } = await signedIn();
   press("right", "ok");
   await settle("Tout");
-  press("down", "ok");
+  press("right", "ok");
   await vi.waitFor(() =>
     expect(document.body.textContent).toContain("Saison 1"),
   );
@@ -100,7 +123,7 @@ test("a refused session requires sign-in, stops pending requests and keeps the s
   const scope = app.account?.scope;
   press("ok");
   await settle("Tout");
-  press("down");
+  press("right");
   const library = app.library();
   fake.override("get_series", { delayMs: 300 });
   const pending = library.load("series").catch((error: unknown) => error);
@@ -175,7 +198,7 @@ test("a refusal under a full quota still keeps the account signed out after a re
     0,
   );
   fake.override("get_vod_info", { body: { user_info: { auth: 0 } } });
-  press("down", "ok");
+  press("right", "ok");
   await settle("Se connecter");
 
   const container = document.createElement("div");

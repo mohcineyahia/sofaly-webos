@@ -1,11 +1,14 @@
 import type { Category, Movie, Series } from "../api/catalog";
 import { XtreamError } from "../api/errors";
 import type { Kind, Shelf } from "../store/library";
+import { Ambient } from "./ambient";
 import type { App } from "./app";
 import { firstVisibleRow, gridStart, moveInGrid, type GridFocus } from "./grid";
 import type { Key } from "./keys";
+import { nameContent } from "./names";
+import { Rail, type Destination } from "./rail";
 import { search } from "./search";
-import { action, clippedLabel, FocusList, type Screen } from "./stack";
+import type { Screen } from "./stack";
 import { failureMessage, isRecoverable, StatusView } from "./status";
 
 export const COLUMNS = 6;
@@ -23,6 +26,10 @@ export type Title = Movie | Series;
 export interface SectionOptions {
   /** Builds the detail screen for a poster; without it OK on a poster does nothing. */
   open?: (title: Title) => Screen;
+  /** Menu destinations; an entry without one is left out of the menu. */
+  openSection?: (app: App, kind: Kind) => Screen;
+  openAccount?: (app: App) => Screen;
+  openLanguages?: (app: App) => Screen;
   now?: () => number;
 }
 
@@ -77,6 +84,7 @@ function poster(title: Title, onMissing: () => void): HTMLElement {
     const image = document.createElement("img");
     image.alt = "";
     image.decoding = "async";
+    image.loading = "lazy";
     image.referrerPolicy = "no-referrer";
     image.addEventListener("error", onMissing, { once: true });
     image.src = title.poster;
@@ -89,9 +97,9 @@ function poster(title: Title, onMissing: () => void): HTMLElement {
 }
 
 /**
- * A section (Movies or Series): category strip, six-column poster grid with two visible
- * rows, and a footer naming the focused title (U1, C2, C4). Back goes from the grid to the
- * applied category, then to Home.
+ * A section (Movies or Series): the menu with the section's categories, a six-column
+ * poster grid with two visible rows, and a footer naming the focused title (U1, C2, C4).
+ * Back goes from the grid to the applied category in the menu, then to Home.
  */
 export function section(
   app: App,
@@ -102,12 +110,7 @@ export function section(
   const element = document.createElement("section");
   element.className = "screen section";
 
-  const backdrop = document.createElement("img");
-  backdrop.className = "backdrop";
-  backdrop.alt = "";
-  backdrop.referrerPolicy = "no-referrer";
-  backdrop.hidden = true;
-  backdrop.addEventListener("error", () => (backdrop.hidden = true));
+  const ambient = new Ambient();
 
   const header = document.createElement("header");
   header.className = "section-header";
@@ -123,9 +126,7 @@ export function section(
   notice.setAttribute("role", "status");
   notice.hidden = true;
   heading.append(title, info, notice);
-  const strip = document.createElement("div");
-  strip.className = "strip";
-  header.append(heading, strip);
+  header.append(heading);
 
   const grid = document.createElement("div");
   grid.className = "poster-grid";
@@ -140,48 +141,74 @@ export function section(
   position.className = "caption";
   footer.append(footerTitle, position);
 
-  element.append(backdrop, header, grid, footer);
-
   let shelf: Shelf<Kind> | null = null;
   let categories: (Category | null)[] = [null];
   let applied = 0;
   let titles: Title[] = [];
   let focus: GridFocus = gridStart(0, COLUMNS);
   let firstRow = 0;
-  let zone: "status" | "strip" | "grid" = "status";
-  let chips = new FocusList([]);
+  let zone: "status" | "menu" | "grid" = "status";
   let tiles: HTMLButtonElement[] = [];
   let loading: AbortController | null = null;
   let revalidating: AbortController | null = null;
   let started = false;
   const missing = new Set<string>();
   const openDetail = options.open;
-  const searchButton =
-    openDetail &&
-    action("Rechercher", () => {
-      if (shelf) {
-        revalidating?.abort();
-        revalidating = null;
-        app.stack.push(search(app, shelf, openDetail, replaceShelf));
+  const other: Kind = kind === "movies" ? "series" : "movies";
+
+  const entries: Destination[] = [];
+  if (openDetail) entries.push("search");
+  entries.push("home");
+  // Movies always come first, whichever section is open.
+  for (const place of ["movies", "series"] as const)
+    if (place === kind || options.openSection) entries.push(place);
+  if (options.openAccount) entries.push("account");
+  if (options.openLanguages) entries.push("languages");
+  const rail = new Rail({
+    place: kind,
+    entries,
+    describe: { search: `Rechercher dans ${SECTION_NAMES[kind]}` },
+    go(destination) {
+      if (destination === kind) return leaveMenu();
+      if (destination === "home") {
+        app.stack.dismiss(screen);
+        return;
       }
-    });
-  if (searchButton) {
-    searchButton.classList.add("chip");
-    searchButton.setAttribute(
-      "aria-label",
-      `Rechercher dans ${SECTION_NAMES[kind]}`,
-    );
-  }
-  const firstCategory = searchButton ? 1 : 0;
+      if (destination === "search") {
+        if (shelf && openDetail) {
+          revalidating?.abort();
+          revalidating = null;
+          app.stack.push(search(app, shelf, openDetail, replaceShelf));
+        }
+        return;
+      }
+      if (destination === other && options.openSection) {
+        // A section replaces its sibling, so Back from either returns to Home.
+        const next = options.openSection(app, other);
+        app.stack.dismiss(screen);
+        app.stack.push(next);
+        return;
+      }
+      const child =
+        destination === "account"
+          ? options.openAccount?.(app)
+          : destination === "languages"
+            ? options.openLanguages?.(app)
+            : undefined;
+      if (child) app.stack.push(child);
+    },
+  });
+
+  element.append(ambient.element, header, grid, footer, rail.element);
 
   // Focus moved by other means (pointer, Tab) updates the remembered position, so the
   // next arrow or Back starts from the control that actually has focus.
   element.addEventListener("focusin", (event) => {
     const target = event.target as HTMLElement;
-    const chip = chips.items.indexOf(target);
-    if (chip >= 0) {
-      chips.index = chip;
-      zone = "strip";
+    if (rail.element.contains(target)) {
+      zone = "menu";
+    } else if (status.element.contains(target)) {
+      zone = "status";
     } else if (target.classList.contains("tile")) {
       const index = Number(target.dataset.index);
       if (index !== focus.index) focus = { index, column: index % COLUMNS };
@@ -216,12 +243,13 @@ export function section(
     dispose() {
       loading?.abort();
       revalidating?.abort();
+      ambient.dispose();
     },
   };
 
   function restoreFocus() {
     if (zone === "grid" && titles.length > 0) focusTile();
-    else if (zone === "strip") focusChip();
+    else if (zone === "menu") focusMenu();
     else status.focus();
   }
 
@@ -246,8 +274,11 @@ export function section(
       shelf = result;
       info.textContent = coverage(result, now());
       categories = [null, ...(result.categories?.items ?? [])];
-      renderStrip();
+      renderCategories();
+      // A menu entry explored while the list loaded keeps focus, as on a reload.
+      const destination = exploredDestination();
       apply(0, false);
+      if (destination && app.stack.isTop(screen)) rail.focusAt(destination);
     } catch (error) {
       if (controller.signal.aborted || !app.stack.contains(screen)) return;
       if (error instanceof XtreamError && error.kind === "canceled") return;
@@ -307,17 +338,16 @@ export function section(
     const previousFocus = focus;
     const previousTitle = titles[focus.index];
     const previousFirstRow = firstRow;
-    // A chip being explored without being applied keeps focus if it survives.
-    const explored =
-      zone === "strip" ? categories[chips.index - firstCategory] : undefined;
-    const searching =
-      !!searchButton && zone === "strip" && chips.current === searchButton;
+    // A menu entry or a category being explored without being applied keeps focus.
+    const exploring = zone === "menu" ? rail.exploredCategory : -1;
+    const explored = exploring >= 0 ? categories[exploring] : undefined;
+    const destination = exploredDestination();
     const messages: string[] = [];
 
     shelf = next;
     info.textContent = coverage(next, now());
     categories = [null, ...(next.categories?.items ?? [])];
-    renderStrip();
+    renderCategories();
     let index = previousCategory
       ? categories.findIndex((item) => item?.id === previousCategory.id)
       : 0;
@@ -352,47 +382,38 @@ export function section(
       }
       updateFooter();
     }
-    if (searching) {
-      chips.index = 0;
-      if (app.stack.isTop(screen)) focusChip();
+    if (destination) {
+      if (app.stack.isTop(screen)) rail.focusAt(destination);
     } else if (explored !== undefined) {
-      const chip = categories.findIndex(
+      const index = categories.findIndex(
         (item) => (item?.id ?? null) === (explored?.id ?? null),
       );
-      if (chip >= 0) {
-        chips.index = chip + firstCategory;
-        if (app.stack.isTop(screen)) focusChip();
-      }
+      if (index >= 0 && app.stack.isTop(screen)) rail.focusAt(index);
     }
     notice.textContent = messages.join(" ");
     notice.hidden = messages.length === 0;
   }
 
-  function renderStrip() {
-    const buttons = categories.map((category, index) => {
-      const chip = document.createElement("button");
-      chip.type = "button";
-      chip.className = "chip focusable";
-      chip.append(clippedLabel(category ? categoryName(category) : "Tout"));
-      chip.addEventListener("click", () => apply(index, true));
-      return chip;
-    });
-    if (searchButton) buttons.unshift(searchButton);
-    strip.replaceChildren(...buttons);
-    chips = new FocusList(buttons, firstCategory);
+  /** The menu entry being explored without being applied, if focus is in the menu. */
+  function exploredDestination() {
+    return zone === "menu" ? rail.exploredDestination : undefined;
+  }
+
+  function renderCategories() {
+    rail.setCategories(
+      categories.map((category) =>
+        category ? categoryName(category) : "Tout",
+      ),
+      (index) => apply(index, true),
+    );
   }
 
   /** Applies a category; with `enter`, focus moves to its first poster when it has one. */
   function apply(index: number, enter: boolean) {
     if (!shelf) return;
     applied = index;
-    chips.index = index + firstCategory;
+    rail.setApplied(index);
     notice.hidden = true;
-    chips.items
-      .slice(firstCategory)
-      .forEach((chip, i) =>
-        chip.setAttribute("aria-pressed", String(i === index)),
-      );
     const category = categories[index];
     titles = app
       .library()
@@ -414,15 +435,18 @@ export function section(
                   : "Aucun titre dans cette section.",
       });
       grid.replaceChildren(status.element);
-      zone = "strip";
+      zone = "menu";
       updateFooter();
       if (app.stack.isTop(screen)) focusApplied();
       return;
     }
     status.set(null);
     renderTiles();
-    zone = enter ? "grid" : "strip";
-    if (app.stack.isTop(screen)) restoreFocus();
+    zone = enter ? "grid" : "menu";
+    if (app.stack.isTop(screen)) {
+      if (enter) focusTile();
+      else focusApplied();
+    }
     updateFooter();
   }
 
@@ -447,7 +471,7 @@ export function section(
       );
       const label = document.createElement("span");
       label.className = "tile-label";
-      label.textContent = titleName(item);
+      label.append(...nameContent(titleName(item)));
       tile.append(art, label);
       tile.addEventListener("click", () => open(start + offset));
       return tile;
@@ -467,33 +491,44 @@ export function section(
   }
 
   function focusApplied() {
-    chips.index = applied + firstCategory;
-    focusChip();
+    zone = "menu";
+    rail.focusApplied();
+    updateFooter();
   }
 
-  function focusChip() {
-    chips.focus();
-    chips.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  function focusMenu() {
+    rail.focus();
     updateFooter();
+  }
+
+  /** Leaves the menu for the posters, or for the status action while there are none. */
+  function leaveMenu(): boolean {
+    if (titles.length > 0) {
+      zone = "grid";
+      focusTile();
+      return true;
+    }
+    if (status.element.querySelector("button")) {
+      zone = "status";
+      status.focus();
+      return true;
+    }
+    return false;
   }
 
   function updateFooter() {
     const item = zone === "grid" ? titles[focus.index] : undefined;
     if (item) {
-      footerTitle.textContent = titleName(item);
+      footerTitle.replaceChildren(...nameContent(titleName(item)));
       position.textContent = `${(focus.index + 1).toLocaleString("fr-FR")} sur ${titles.length.toLocaleString("fr-FR")}`;
     } else {
       const category = categories[applied];
-      footerTitle.textContent = category ? categoryName(category) : "Tout";
+      footerTitle.replaceChildren(
+        ...nameContent(category ? categoryName(category) : "Tout"),
+      );
       position.textContent = shelf ? plural(titles.length, "titre") : "";
     }
-    const art = item && !missing.has(item.id) ? item.poster : null;
-    if (art) {
-      if (backdrop.getAttribute("src") !== art) backdrop.src = art;
-      backdrop.hidden = false;
-    } else {
-      backdrop.hidden = true;
-    }
+    ambient.show(item && !missing.has(item.id) ? item.poster : null);
   }
 
   function open(index: number) {
@@ -506,42 +541,35 @@ export function section(
   }
 
   function handleKey(key: Key): boolean {
-    if (zone === "strip") {
-      if (key === "left" || key === "right") {
-        const moved = chips.move(key === "left" ? -1 : 1);
-        if (moved)
-          chips.current?.scrollIntoView({
-            block: "nearest",
-            inline: "nearest",
-          });
-        return moved;
-      }
-      if (key === "down" && titles.length > 0) {
-        zone = "grid";
-        focusTile();
+    if (zone === "menu") {
+      if (key === "up" || key === "down")
+        return rail.move(key === "up" ? -1 : 1);
+      if (key === "right") return leaveMenu();
+      // Back from the menu leaves the section.
+      return false;
+    }
+    if (zone === "status") {
+      if (key === "left") {
+        focusApplied();
         return true;
       }
       return false;
     }
-    if (zone === "grid") {
-      if (key === "back") {
-        zone = "strip";
-        focusApplied();
+    if (key === "back") {
+      focusApplied();
+      return true;
+    }
+    if (key === "up" || key === "down" || key === "left" || key === "right") {
+      const next = moveInGrid(focus, titles.length, COLUMNS, key);
+      if (next) {
+        focus = next;
+        focusTile();
         return true;
       }
-      if (key === "up" || key === "down" || key === "left" || key === "right") {
-        const next = moveInGrid(focus, titles.length, COLUMNS, key);
-        if (next) {
-          focus = next;
-          focusTile();
-          return true;
-        }
-        if (key === "up") {
-          zone = "strip";
-          focusApplied();
-          return true;
-        }
-        return false;
+      // Left of the first column opens the menu on the applied category.
+      if (key === "left") {
+        focusApplied();
+        return true;
       }
     }
     return false;

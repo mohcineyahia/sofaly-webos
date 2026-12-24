@@ -74,8 +74,11 @@ test.each([false, true])(
           fake.received("get_vod_streams"),
           fake.received("get_series"),
         ];
-        press("left");
-        expect(focused()).toBe("Rechercher");
+        // Search sits above the section's place in the menu.
+        press("up");
+        press("up");
+        press("up");
+        expect(focused()).toBe("Recherche");
         press("ok");
         expect(status()).toContain("Saisissez");
         press("ok");
@@ -100,7 +103,7 @@ test.each([false, true])(
         press("back");
         expect(focused()).toBe(result);
         press("back");
-        expect(focused()).toBe("Rechercher");
+        expect(focused()).toBe("Recherche");
         press("back");
         expect([
           fake.received("get_vod_streams"),
@@ -134,7 +137,9 @@ test("a failed retry removes the final ambiguous title from Search and the secti
     });
     app.stack.push(parent);
     await expectFocus("Tout");
-    press("left");
+    press("up");
+    press("up");
+    press("up");
     press("ok");
     press("ok");
     typePrefix("s", "Terminé");
@@ -159,7 +164,7 @@ test("a failed retry removes the final ambiguous title from Search and the secti
       "Série : Série A",
     );
     press("back");
-    expect(focused()).toBe("Rechercher");
+    expect(focused()).toBe("Recherche");
     expect(parent.element.querySelector(".tile")).toBeNull();
     expect(parent.element.querySelector(".status-message")?.textContent).toBe(
       "La réponse du serveur est inutilisable.",
@@ -192,7 +197,9 @@ test.each([false, true])(
         }),
       );
       await expectFocus("Tout");
-      press("left");
+      press("up");
+      press("up");
+      press("up");
       press("ok");
       expect(status()).toContain("n’ont pas pu être actualisées");
       press("ok");
@@ -223,13 +230,15 @@ test.each([false, true])(
       }
       expect(focused()).toBe("Série : Série A");
       press("back");
-      expect(focused()).toBe("Rechercher");
-      press("down");
+      expect(focused()).toBe("Recherche");
+      press("right");
       expect(focused()).toContain("Série A");
       press("left");
       expect(focused()).toContain("S6");
       press("back");
-      press("left");
+      press("up");
+      press("up");
+      press("up");
       press("ok");
       expect(status()).not.toContain("n’ont pas pu être actualisées");
       press("ok");

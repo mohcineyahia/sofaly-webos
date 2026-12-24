@@ -40,3 +40,21 @@ test("only transform and opacity animate (docs/DESIGN.md, Motion)", () => {
       expect(ANIMATABLE.has(property), `${sheet}: ${property}`).toBe(true);
   }
 });
+
+// Layout is not measured in jsdom: this pins the rules that keep a very long, unbroken
+// title inside its own tile on the TV, where it once ran onto the next title.
+test("a poster caption is clipped to its tile, whatever the title", () => {
+  const css = readFileSync("src/ui/app.css", "utf8").replace(/\r\n/g, "\n");
+  const rule = /\n\.tile-label \{([^}]*)\}/.exec(css)?.[1] ?? "";
+  for (const declaration of [
+    "display: block;",
+    "box-sizing: border-box;",
+    "width: 100%;",
+    "max-width: var(--poster-width);",
+    "white-space: nowrap;",
+    "overflow: hidden;",
+    "text-overflow: ellipsis;",
+    "contain: paint;",
+  ])
+    expect(rule, declaration).toContain(declaration);
+});

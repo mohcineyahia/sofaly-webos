@@ -52,15 +52,18 @@
   /* Screen safe area: every readable element stays inside it. */
   --safe-x: 96px;
   --safe-y: 64px;
+  /* Content to the right of the closed menu (rail icons span 40 to 112 px). */
+  --content-x: 176px;
 
-  /* Section grid (U1): 48 + 144 + 360 + 16 + 360 + 104 + 48 = 1080. */
+  /* Section grid (U1): 48 + 128 + 392 + 16 + 392 + 104 = 1080. */
   --layout-margin: 48px;
   --layout-inline: 96px;
-  --layout-header: 144px;
-  --layout-row: 360px;
+  --layout-header: 128px;
+  --layout-row: 392px;
   --layout-gap: 16px;
   --layout-footer: 104px;
   --grid-columns: 6;
+  --poster-width: 232px;
 
   /* Motion: exponential ease-out; only transform and opacity animate. */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
