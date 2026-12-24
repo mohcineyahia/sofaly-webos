@@ -2216,6 +2216,31 @@ test("a manual startup choice is saved only after D3's audio confirmation", asyn
   expect(play).toHaveBeenCalledOnce();
 });
 
+test("a failed subtitle preference write leaves the confirmed Off choice active for this playback", async () => {
+  const { app, caption, press, seeked } = mounted(
+    [track("fr", "FR")],
+    { audio: "fr", subtitles: "fr" },
+    { remember: true, embedded: [embedded("fr", "Default French")] },
+  );
+  await vi.advanceTimersByTimeAsync(50);
+  seeked(10);
+  expect(caption().textContent).toBe("Default French");
+  vi.spyOn(app.storage, "setItem").mockImplementationOnce(() => {
+    throw new DOMException("denied", "QuotaExceededError");
+  });
+  press("green");
+  press("up");
+  press("ok");
+  expect(
+    app.stack.top?.element.querySelector(".player-panel [role=status]")
+      ?.textContent,
+  ).toBe("Sous-titres : choix non mémorisé.");
+  expect(caption().hidden).toBe(true);
+  expect(
+    readTrackIntent(app.storage, app.account!.scope, watch),
+  ).toBeUndefined();
+});
+
 test("an announced duplicate carried subtitle stays ambiguous with only one ready track", async () => {
   const duplicate = embedded("en", "Not ready");
   Object.defineProperty(duplicate, "cues", { value: null });
