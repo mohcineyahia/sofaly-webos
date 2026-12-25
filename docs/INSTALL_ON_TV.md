@@ -125,7 +125,7 @@ Each block runs only if the previous block succeeded in the same PowerShell wind
    . {
      $installed = $false
      if (-not $ipk) { throw "Stop: step 3 has not succeeded." }
-     npm run -s install:tv -- $ipk "<IPK_SHA256>"
+     npm.cmd run -s install:tv -- $ipk "<IPK_SHA256>"
      if (-not $? -or $LASTEXITCODE -ne 0) { throw "Stop: the installation did not succeed." }
      $installed = $true
      "install step: ok"
@@ -147,7 +147,7 @@ Each block runs only if the previous block succeeded in the same PowerShell wind
    ```powershell
    . {
      if (-not $installed) { throw "Stop: step 4 has not succeeded." }
-     npm run -s launch:tv
+     npm.cmd run -s launch:tv
      if (-not $? -or $LASTEXITCODE -ne 0) { throw "Stop: the launch did not succeed." }
      "launch step: ok"
    }
@@ -166,7 +166,7 @@ Once versions are published as [GitHub Releases](https://github.com/mohcineyahia
 ```powershell
 . {
   $installed = $false
-  npm run -s install:release -- "v<VERSION>"
+  npm.cmd run -s install:release -- "v<VERSION>"
   if (-not $? -or $LASTEXITCODE -ne 0) { throw "Stop: the release installation did not succeed." }
   $installed = $true
   "release install: ok"
@@ -186,7 +186,7 @@ According to LG, Developer Mode is turned off at the next reboot after the remai
 This measures what the TV can play and sends the result to this PC. Install a CI package that contains the probe first (step 3), keep the TV on, then run from the repository:
 
 ```powershell
-npm run probe:tv
+npm.cmd run probe:tv
 ```
 
 The command starts a temporary collector on this PC, closes and relaunches Sofaly with the collector address as a launch parameter, and waits up to 5 minutes. The probe screen opens by itself and plays short test clips with a quiet tone. When the TV has sent its result, the command prints `report: saved to probe-results/probe-<date>.json` and a short summary, then stops the collector.
