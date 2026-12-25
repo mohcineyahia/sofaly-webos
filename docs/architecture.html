@@ -940,7 +940,7 @@
       const DATA = {
         repo: "https://github.com/mohcineyahia/sofaly-webos",
         pages: "https://mohcineyahia.github.io/sofaly-webos/architecture.html",
-        snapshot: { date: "24 Dec 2026", main: "e5e36ad" },
+        snapshot: { date: "25 Dec 2026", main: "8cc6cc6" },
         today: "Remote-driven sign-in; a left menu, Home rows of posters, poster grids, details, seasons and episodes; direct playback with slim controls, audio and subtitle choice, including complete embedded ASS subtitles; search in Films and Séries with poster results; TV probe; Xtream client",
 
         scope: [
@@ -950,10 +950,10 @@
           { t: "Pick audio and subtitles, adjust timing", ms: "M4", st: ["done", "Done"] },
           { t: "Show the embedded ASS and SSA lines the TV leaves out", ms: "M4.1", st: ["done", "Done"] },
           { t: "A new interface: left menu, rows of posters, logo and icon, player controls", ms: "M5", st: ["done", "Done"] },
-          { t: "Verify external subtitle timing and fixture-only checks on the C5 (#96)", ms: "M6", st: ["tag", "Planned"] },
+          { t: "Verify external subtitle timing and fixture-only checks on the C5 (#96)", ms: "Post-v1", st: ["tag", "Follow-up"] },
           { t: "Search movies and series by any part of a title", ms: "M4", st: ["done", "Done"] },
           { t: "Remember languages", ms: "M4", st: ["done", "Done"] },
-          { t: "Resume playback", ms: "M6", st: ["tag", "Planned"] },
+          { t: "Resume playback", ms: "M6", st: ["done", "Done"] },
           { t: "Prove what the C5 can play", ms: "M1", st: ["done", "Done"] },
         ],
         outOfScope: "Outside v1: live TV, multiple profiles, store publication, a transcoding server.",
@@ -1310,8 +1310,8 @@
           { n: 5, id: "M4", title: "Player", state: "closed", open: 0, closed: 4, exit: "Playback, audio, subtitles, basic search (L1-L4, U1-U4, R4). Closed on the owner's server; external subtitles and fixture-only checks move to #96." },
           { n: 9, id: "M4.1", title: "Player fixes", state: "closed", open: 0, closed: 10, exit: "Yellow edge band, subtitles lost after a jump or after a minute, missing ASS lines. Checked on the C5 with the owner's server, except a jump on a TV-drawn track since the fix of #100." },
           { n: 6, id: "M5", title: "Redesign", state: "closed", open: 0, closed: 22, exit: "New interface validated by the owner on the C5 (CI 51662136302), with the embedded ASS rules kept. Réessayer and the continuation after a cut answer are checked only on PC." },
-          { n: 7, id: "M6", title: "Comfort", state: "open", focus: true, open: 8, closed: 0, exit: "Favorites, history, resume, settings (R1-R4). Sofaly replaces the current player app for daily use." },
-          { n: 8, id: "M7", title: "Maintenance", state: "open", open: 2, closed: 0, exit: "Developer Mode renewal; nothing to do by hand for a month (V2)." },
+          { n: 7, id: "M6", title: "Comfort", state: "closed", open: 0, closed: 27, exit: "Favorites, history, resume, settings and next-episode flow. Owner C5 checks on 25 Dec 2026: French remains selected after Next episode (#180); ASS/SRT subtitle style, sizes and offset confirmed, plus SRT dialogue and jumps (#181). Diagnostic C1-C3 passed (#185); diagnostic C4-C5 and PGS remain untested. #96 fixture-only checks remain a post-v1 follow-up." },
+          { n: 8, id: "M7", title: "Maintenance", state: "open", focus: true, open: 4, closed: 4, exit: "Developer Mode renewal; nothing to do by hand for a month (V2)." },
         ],
 
         docs: [

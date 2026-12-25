@@ -68,6 +68,13 @@ A subtitle pass never compensates for failed audio switching. A local renderer n
 
 A refusal that correctly stops the reading is a safe result, not a subtitle pass: the lines not read yet are missing until the viewer chooses Réessayer.
 
+**Owner-reported C5 results (25 December 2026).** On main `8cc6cc611fc9c27b32786e3a535fe1339df111c6`, CI run `51794225831.1`, version 0.3.0:
+
+- On the usual embedded-SRT series, Sofaly drew the full dialogue as `intégré (Sofaly)` while the TV remained `texte TV jamais activé`. The two French tracks each showed their own text. During two minutes with forward and backward jumps, each line appeared once and in sync, and playback remained smooth. The text was sharp and size choices were visibly distinct.
+- The owner reports subtitle style and positive/negative offset validated on the C5 for both Sofaly-drawn ASS and SRT.
+- On an embedded French ASS episode, the diagnostic showed `intégré (Sofaly)`; the French subtitle choice remained selected after moving to the next episode (#180).
+- PGS was not tested; the owner has no known PGS title. Refusal/fallback behavior for SRT and continuation after a cut answer were not part of these reported checks.
+
 **Platform boundary.** [LG's webOS TV 25 format list](https://webostv.developer.lge.com/develop/specifications/video-audio-250#subtitle-format) and [developer forum clarification](https://forum.webostv.developer.lge.com/t/subtitles-and-native-player/27908) identify external WebVTT as the officially supported app subtitle format. Treat embedded access and local SRT handling as separate capabilities to investigate, not consequences of MKV video playback.
 
 **M1 isolates capabilities; M4 repeats the complete journey.** Use an original two-minute MKV with H.264/AVC video and two distinct AAC-LC stereo voices. Supply French and English cues for **each** candidate source: embedded SubRip, external WebVTT and external SRT. Compare each source separately against no text. To qualify a route, switch both ways within that source; never combine results across sources. This is a fixture requirement, not a claim that every title has both languages.
@@ -263,6 +270,8 @@ Each section has **All**. Two titles without categories appear once each. A comp
 - **Removal during playback:** a still-valid full refresh begun before playback may confirm retirement. Let the current media continue if access is still valid. Detach its history, invalidate stale detail and prevent a final save from recreating a playable entry. Announce removal on return. A revoked account is a different case (C1).
 - On return, follow the item's identity within the originating list and restore the viewport. If absent, explain and focus the old rank or the last survivor; if empty, return to the parent control. Stop at the nearest surviving level if a parent vanished. A neighbor gets **focus only**. A confirmed move may preserve history without forcing a move to another category.
 
+**Owner-reported diagnostic checks on the C5 (25 December 2026).** On main `8cc6cc611fc9c27b32786e3a535fe1339df111c6`, CI run `51794225831.1`, version 0.3.0, the Diagnostic menu entry opened; Verify again completed; and Back returned from the diagnostic. With the server reachable, it showed the active account state, app version/build, catalog refresh date and storage sizes. With Wi-Fi off, it showed Unreachable without a popup. The owner marks diagnostic C1-C3 as passed. Diagnostic C4 (newer-version notice) and C5 (other interface language) were not tested.
+
 ### C4. Large and stale catalogs
 
 Use full lists when available, paged display, details on demand, same-account cache first and refresh on request or after 24 hours when not playing. Treat future or unreadable dates as stale. State coverage and age, including offline; no offline playback promise. A category-only response cannot establish a complete search.
@@ -337,6 +346,8 @@ Save only confirmed progress for the right identity, at most 15 s of normal medi
 From Search, add and remove a favorite, return to the same result and exit. Restart: no stored search, no duplicate favorite. A failed save reports the error without presenting the change as durable.
 
 **R3. Next episode.** At actual episode end, use fresh complete series data only. Use numeric order, excluding specials from autoplay: next in season, then first in the next confirmed nonempty season. Skip only explicitly empty seasons. Stop on a numbering gap, stale or ambiguous metadata, missing first episode, unavailable successor or series end. Do not bypass an unplayable episode. Identify the exact successor and check its history, not just its presence in Continue.
+
+**Owner-reported C5 result (25 December 2026, #180).** After moving to the next episode from an embedded French ASS episode, the French subtitle choice remained selected.
 
 | Successor state | Required transition | Example on a 120 s episode |
 | --- | --- | --- |
