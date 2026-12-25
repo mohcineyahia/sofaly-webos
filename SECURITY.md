@@ -27,4 +27,5 @@ OpenSSF Scorecard currently reports that no fuzzing integration was detected.
 This project is small, browser-only TypeScript/Vite software with no native
 parser exposed as a library. Fuzzing is therefore not applicable as a
 repository-maintenance requirement at this milestone. The alert remains visible
-and this limitation may be reconsidered in a later maintenance milestone.
+and is deferred to [#195](https://github.com/mohcineyahia/sofaly-webos/issues/195),
+which proposes fuzz testing for the subtitle and Matroska parsers after V1.
