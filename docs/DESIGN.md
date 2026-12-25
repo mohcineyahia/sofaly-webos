@@ -23,6 +23,7 @@ The tokens live in `src/ui/tokens.css` as CSS custom properties. Screens use the
 | `--color-text-muted`                     | `#B8ADA2`                        | Secondary text, captions                         |
 | `--color-focus`                          | `#D4A857`                        | Focus ring and halo (gold)                       |
 | `--color-accent`                         | `#C2643F`                        | Accents, progress, active state (terracotta)     |
+| `--color-accent-deep`                    | `#9E4A2B`                        | Progress fill on a focused cream surface (3:1)   |
 | `--color-ok` / `--color-ko`              | `#8FAF7A` / `#C2643F`            | Probe results                                    |
 | `--scrim`                                | `14 12 11`                       | Background channels for scrims over artwork      |
 | `--font-caption` … `--font-display`      | 24, 28, 32, 40, 64, 104 px       | Caption, body, lead, heading, title, display     |
