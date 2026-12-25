@@ -42,6 +42,9 @@ export interface HomeOptions {
   openSection?: (app: App, section: Section, category?: Ref | null) => Screen;
   openAccount?: (app: App) => Screen;
   openLanguages?: (app: App) => Screen;
+  /** The viewer's History and Favorites screens (M6); without them the entries are absent. */
+  openHistory?: (app: App) => Screen;
+  openFavorites?: (app: App) => Screen;
   /** Builds the detail screen of a title; without it OK on a poster does nothing. */
   open?: (kind: Kind, title: Title) => Screen;
   /** The viewer's own rows, shown first and only when they hold titles. */
@@ -217,6 +220,8 @@ export function home(app: App, options: HomeOptions = {}): Screen {
       "home",
       "movies",
       "series",
+      ...(options.openHistory ? (["history"] as const) : []),
+      ...(options.openFavorites ? (["favorites"] as const) : []),
       "account",
       "languages",
     ],
@@ -225,6 +230,10 @@ export function home(app: App, options: HomeOptions = {}): Screen {
       else if (destination === "home") focusLine();
       else if (destination === "movies" || destination === "series")
         openSection(destination);
+      else if (destination === "history" && options.openHistory)
+        open(options.openHistory(app));
+      else if (destination === "favorites" && options.openFavorites)
+        open(options.openFavorites(app));
       else if (destination === "account")
         open(options.openAccount?.(app) ?? placeholder(app, text().account));
       else if (destination === "languages")

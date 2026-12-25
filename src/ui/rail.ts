@@ -4,7 +4,8 @@ import { clippedLabel, FocusList } from "./stack";
 
 /** Where a rail lives, and where its entries lead. */
 export type Place = "home" | "movies" | "series";
-export type Destination = Place | "search" | "account" | "languages";
+export type Destination =
+  Place | "search" | "history" | "favorites" | "account" | "languages";
 
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -25,6 +26,14 @@ const ICONS: Record<Destination, string[]> = {
     "M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z",
     "M8.5 21h7M12 17v4",
   ],
+  history: [
+    "M4.5 12a7.5 7.5 0 1 0 2.2-5.3",
+    "M4.5 4.5v3.5H8",
+    "M12 8v4.25l2.75 1.75",
+  ],
+  favorites: [
+    "M12 3.5l2.6 5.3 5.9.86-4.27 4.15 1 5.86L12 16.9l-5.25 2.77 1-5.86L3.5 9.66l5.9-.86z",
+  ],
   account: [
     "M12 12a3.75 3.75 0 1 0 0-7.5 3.75 3.75 0 0 0 0 7.5z",
     "M5 20a7 7 0 0 1 14 0",
@@ -42,6 +51,8 @@ const text = messages(
       home: "Accueil",
       movies: "Films",
       series: "Séries",
+      history: "Historique",
+      favorites: "Favoris",
       account: "Compte",
       languages: "Langues",
     } as Record<Destination, string>,
@@ -54,6 +65,8 @@ const text = messages(
       home: "Home",
       movies: "Films",
       series: "Series",
+      history: "History",
+      favorites: "Favorites",
       account: "Account",
       languages: "Languages",
     },

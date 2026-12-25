@@ -310,3 +310,32 @@ export function saveNextEpisode(
   );
   return write(storage, scope, previous.incomplete, entries);
 }
+
+/** A title as History shows it: a movie, or a whole series with all its episodes. */
+export type HistoryTitle =
+  { kind: "movie"; id: Ref } | { kind: "series"; seriesId: Ref };
+
+/**
+ * Forgets a title: its entries leave the history, so it also leaves Continue watching
+ * and loses its resume point. Favorites live elsewhere and stay.
+ */
+export function forgetWatchTitle(
+  storage: StorageLike,
+  scope: string,
+  title: HistoryTitle,
+): boolean {
+  const previous = readWatchHistory(storage, scope);
+  if (!previous.writable) return false;
+  const entries = previous.entries.filter((entry) =>
+    title.kind === "movie"
+      ? entry.kind !== "movie" || entry.id !== title.id
+      : entry.kind !== "episode" || entry.seriesId !== title.seriesId,
+  );
+  return write(storage, scope, previous.incomplete, entries);
+}
+
+/** Forgets the whole history of this account, unreadable leftovers included. */
+export function clearWatchHistory(storage: StorageLike, scope: string) {
+  if (!readWatchHistory(storage, scope).writable) return false;
+  return write(storage, scope, false, []);
+}

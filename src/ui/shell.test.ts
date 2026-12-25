@@ -5,7 +5,12 @@ import { FAKE_ACCOUNTS, startFakeXtream } from "../../scripts/fake-xtream.mjs";
 import { replaceAccount } from "../store/account";
 import { readFavorites, saveFavorite } from "../store/favorites";
 import { MemoryStorage } from "../store/memory-storage";
-import { saveNextEpisode, saveWatchProgress } from "../store/watch-history";
+import {
+  readWatchEntry,
+  readWatchHistory,
+  saveNextEpisode,
+  saveWatchProgress,
+} from "../store/watch-history";
 import { testLayer } from "./detail-fixture";
 import { PERSONAL_CHANGED } from "./app";
 import { deviceStorage, startShell } from "./shell";
@@ -434,6 +439,200 @@ test("Continue watching leads to the detail, and progress shows on tiles, episod
     expect(fill(document.activeElement)).toBe("50%");
     press("Escape");
     expect(tile()).toBe("Titre commun");
+  } finally {
+    await fake.close();
+  }
+});
+test("History removes a title from Continue watching, keeps favorites and persists after relaunch", async () => {
+  const fake = await startFakeXtream();
+  try {
+    const storage = new MemoryStorage();
+    await replaceAccount(
+      storage,
+      { server: fake.origin, ...FAKE_ACCOUNTS.a },
+      { confirm: async () => true },
+    );
+    const start = () => {
+      const container = document.createElement("div");
+      document.body.replaceChildren(container);
+      return {
+        container,
+        ...startShell(container, {
+          version: "1.0.0",
+          buildMark: undefined,
+          storage,
+        }),
+      };
+    };
+    const { app, container } = start();
+    const scope = app.account!.scope;
+    const episode = {
+      kind: "episode",
+      id: "212",
+      seriesId: "2",
+      season: 1,
+      episode: 2,
+    } as const;
+    saveWatchProgress(
+      storage,
+      scope,
+      { kind: "movie", id: "15" },
+      { position: 40, duration: 120 },
+      false,
+      1,
+    );
+    saveWatchProgress(
+      storage,
+      scope,
+      episode,
+      { position: 50, duration: 120 },
+      false,
+      2,
+    );
+    saveFavorite(storage, scope, { kind: "series", id: "2" }, true);
+    const label = () => document.activeElement?.textContent;
+    const tile = () =>
+      document.activeElement?.querySelector(".tile-label")?.textContent;
+    const note = () =>
+      document.activeElement?.querySelector(".tile-note")?.textContent;
+    const choices = () =>
+      [...container.querySelectorAll(".dialog-actions button")].map(
+        (button) => button.textContent,
+      );
+    const menu = (destination: string) => {
+      press("ArrowLeft");
+      for (let i = 0; i < 8; i++) {
+        const at = (document.activeElement as HTMLElement | null)?.dataset
+          .destination;
+        if (at === destination) return;
+        press("ArrowDown");
+      }
+      throw new Error(`No ${destination} entry`);
+    };
+    await vi.waitFor(() => expect(tile()).toBe("Série A"));
+
+    menu("history");
+    press("Enter");
+    await vi.waitFor(() => expect(tile()).toBe("Titre commun"));
+    expect(container.querySelector(".personal h1")?.textContent).toBe(
+      "Historique",
+    );
+    expect(
+      [...container.querySelectorAll(".personal .row-heading")].map(
+        (heading) => heading.textContent,
+      ),
+    ).toEqual(["Films", "Séries"]);
+    press("ArrowDown");
+    expect(tile()).toBe("Série A");
+    expect(note()).toBe("Saison 1 · Ép. 2");
+    press("Enter");
+    expect(choices()).toEqual(["Ouvrir la fiche", "Retirer de l’historique"]);
+    press("ArrowRight");
+    press("Enter");
+    // The confirmation opens on Cancel; Back or Cancel keeps the title.
+    expect(label()).toBe("Annuler");
+    press("Escape");
+    expect(tile()).toBe("Série A");
+    press("Enter");
+    press("ArrowRight");
+    press("Enter");
+    press("ArrowRight");
+    expect(label()).toBe("Retirer");
+    press("Enter");
+    // The emptied Séries row hands the focus to the nearest row.
+    await vi.waitFor(() => expect(tile()).toBe("Titre commun"));
+    expect(container.querySelectorAll(".personal .home-row").length).toBe(1);
+    expect(readWatchEntry(storage, scope, episode)).toBeUndefined();
+    expect(readFavorites(storage, scope)).toEqual([
+      { kind: "series", id: "2" },
+    ]);
+
+    // Back closes History only; Home's Continue row no longer has the series.
+    press("Escape");
+    expect(
+      (document.activeElement as HTMLElement | null)?.dataset.destination,
+    ).toBe("history");
+    const continueRow = container.querySelector(".home .home-row");
+    expect(continueRow?.querySelector(".row-heading")?.textContent).toBe(
+      "Continuer à regarder",
+    );
+    expect(
+      [...continueRow!.querySelectorAll(".tile-label:not(.tile-note)")].map(
+        (label) => label.textContent,
+      ),
+    ).toEqual(["Titre commun"]);
+
+    press("Enter");
+    await vi.waitFor(() => expect(tile()).toBe("Titre commun"));
+    press("ArrowDown");
+    expect(label()).toBe("Tout effacer");
+    press("Enter");
+    expect(label()).toBe("Annuler");
+    press("ArrowRight");
+    press("Enter");
+    await vi.waitFor(() => expect(label()).toBe("Retour"));
+    expect(container.querySelector(".personal")?.textContent).toContain(
+      "Aucun titre dans l’historique.",
+    );
+    expect(label()).toBe("Retour");
+
+    const relaunched = start();
+    await vi.waitFor(() => expect(tile()).toBe("Série A"));
+    expect(
+      relaunched.container.querySelector(".row-heading")?.textContent,
+    ).toBe("Favoris");
+    expect(readWatchHistory(storage, scope).entries).toEqual([]);
+  } finally {
+    await fake.close();
+  }
+});
+
+test("Favorites lists movies and series apart and follows a favorite removed in a detail", async () => {
+  const fake = await startFakeXtream();
+  try {
+    const storage = new MemoryStorage();
+    await replaceAccount(
+      storage,
+      { server: fake.origin, ...FAKE_ACCOUNTS.a },
+      { confirm: async () => true },
+    );
+    const container = document.createElement("div");
+    document.body.replaceChildren(container);
+    const { app } = startShell(container, {
+      version: "1.0.0",
+      buildMark: undefined,
+      storage,
+    });
+    const scope = app.account!.scope;
+    saveFavorite(storage, scope, { kind: "series", id: "2" }, true);
+    saveFavorite(storage, scope, { kind: "movies", id: "15" }, true);
+    const label = () => document.activeElement?.textContent;
+    const tile = () =>
+      document.activeElement?.querySelector(".tile-label")?.textContent;
+    await vi.waitFor(() => expect(tile()).toBe("Titre commun"));
+    press("ArrowLeft");
+    while (
+      (document.activeElement as HTMLElement | null)?.dataset.destination !==
+      "favorites"
+    )
+      expect(press("ArrowDown").defaultPrevented).toBe(true);
+    press("Enter");
+    await vi.waitFor(() => expect(tile()).toBe("Titre commun"));
+    expect(container.querySelector(".personal h1")?.textContent).toBe(
+      "Favoris",
+    );
+    press("Enter");
+    await vi.waitFor(() => expect(label()).toBe("Lire"));
+    press("ArrowUp");
+    expect(label()).toBe("Favori");
+    press("Enter");
+    press("Escape");
+    expect(tile()).toBe("Série A");
+    expect(container.querySelectorAll(".personal .home-row").length).toBe(1);
+    press("Escape");
+    expect(
+      (document.activeElement as HTMLElement | null)?.dataset.destination,
+    ).toBe("favorites");
   } finally {
     await fake.close();
   }
