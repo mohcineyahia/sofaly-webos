@@ -116,9 +116,11 @@ function formatOf(track: Record<string, unknown>) {
   return generic || code || (present ? "?" : "");
 }
 
-/** Whether the TV's description leaves room for ASS/SSA text; it often says only "text". */
-export function maybeAss({ format = "" }: NativeTextTrack) {
-  return /^(?:|\?|\d+|text|(?:s_text\/)?(?:ass|ssa))$/.test(format);
+/** Whether the TV's description leaves room for text Sofaly reads; it often says only "text". */
+export function maybeReadable({ format = "" }: NativeTextTrack) {
+  return /^(?:|\?|\d+|text|srt|subrip|vtt|(?:s_text\/)?(?:ass|ssa|utf8|webvtt))$/.test(
+    format,
+  );
 }
 
 /** The embedded text tracks announced in a pipeline message, if it describes the source. */

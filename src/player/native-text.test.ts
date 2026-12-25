@@ -1,5 +1,10 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { nativeText, nativeTracksOf, type LunaCall } from "./native-text";
+import {
+  maybeReadable,
+  nativeText,
+  nativeTracksOf,
+  type LunaCall,
+} from "./native-text";
 
 afterEach(() => vi.useRealTimers());
 
@@ -94,6 +99,30 @@ test("source info yields indexed tracks and blanks unknown languages", () => {
       sourceInfo: { programInfo: [{ subtitleTrackInfo: [] }] },
     }),
   ).toEqual([]);
+});
+
+test("the file is examined for text the TV names or leaves unnamed, never for images", () => {
+  const readable = (codec: string) =>
+    maybeReadable(
+      nativeTracksOf({
+        sourceInfo: { programInfo: [{ subtitleTrackInfo: [{ codec }] }] },
+      })![0],
+    );
+  for (const codec of [
+    "",
+    "text",
+    "ass",
+    "S_TEXT/SSA",
+    "srt",
+    "SubRip",
+    "S_TEXT/UTF8",
+    "vtt",
+    "WebVTT",
+    "S_TEXT/WEBVTT",
+  ])
+    expect(readable(codec), codec).toBe(true);
+  for (const codec of ["pgs", "S_HDMV/PGS", "bitmap", "mov_text", "ttml"])
+    expect(readable(codec), codec).toBe(false);
 });
 
 test("only the latest call reports, the panel is told, and a list-less stream can be retried", async () => {

@@ -31,7 +31,7 @@ import {
 } from "../player/tracks";
 import { mkvText, type MkvText } from "../player/mkv-text";
 import {
-  maybeAss,
+  maybeReadable,
   nativeText,
   type NativeText,
   type NativeTextTrack,
@@ -179,6 +179,8 @@ const copy = messages(
       `Sous-titres ${language} : disponibilité inconnue.`,
     stoppedToTv:
       "lecture par Sofaly arrêtée. L’affichage est rendu à la TV, qui peut omettre des répliques.",
+    stoppedToTvText:
+      "lecture par Sofaly arrêtée. L’affichage est rendu à la TV, sans décalage possible.",
     stoppedRead:
       "lecture par Sofaly arrêtée. Seules les répliques déjà lues s’affichent.",
     subtitlesOff: "Sous-titres désactivés",
@@ -279,6 +281,8 @@ const copy = messages(
       `${language} subtitles: availability unknown.`,
     stoppedToTv:
       "reading by Sofaly stopped. The TV now displays them and may skip lines.",
+    stoppedToTvText:
+      "reading by Sofaly stopped. The TV now displays them, without timing adjustment.",
     stoppedRead:
       "reading by Sofaly stopped. Only lines already read are shown.",
     subtitlesOff: "Subtitles off",
@@ -1926,14 +1930,14 @@ export function playback(
   }
 
   /**
-   * Whether this embedded track is, or may still turn out to be, ASS or SSA: the TV draws only
-   * some lines of these, so Sofaly reads them in the file and draws them all.
+   * Whether this embedded track is, or may still turn out to be, text that Sofaly reads in the
+   * file and draws itself. Images and other formats are for the TV.
    */
   function mayRead(track: NativeTextTrack) {
     return (
       !!reader &&
       !!native &&
-      maybeAss(track) &&
+      maybeReadable(track) &&
       reader.reads(native.tracks, track.index) !== false
     );
   }
@@ -1944,12 +1948,12 @@ export function playback(
       mayRead(track) &&
       (/(?:ass|ssa)$/.test(track.format ?? "") ||
         assTracks.has(track.index) ||
-        reader?.reads(native?.tracks ?? [], track.index) === true)
+        !!reader?.isAss(native?.tracks ?? [], track.index))
     );
   }
 
   /**
-   * Examines the file, then reads the track if it is ASS or SSA. The TV's text stays off from
+   * Examines the file, then reads the track if it is one for Sofaly. The TV's text stays off from
    * the start: on the C5, text already drawn stayed on screen after a confirmed request to turn
    * it off, until the next jump, and every line it drew appeared twice.
    */
@@ -1989,8 +1993,8 @@ export function playback(
   }
 
   /**
-   * Gives the TV a track that Sofaly does not read. ASS or SSA stays with Sofaly even once the
-   * reading has stopped, with the lines already read.
+   * Gives the TV a track that Sofaly does not read, or no longer reads. ASS or SSA stays with
+   * Sofaly even once the reading has stopped, with the lines already read.
    */
   function returnToTv() {
     if (
@@ -2018,7 +2022,11 @@ export function playback(
       subtitleLabel(choice, 0),
       () => chooseText(choice),
       (_signal, _confirm, reject) => reject(),
-      choice.kind === "native" ? copy().stoppedToTv : copy().stoppedRead,
+      choice.kind !== "native"
+        ? copy().stoppedRead
+        : reader?.reads(native?.tracks ?? [], choice.track.index)
+          ? copy().stoppedToTvText
+          : copy().stoppedToTv,
     );
   }
 

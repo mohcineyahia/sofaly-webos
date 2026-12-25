@@ -162,9 +162,11 @@ export interface Cue {
   text: string;
 }
 
-function cueText(text: string) {
+/** Keeps only the words of an SRT or WebVTT cue. Some SRT lines also carry ASS tags in braces. */
+export function cueText(text: string) {
   return text
-    .replace(/<[^>]*>/g, "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/<[^>]*>|\{\\[^}]*\}/g, "")
     .replace(/&(amp|lt|gt|nbsp|lrm|rlm);/g, (entity) => {
       switch (entity) {
         case "&amp;":

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { TextSources } from "../api/catalog";
-import { mkvFile, serveMkv } from "../player/mkv-fixture";
+import { mkvFile, serveMkv, track as mkvTrack } from "../player/mkv-fixture";
 import { type AudioTrack } from "../player/tracks";
 import { scopeKey } from "../store/account";
 import { saveLanguages, type Languages } from "../store/languages";
@@ -521,7 +521,7 @@ function stubPalm(
   hold = false,
   subtitleTrackInfo: Record<string, string>[] = [
     { language: "eng" },
-    { language: "fre", codec: "srt", private_title: "x" },
+    { language: "fre", codec: "pgs", private_title: "x" },
   ],
   accepts: (body: Record<string, unknown>) => boolean = () => true,
 ) {
@@ -565,7 +565,7 @@ const LOOK = [
   { mediaId: "_media", bgOpacity: 219 },
 ];
 
-test("embedded text hidden from the web falls back to the TV pipeline without offset", async () => {
+test("an embedded image track hidden from the web falls back to the TV pipeline without offset", async () => {
   const sent = stubPalm();
   const { press, video } = mounted([track("fr", "FR", true)], {
     audio: "fr",
@@ -632,7 +632,7 @@ test("embedded text hidden from the web falls back to the TV pipeline without of
   const panel = () => document.querySelector(".player-panel")?.textContent;
   expect(panel()).toContain("intégré (TV)");
   expect(panel()).toContain(
-    "natif pistes 2 [eng, fre/srt] champs language,codec +1 autres · texte TV activé · abonnement fermé · messages 1 · dernier setSubtitleEnable ok 0:10 · réapplications 1 · style TV [taille 0 ok, noir ok, fond 219 ok] · sauts non demandés 2",
+    "natif pistes 2 [eng, fre/pgs] champs language,codec +1 autres · texte TV activé · abonnement fermé · messages 1 · dernier setSubtitleEnable ok 0:10 · réapplications 1 · style TV [taille 0 ok, noir ok, fond 219 ok] · sauts non demandés 2",
   );
   expect(focused()).toBe("Français · intégré (TV)");
   const focusedButton = document.activeElement;
@@ -648,7 +648,7 @@ test("embedded text hidden from the web falls back to the TV pipeline without of
   expect(panel()).toContain("Sous-titres désactivés");
 });
 
-/** An MKV with a French ASS line every 4 s and English SRT, both only "text" for the TV. */
+/** An MKV with a French line every 4 s and English images, both only "text" for the TV. */
 async function playingAss(
   answer?: Parameters<typeof serveMkv>[1],
   rate?: number,
@@ -656,6 +656,7 @@ async function playingAss(
   accepts?: (body: Record<string, unknown>) => boolean,
   subtitles: Languages["subtitles"] = "fr",
   remember = false,
+  format: "ASS" | "SRT" = "ASS",
 ) {
   const sent = stubPalm(
     false,
@@ -674,8 +675,16 @@ async function playingAss(
     start: i * 4,
     text: `{\\an8}L${i}`,
     video: 200_000,
+    plain: format === "SRT",
   }));
-  const request = serveMkv(mkvFile(lines), answer, rate);
+  const request = serveMkv(
+    mkvFile(lines, [
+      mkvTrack(1, "S_HDMV/PGS", "eng"),
+      mkvTrack(2, format === "ASS" ? "S_TEXT/ASS" : "S_TEXT/UTF8", "fre"),
+    ]),
+    answer,
+    rate,
+  );
   const { video } = view;
   let frozen = false;
   setInterval(() => {
@@ -812,56 +821,68 @@ test("an MKV save failure updates the open subtitles panel without moving focus"
   expect(saved()?.subtitles?.language).toBe("fr");
 });
 
-test("Sofaly draws an ASS track without the TV's text ever being turned on", async () => {
-  const { caption, commands, panel, press, request, seeked, until, video } =
-    await playingAss();
-  await until(9);
-  expect(caption().textContent).toBe("L2");
-  await until(10.5);
-  expect(caption().hidden).toBe(true);
+test.each(["ASS", "SRT"] as const)(
+  "Sofaly draws an %s track without the TV's text ever being turned on",
+  async (format) => {
+    const { caption, commands, panel, press, request, seeked, until, video } =
+      await playingAss(
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        "fr",
+        false,
+        format,
+      );
+    await until(9);
+    expect(caption().textContent).toBe("L2");
+    await until(10.5);
+    expect(caption().hidden).toBe(true);
 
-  press("green");
-  expect(focused()).toBe("Français · intégré (Sofaly)");
-  expect(panel()).toContain("Anglais · intégré (TV)");
-  expect(panel()).not.toContain("Français · intégré (TV)");
-  expect(panel()).toMatch(/texte MKV ASS lu par Sofaly · .*lignes \d+\/200/);
-  expect(panel()).toContain("texte TV jamais activé");
-  const read = request.mock.calls.length;
-  press("ok");
-  await vi.advanceTimersByTimeAsync(2000);
-  expect(request).toHaveBeenCalledTimes(read);
-  press("back");
+    press("green");
+    expect(focused()).toBe("Français · intégré (Sofaly)");
+    expect(panel()).toContain("Anglais · intégré (TV)");
+    expect(panel()).not.toContain("Français · intégré (TV)");
+    expect(panel()).toContain(`texte MKV ${format} lu par Sofaly`);
+    expect(panel()).toMatch(/lignes \d+\/200/);
+    expect(panel()).toContain("texte TV jamais activé");
+    const read = request.mock.calls.length;
+    press("ok");
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(request).toHaveBeenCalledTimes(read);
+    press("back");
 
-  press("yellow");
-  for (let i = 0; i < 10; i++) press("right");
-  expect(panel()).toContain("+1,0 s");
-  await until(12.5);
-  expect(caption().hidden).toBe(true);
-  await until(13.25);
-  expect(caption().textContent).toBe("L3");
-  press("back");
+    press("yellow");
+    for (let i = 0; i < 10; i++) press("right");
+    expect(panel()).toContain("+1,0 s");
+    await until(12.5);
+    expect(caption().hidden).toBe(true);
+    await until(13.25);
+    expect(caption().textContent).toBe("L3");
+    press("back");
 
-  // A jump must not make the TV draw its own text.
-  press("down");
-  expect(document.activeElement?.getAttribute("aria-label")).toBe("Position");
-  press("right");
-  press("ok");
-  seeked(video.currentTime);
-  await vi.advanceTimersByTimeAsync(2500);
-  expect(caption().textContent).toBe("L6");
+    // A jump must not make the TV draw its own text.
+    press("down");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Position");
+    press("right");
+    press("ok");
+    seeked(video.currentTime);
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(caption().textContent).toBe("L6");
 
-  press("green");
-  press("up");
-  press("up");
-  expect(focused()).toBe("Désactiver");
-  press("ok");
-  await vi.advanceTimersByTimeAsync(0);
-  expect(caption().hidden).toBe(true);
-  const requests = request.mock.calls.length;
-  await vi.advanceTimersByTimeAsync(20_000);
-  expect(request).toHaveBeenCalledTimes(requests);
-  expect(commands()).toEqual([]);
-});
+    press("green");
+    press("up");
+    press("up");
+    expect(focused()).toBe("Désactiver");
+    press("ok");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(caption().hidden).toBe(true);
+    const requests = request.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(request).toHaveBeenCalledTimes(requests);
+    expect(commands()).toEqual([]);
+  },
+);
 
 test("controls, jumps, panels and a cut answer never hand an ASS track to the TV", async () => {
   // The first five minutes arrive in 77 s, so every step below happens while they do.
@@ -940,7 +961,7 @@ test("a track in another format goes to the TV once the file tells, and is not e
   expect(notice()).toBe("");
   press("green");
   expect(focused()).toBe("Anglais · intégré (TV)");
-  expect(panel()).toContain("SRT laissé à la TV");
+  expect(panel()).toContain("PGS laissé à la TV");
   expect(panel()).toContain("texte TV activé");
   // Choosing it again stays on the TV's path: nothing is turned off or requested.
   press("ok");
@@ -994,6 +1015,41 @@ test("after a refusal, an ASS track keeps the lines already read, never the TV's
   expect(focused()).toBe("Français · intégré (Sofaly)");
   expect(caption().textContent).toBe("L80");
   expect(commands()).toEqual([]);
+});
+
+test("after a refusal, an SRT track goes to the TV, and back to Sofaly on a press", async () => {
+  const { caption, commands, notice, panel, press, request, until } =
+    await playingAss(
+      (sent) => (sent === 4 ? new Response("no", { status: 403 }) : undefined),
+      undefined,
+      undefined,
+      undefined,
+      "fr",
+      false,
+      "SRT",
+    );
+  await until(5);
+  expect(caption().textContent).toBe("L1");
+  await until(238);
+  expect(commands()).toEqual([]);
+  await until(250);
+  expect(commands()).toEqual(SHOW_FR);
+  expect(notice()).toContain(
+    "Français · intégré (TV) : lecture par Sofaly arrêtée. L’affichage est rendu à la TV, sans décalage possible.",
+  );
+  // The lines Sofaly had read ahead must not show over the TV's.
+  await until(253);
+  expect(caption().hidden).toBe(true);
+  expect(request).toHaveBeenCalledTimes(4);
+
+  press("green");
+  expect(focused()).toBe("Réessayer");
+  press("ok");
+  await until(265);
+  expect(focused()).toBe("Français · intégré (Sofaly)");
+  expect(panel()).toContain("texte TV coupé");
+  expect(commands()).toEqual([...SHOW_FR, HIDE]);
+  expect(caption().textContent).toBe("L66");
 });
 
 test("a refusal before the format is known hands the track to the TV at once", async () => {
