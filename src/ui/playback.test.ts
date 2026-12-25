@@ -443,6 +443,24 @@ test("an older lookup from another player cannot overwrite a newer successor", a
   await vi.advanceTimersByTimeAsync(0);
   expect(next()?.next?.id).toBe("221");
 });
+test("a startup lookup answering late cannot overwrite a newer successor", async () => {
+  const library = fixture.app.library();
+  const fresh = await library.seriesDetails("2");
+  let answer: (details: typeof fresh) => void = () => {};
+  const lookup = vi
+    .spyOn(library, "seriesDetails")
+    .mockReturnValueOnce(new Promise((yes) => (answer = yes)));
+  const { app, seeked, watched } = seriesPlayback();
+  await vi.advanceTimersByTimeAsync(50);
+  expect(lookup).toHaveBeenCalledOnce();
+  seeked(115);
+  const next = () => readWatchEntry(app.storage, app.account!.scope, watched);
+  await vi.waitFor(() => expect(next()?.next?.id).toBe("221"));
+  // The stale startup answer would say the series ends after season 1.
+  answer({ ...fresh, seasons: fresh.seasons.filter((s) => s.number <= 1) });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(next()?.next?.id).toBe("221");
+});
 test("seeking back from the end and finishing again records the successor again", async () => {
   const { app, video, seeked, watched } = seriesPlayback();
   await vi.advanceTimersByTimeAsync(50);

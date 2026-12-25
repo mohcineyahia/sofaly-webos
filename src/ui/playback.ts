@@ -1230,11 +1230,13 @@ export function playback(
     origin: EpisodeOrigin,
     signal: AbortSignal,
   ) {
+    // A newer lookup for this episode, in any player, wins over this reply.
+    const generation = nextLookups.get(lookupKey(current)) ?? 0;
     const details = await app.library().seriesDetails(current.seriesId, signal);
     const found = nextEpisode(details, current, origin.seriesName);
     // Only a finished episode keeps a successor for Continue watching.
     if (readWatchEntry(app.storage, scope, current)?.watched)
-      recordNext(current, found);
+      recordNext(current, found, generation);
     if (found.kind !== "next") return { kind: found.kind } as const;
     const playable = episodePlayable(found.season, found.episode, origin);
     if (!playable) return { kind: "uncertain" } as const;
