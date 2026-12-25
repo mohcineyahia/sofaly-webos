@@ -50,7 +50,7 @@ windowsTest(
   "accepts existing tools only when their commands are usable and Node matches",
   () => {
     const result = setup(
-      `function winget { $global:LASTEXITCODE = -1978335189 }; function git.exe { "git version synthetic"; $global:LASTEXITCODE = 0 }; function node.exe { "v${pin}"; $global:LASTEXITCODE = 0 }; function gh.exe { "gh version synthetic"; $global:LASTEXITCODE = 0 }`,
+      `function winget { $global:LASTEXITCODE = -1978335189 }; function git.exe { "git version synthetic"; $global:LASTEXITCODE = 0 }; function node.exe { "v${pin}"; $global:LASTEXITCODE = 0 }; function gh.exe { "gh version synthetic"; "additional details"; $global:LASTEXITCODE = 0 }`,
     );
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("OpenJS.NodeJS is already available.");

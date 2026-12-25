@@ -26,10 +26,10 @@ foreach ($package in @(
       throw "winget reported no update for $($package.Id), but its command is not on PATH. Open a new PowerShell window and retry."
     }
     $versionOutput = @(& $command --version)
-    if ($LASTEXITCODE -ne 0 -or $versionOutput.Count -ne 1 -or -not $versionOutput[0]) {
+    if ($LASTEXITCODE -ne 0 -or $versionOutput.Count -lt 1 -or -not $versionOutput[0]) {
       throw "The installed $($package.Id) command could not be verified."
     }
-    if ($package.Version -and $versionOutput[0] -cne "v$($package.Version)") {
+    if ($package.Version -and ($versionOutput.Count -ne 1 -or $versionOutput[0] -cne "v$($package.Version)")) {
       throw "The installed Node.js version does not match .nvmrc. Install the pinned version and retry."
     }
     Write-Output "$($package.Id) is already available."
