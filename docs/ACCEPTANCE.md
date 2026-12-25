@@ -26,6 +26,7 @@ This document supplements [the Sofaly specification](SPEC.md). It consolidates t
 | Owner decision | M4.1: the TV pipeline omits lines of embedded ASS. For embedded ASS and SSA only, Sofaly reads the text from the MKV during playback and draws it itself as plain text, with the full D4 offset. SRT and other formats stay with the TV pipeline. One subtitle request at a time, never repeated automatically, except once after a `429` that names a short wait; the first refusal returns the track to the TV with a notice. |
 | Owner decision | M5 change to M4.1, after a TV retest: once a track is known to be ASS or SSA, the TV never draws it, even after the reading stops. The lines already read stay, with a notice that leads to Réessayer. This replaces the return to the TV above, except while the format is unknown. Confirmed on the C5 (CI 51662136302): about ten minutes of the failing series with jumps, controls and panels, `texte TV jamais activé`, and the reading never stopped. |
 | Owner decision | Second M5 change to M4.1, kept by the owner after the TV test: an answer cut on the way, after some of the text stretch has arrived, is continued with a new request at the usual pace, one request at a time. The third cut within a minute ends the reading. This relaxes "never repeated automatically" above; refusals are still never repeated. Checked only on PC with the fake server: no answer was cut or refused during the C5 test, so neither this continuation nor Réessayer has been seen on the C5. |
+| Owner decision | M6 change to M4.1, after a TV test (#166): the owner found SRT text drawn by the TV less sharp than Sofaly's. Sofaly now reads and draws embedded SRT and WebVTT too, under the same request rules, with the same look and offset. If the reading fails, these tracks go to the TV with a notice; ASS and SSA still never do. Text drawn by Sofaly also sits lower on the screen, and steps up while the controls are shown. |
 | Owner decision | The fixtures, measurement tolerances, defaults, remote mapping, catalog budgets, resume rules and delivery safeguards in sections 1-5 are acceptance criteria, not measurements. |
 | Assumed | The synthetic fixtures isolate each behavior. Success with them does not establish compatibility with personal titles or the provider. |
 | Unresolved | Actual runtime, remote events, media capabilities, provider contracts, device storage and supported renewal mechanism. Establish each separately under E2. |
@@ -48,7 +49,7 @@ An eligible external file must already be available for the same cut. Identify t
 | Embedded text is inaccessible or not adjustable, and a matching external file meets all agreed checks. | Pass via the external file only. Retain the embedded track's separate result. |
 | Neither route qualifies, or the evidence is insufficient. | No pass. Distinguish observed failure from an inconclusive measurement. |
 
-A subtitle pass never compensates for failed audio switching. A local renderer needs readable cue times and text and a way to suppress duplicate native display. It cannot extract hidden tracks by assumption: the only extraction authorized is the M4.1 reading of embedded ASS and SSA below. No third-party subtitle service, download integration or relay is authorized. A synthetic sidecar does not prove one exists for a personal title. The language-selection cases in L2 cannot replace the separate source checks in L1.
+A subtitle pass never compensates for failed audio switching. A local renderer needs readable cue times and text and a way to suppress duplicate native display. It cannot extract hidden tracks by assumption: the only extraction authorized is the reading of embedded text below (ASS and SSA in M4.1, SRT and WebVTT in M6). No third-party subtitle service, download integration or relay is authorized. A synthetic sidecar does not prove one exists for a personal title. The language-selection cases in L2 cannot replace the separate source checks in L1.
 
 **Embedded ASS and SSA (M4.1).** On the C5, play a title whose requested embedded track is ASS, and compare it with a player that shows every line. The verdict needs all of these:
 
@@ -62,7 +63,8 @@ A subtitle pass never compensates for failed audio switching. A local renderer n
 | Pause | No subtitle request while paused (checked on PC with the fake server). |
 | Refused or unexpected answer | Reading stops and no further request is sent by itself. The lines already read are still shown, the TV's text stays off (`texte TV jamais activé`), and the notice leads to Réessayer and Retour. |
 | Answer cut on the way | The lines go on, and `requêtes` in the diagnostic goes up by one. The video does not freeze when the reading continues. |
-| A title whose embedded track is SRT | `intégré (TV)` once its format is known, with every line shown. |
+| A title whose embedded track is SRT (M6) | The checks above pass with `intégré (Sofaly)` and `texte TV jamais activé`, the text is as sharp as on an ASS title, and the three sizes differ. After a refusal, the TV takes over with a notice. |
+| A title whose embedded track is PGS | `intégré (TV)` once its format is known, with every line shown. |
 
 A refusal that correctly stops the reading is a safe result, not a subtitle pass: the lines not read yet are missing until the viewer chooses Réessayer.
 
