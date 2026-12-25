@@ -8,10 +8,17 @@ updates:
     commit-message:
       prefix: "chore(deps)"
     groups:
-      npm-minor-patch:
+      npm-patch:
         applies-to: version-updates
         patterns: ["*"]
-        update-types: [minor, patch]
+        update-types: [patch]
+      npm-minor:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [minor]
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
 
   - package-ecosystem: github-actions
     directory: "/"
@@ -21,7 +28,14 @@ updates:
     commit-message:
       prefix: "ci(deps)"
     groups:
-      actions-minor-patch:
+      actions-patch:
         applies-to: version-updates
         patterns: ["*"]
-        update-types: [minor, patch]
+        update-types: [patch]
+      actions-minor:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [minor]
+      actions-security:
+        applies-to: security-updates
+        patterns: ["*"]
