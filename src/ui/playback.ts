@@ -1288,6 +1288,8 @@ export function playback(
     }
     const tracks = carriedTracks();
     if (scrub) cancelScrub();
+    // Settling the jump may have ended the episode, which hands over to the end card.
+    if (phase !== "ready") return;
     resumeAttempt++;
     video.pause();
     recordProgress(true);

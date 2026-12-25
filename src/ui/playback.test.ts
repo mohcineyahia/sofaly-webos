@@ -462,6 +462,24 @@ test("Back while Next episode checks returns to the paused episode", async () =>
   expect(focused()).toBe("Reprendre");
 });
 
+test("Next episode on an episode that ended under a pending jump leaves the end card alone", async () => {
+  const { app, video, screen, press } = seriesPlayback();
+  await vi.waitFor(() =>
+    expect(chromeButtons(screen)).toContain("Épisode suivant"),
+  );
+  press("ok");
+  press("down");
+  press("right");
+  video.currentTime = 120;
+  video.dispatchEvent(new Event("ended"));
+  press("up");
+  press("right");
+  expect(focused()).toBe("Épisode suivant");
+  press("ok");
+  expect(app.stack.top).toBe(screen);
+  await vi.waitFor(() => expect(playNotice()).toContain("Dans 10 s"));
+});
+
 test("the last episode has no Next episode button", async () => {
   const lookup = vi.spyOn(fixture.app.library(), "seriesDetails");
   const { screen } = seriesPlayback(2, 2);
