@@ -20,3 +20,11 @@ Sofaly can store account credentials in the TV's `localStorage`. This storage is
 not encrypted by Sofaly and is not a secret vault. Anyone with sufficient access
 to the device or its application data may be able to read those credentials.
 Stream URLs also contain credentials and must never be logged or shared.
+
+## Fuzzing
+
+OpenSSF Scorecard currently reports that no fuzzing integration was detected.
+This project is small, browser-only TypeScript/Vite software with no native
+parser exposed as a library. Fuzzing is therefore not applicable as a
+repository-maintenance requirement at this milestone. The alert remains visible
+and this limitation may be reconsidered in a later maintenance milestone.
