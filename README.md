@@ -109,6 +109,10 @@ The build also writes `dist/appinfo.json` with the version from `package.json`, 
 
 To install a CI package on the TV, follow [Install Sofaly on the TV](docs/INSTALL_ON_TV.md).
 
+## Releases
+
+Pushing a `vX.Y.Z` tag on `main` runs `.github/workflows/release.yml`. It stops unless the tag matches the `package.json` version and the commit is on `main`, then runs the same checks as CI, builds and verifies the package, attests its build provenance, and creates a GitHub Release with the `.ipk`, its `.sha256` file and notes generated from the merged pull requests. Running the workflow manually from `main` is a dry run: it builds, verifies and attests the package but never creates a release. `npm run install:release -- vX.Y.Z` installs a release on the TV after checking its SHA-256 and attestation; see [Install Sofaly on the TV](docs/INSTALL_ON_TV.md).
+
 ## Security
 
 Never commit real credentials, server URLs, TV IP addresses or passphrases. Stream URLs contain credentials: never log them and mask them in debug output. Tests and CI must use only the fake server.
