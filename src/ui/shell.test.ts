@@ -411,6 +411,10 @@ test("Continue watching leads to the detail, and progress shows on tiles, episod
     press("Enter");
     const rows = [...container.querySelectorAll(".detail-episodes .action")];
     expect(rows.map(fill)).toEqual(["100%", "25%"]);
+    expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual([
+      "Épisode 1 · Série A S1E1, vu",
+      "Épisode 2 · Série A S1E2, vu à 25 %",
+    ]);
     press("Escape");
     press("Escape");
     // Back from the detail lands on the tile that led to it.

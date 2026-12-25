@@ -198,20 +198,33 @@ export function readWatchHistory(storage: StorageLike, scope: string): History {
   return { entries: [], incomplete: true, writable: true };
 }
 
+/** Reads the history once and finds entries by exact identity, season and episode included. */
+export function watchEntries(storage: StorageLike, scope: string) {
+  const byKey = new Map(
+    readWatchHistory(storage, scope).entries.map((entry) => [
+      watchKey(entry),
+      entry,
+    ]),
+  );
+  return (item: WatchId) => {
+    const entry = byKey.get(watchKey(item));
+    if (
+      entry?.kind === "episode" &&
+      (item.kind !== "episode" ||
+        item.season !== entry.season ||
+        item.episode !== entry.episode)
+    )
+      return;
+    return entry;
+  };
+}
+
 export function readWatchEntry(
   storage: StorageLike,
   scope: string,
   item: WatchId,
 ) {
-  const key = watchKey(item);
-  return readWatchHistory(storage, scope).entries.find(
-    (entry) =>
-      watchKey(entry) === key &&
-      (entry.kind !== "episode" ||
-        (item.kind === "episode" &&
-          item.season === entry.season &&
-          item.episode === entry.episode)),
-  );
+  return watchEntries(storage, scope)(item);
 }
 
 /** Persists only canonical IDs, progress and timestamps, not playable or catalog objects. */

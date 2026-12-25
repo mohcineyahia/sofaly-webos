@@ -42,7 +42,8 @@ export function posterArt(title: Title, missing: MissingArt): HTMLElement {
     "error",
     () => {
       missing.add(address);
-      art.replaceChildren(placeholder());
+      // Only the image goes: a progress bar laid on the poster stays.
+      image.replaceWith(placeholder());
     },
     { once: true },
   );
