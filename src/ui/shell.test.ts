@@ -634,11 +634,15 @@ test("History retries a failed list, keeps Clear all for unavailable titles and 
         : load(kind, options),
     );
     press("ArrowLeft");
-    while (
-      (document.activeElement as HTMLElement | null)?.dataset.destination !==
-      "history"
-    )
-      press("ArrowDown");
+    for (let i = 0; i < 8; i++)
+      if (
+        (document.activeElement as HTMLElement | null)?.dataset.destination !==
+        "history"
+      )
+        press("ArrowDown");
+    expect(
+      (document.activeElement as HTMLElement | null)?.dataset.destination,
+    ).toBe("history");
     press("Enter");
     // Films arrived, Séries did not: its title waits for Retry with the others.
     await vi.waitFor(() => expect(label()).toBe("Réessayer"));
@@ -646,6 +650,8 @@ test("History retries a failed list, keeps Clear all for unavailable titles and 
     expect(caption()).toContain("2 titres indisponibles");
     vi.mocked(library.load).mockImplementation(load);
     press("Enter");
+    // The rows stay on screen while the list is read again.
+    expect(rows()).toEqual(["Films"]);
     await vi.waitFor(() => expect(rows()).toEqual(["Films", "Séries"]));
     expect(caption()).toContain("1 titre indisponible");
 
@@ -704,6 +710,58 @@ test("History retries a failed list, keeps Clear all for unavailable titles and 
     await fake.close();
   }
 });
+test("History can still be cleared when no list can be read", async () => {
+  const fake = await startFakeXtream();
+  try {
+    const storage = new MemoryStorage();
+    await replaceAccount(
+      storage,
+      { server: fake.origin, ...FAKE_ACCOUNTS.a },
+      { confirm: async () => true },
+    );
+    const container = document.createElement("div");
+    document.body.replaceChildren(container);
+    const { app } = startShell(container, {
+      version: "1.0.0",
+      buildMark: undefined,
+      storage,
+    });
+    const scope = app.account!.scope;
+    saveWatchProgress(
+      storage,
+      scope,
+      { kind: "movie", id: "15" },
+      { position: 40, duration: 120 },
+    );
+    const label = () => document.activeElement?.textContent;
+    await vi.waitFor(() =>
+      expect(container.querySelector(".home .home-row")).not.toBeNull(),
+    );
+    vi.spyOn(app.library(), "load").mockRejectedValue(
+      new XtreamError("timeout"),
+    );
+    press("ArrowLeft");
+    for (let i = 0; i < 8; i++)
+      if (
+        (document.activeElement as HTMLElement | null)?.dataset.destination !==
+        "history"
+      )
+        press("ArrowDown");
+    press("Enter");
+    await vi.waitFor(() => expect(label()).toBe("Réessayer"));
+    press("ArrowDown");
+    expect(label()).toBe("Tout effacer");
+    press("Enter");
+    press("ArrowRight");
+    press("Enter");
+    await vi.waitFor(() =>
+      expect(readWatchHistory(storage, scope).entries).toEqual([]),
+    );
+    expect(label()).toBe("Réessayer");
+  } finally {
+    await fake.close();
+  }
+});
 test("Favorites lists movies and series apart and follows a favorite removed in a detail", async () => {
   const fake = await startFakeXtream();
   try {
@@ -728,11 +786,15 @@ test("Favorites lists movies and series apart and follows a favorite removed in 
       document.activeElement?.querySelector(".tile-label")?.textContent;
     await vi.waitFor(() => expect(tile()).toBe("Titre commun"));
     press("ArrowLeft");
-    while (
-      (document.activeElement as HTMLElement | null)?.dataset.destination !==
-      "favorites"
-    )
-      expect(press("ArrowDown").defaultPrevented).toBe(true);
+    for (let i = 0; i < 8; i++)
+      if (
+        (document.activeElement as HTMLElement | null)?.dataset.destination !==
+        "favorites"
+      )
+        press("ArrowDown");
+    expect(
+      (document.activeElement as HTMLElement | null)?.dataset.destination,
+    ).toBe("favorites");
     press("Enter");
     await vi.waitFor(() => expect(tile()).toBe("Titre commun"));
     expect(container.querySelector(".personal h1")?.textContent).toBe(

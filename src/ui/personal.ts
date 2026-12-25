@@ -318,19 +318,33 @@ function personalScreen(app: App, options: PersonalOptions): Screen {
       .join(" ");
   }
 
-  async function load() {
+  /** Reads both lists; a retry keeps the rows on screen and waits in the notice. */
+  async function load(retrying = false) {
     loading?.abort();
     const request = new AbortController();
     loading = request;
-    problem = undefined;
-    status.set({ kind: "loading", message: text().loading, cancel: leave });
-    setLines([statusLine()]);
-    focusLine();
+    if (retrying) {
+      notice.set({
+        kind: "loading",
+        cancel: () => {
+          request.abort();
+          loading = undefined;
+          build();
+          focusLine();
+        },
+      });
+      notice.focus();
+    } else {
+      status.set({ kind: "loading", message: text().loading, cancel: leave });
+      setLines([statusLine()]);
+      focusLine();
+    }
     const results = await Promise.allSettled(
       KINDS.map((kind) => app.library().load(kind, { signal: request.signal })),
     );
     if (request.signal.aborted || app.account !== active) return;
     loading = undefined;
+    problem = undefined;
     for (const result of results) {
       if (result.status === "fulfilled")
         shelves[result.value.kind] = result.value;
@@ -341,17 +355,6 @@ function personalScreen(app: App, options: PersonalOptions): Screen {
         app.sessionRefused();
         return;
       } else problem = failureMessage(result.reason);
-    }
-    if (Object.keys(shelves).length === 0) {
-      status.set({
-        kind: "error",
-        message: problem ?? failureMessage(undefined),
-        retry: () => void load(),
-        leave,
-      });
-      setLines([statusLine()]);
-      focusLine();
-      return;
     }
     build();
     focusLine();
@@ -368,9 +371,15 @@ function personalScreen(app: App, options: PersonalOptions): Screen {
     const content = options.read(app, shelves);
     const next: Line[] = [];
     if (problem) {
-      // One list failed: its titles count as unavailable until Retry reads it again.
-      const retry = () => void load();
-      notice.set({ kind: "error", message: problem, retry, leave: retry });
+      // A list failed: its titles count as unavailable until Retry reads it again.
+      // Without any list, Return closes the screen; Clear all still works offline.
+      const retry = () => void load(true);
+      notice.set({
+        kind: "error",
+        message: problem,
+        retry,
+        leave: Object.keys(shelves).length > 0 ? retry : leave,
+      });
       next.push({
         key: "notice",
         element: noticeElement,
@@ -428,7 +437,7 @@ function personalScreen(app: App, options: PersonalOptions): Screen {
         move: () => false,
       });
     }
-    if (!next.some((item) => item.row || item.key === "clear")) {
+    if (!problem && !next.some((item) => item.row || item.key === "clear")) {
       status.set({ kind: "error", message: options.empty, leave });
       next.push(statusLine());
     }
