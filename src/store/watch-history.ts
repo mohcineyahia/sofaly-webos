@@ -16,12 +16,24 @@ export interface WatchSample {
   duration: number | null;
 }
 
+/** The episode after a finished one, as found in fresh series details. */
+export interface NextRef {
+  id: Ref;
+  season: number;
+  episode: number;
+}
+
 export type WatchEntry = WatchId & {
   /** Null for an item that has only just started, or has finished. */
   position: number | null;
   duration: number | null;
   watched: boolean;
   updatedAt: number;
+  /**
+   * For a finished episode only: its successor, or null at the confirmed end of the series.
+   * Undefined while unknown.
+   */
+  next?: NextRef | null;
 };
 
 const VERSION = 1;
@@ -89,6 +101,15 @@ function identity(data: Record<string, unknown>): WatchId | null {
   };
 }
 
+function nextRef(value: unknown): NextRef | null | undefined {
+  if (value === null) return null;
+  const data = object(value);
+  const id = data && toRef(data.id);
+  if (!data || id === null || !ordinal(data.season) || !ordinal(data.episode))
+    return undefined;
+  return { id, season: data.season, episode: data.episode };
+}
+
 function decode(value: unknown, version: number): WatchEntry | null {
   const data = object(value);
   const item = data && identity(data);
@@ -104,13 +125,18 @@ function decode(value: unknown, version: number): WatchEntry | null {
   const reachedEnd = position !== null && isWatched({ position, duration });
   if (version === VERSION && typeof data.watched !== "boolean") return null;
   const watched = reachedEnd || data.watched === true;
-  return {
+  const entry: WatchEntry = {
     ...item,
     position: !watched && position !== null && position >= 30 ? position : null,
     duration,
     updatedAt,
     watched,
   };
+  if (watched && item.kind === "episode") {
+    const next = nextRef(data.next);
+    if (next !== undefined) entry.next = next;
+  }
+  return entry;
 }
 
 interface History {
@@ -189,6 +215,8 @@ export function saveWatchProgress(
   const previous = readWatchHistory(storage, scope);
   if (!previous.writable) return false;
   const watched = ended || isWatched(sample);
+  const key = watchKey(item);
+  const old = previous.entries.find((saved) => watchKey(saved) === key);
   const entry = decode(
     {
       ...item,
@@ -196,22 +224,38 @@ export function saveWatchProgress(
       duration: sample.duration,
       watched,
       updatedAt,
+      // A finished episode keeps its known successor until it is looked up again.
+      next:
+        old?.watched &&
+        old.kind === "episode" &&
+        item.kind === "episode" &&
+        old.season === item.season &&
+        old.episode === item.episode
+          ? old.next
+          : undefined,
     },
     VERSION,
   );
   if (!entry) return false;
-  const key = watchKey(entry);
-  const old = previous.entries.find((saved) => watchKey(saved) === key);
   // Opening at zero or restarting briefly must not erase good progress.
   if (old && entry.position === null && !entry.watched) return true;
   const entries = [
     entry,
     ...previous.entries.filter((saved) => watchKey(saved) !== key),
   ].sort(newestFirst);
+  return write(storage, scope, previous.incomplete, entries);
+}
+
+function write(
+  storage: StorageLike,
+  scope: string,
+  incomplete: boolean,
+  entries: WatchEntry[],
+) {
   try {
     const value = JSON.stringify({
       version: VERSION,
-      incomplete: previous.incomplete || entries.length > LIMIT,
+      incomplete: incomplete || entries.length > LIMIT,
       entries: entries.slice(0, LIMIT),
     });
     const name = scopeKey(scope, historyName);
@@ -220,4 +264,25 @@ export function saveWatchProgress(
   } catch {
     return false;
   }
+}
+
+/**
+ * Records the successor of a finished episode without changing its place in the history.
+ * Does nothing once the episode is no longer recorded as finished.
+ */
+export function saveNextEpisode(
+  storage: StorageLike,
+  scope: string,
+  item: Extract<WatchId, { kind: "episode" }>,
+  next: NextRef | null,
+): boolean {
+  const previous = readWatchHistory(storage, scope);
+  if (!previous.writable) return false;
+  const entry = readWatchEntry(storage, scope, item);
+  if (entry?.kind !== "episode" || !entry.watched) return false;
+  const key = watchKey(entry);
+  const entries = previous.entries.map((saved) =>
+    watchKey(saved) === key ? { ...saved, next } : saved,
+  );
+  return write(storage, scope, previous.incomplete, entries);
 }

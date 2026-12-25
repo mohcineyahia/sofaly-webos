@@ -5,7 +5,9 @@ import {
   readWatchHistory,
   resumePoint,
   watchKey,
+  type NextRef,
   type WatchEntry,
+  type WatchSample,
 } from "../store/watch-history";
 import type { App } from "./app";
 import { episodePlayable } from "./episode";
@@ -54,7 +56,10 @@ async function movie(
 async function episode(
   app: App,
   title: Series,
-  watch: Extract<WatchEntry, { kind: "episode" }>,
+  watch: Pick<
+    Extract<WatchEntry, { kind: "episode" }>,
+    "id" | "season" | "episode"
+  >,
   signal: AbortSignal,
 ): Promise<Playable> {
   const details = await app.library().seriesDetails(title.id, signal);
@@ -76,6 +81,10 @@ async function episode(
   return playable;
 }
 
+type Found =
+  | { entry: WatchEntry; point: WatchSample }
+  | { entry: Extract<WatchEntry, { kind: "episode" }>; next: NextRef };
+
 export function continueWatching(
   app: App,
   shelves: Readonly<Partial<Record<Kind, Shelf<Kind>>>>,
@@ -83,9 +92,17 @@ export function continueWatching(
   const row: PersonalRow = { label: text().row, titles: [] };
   if (!app.account) return row;
   const { entries } = readWatchHistory(app.storage, app.account.scope);
-  const eligible = entries.flatMap((entry) => {
+  // A series shows once, at its most recent episode: resumed, or the next one after a
+  // finished episode. A finished last episode, or one with an unknown successor, hides it.
+  const claimed = new Set<string>();
+  const eligible = entries.flatMap((entry): Found[] => {
     const point = resumePoint(entry);
-    return point ? [{ entry, point }] : [];
+    if (entry.kind === "movie") return point ? [{ entry, point }] : [];
+    if (!point && !entry.watched) return [];
+    if (claimed.has(entry.seriesId)) return [];
+    claimed.add(entry.seriesId);
+    if (point) return [{ entry, point }];
+    return entry.next ? [{ entry, next: entry.next }] : [];
   });
   if (!eligible.length) return row;
   const movies = new Map(
@@ -95,8 +112,36 @@ export function continueWatching(
     shelves.series?.titles.items.map((item) => [item.id, item]),
   );
   let unavailable = 0;
-  for (const { entry, point } of eligible) {
-    const key = watchKey(entry);
+  for (const found of eligible) {
+    const { entry } = found;
+    // A series keeps its tile identity while it moves on to another episode.
+    const key =
+      entry.kind === "movie" ? watchKey(entry) : `series:${entry.seriesId}`;
+    if ("next" in found) {
+      const { seriesId } = found.entry;
+      const title = series.get(seriesId);
+      if (!title) {
+        unavailable++;
+        continue;
+      }
+      const next = found.next;
+      const note = text().note(next.season, next.episode);
+      row.titles.push({
+        kind: "series",
+        key,
+        title,
+        note,
+        open: () =>
+          resumeChoice(
+            app,
+            `${titleName(title)} · ${note}`,
+            undefined,
+            (signal) => episode(app, title, next, signal),
+          ),
+      });
+      continue;
+    }
+    const { point } = found;
     if (entry.kind === "movie") {
       const title = movies.get(entry.id);
       if (title && "extension" in title) {

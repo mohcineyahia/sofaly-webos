@@ -49,13 +49,16 @@ import {
   SAVE_INTERVAL,
   canResume,
   isWatched,
+  readWatchEntry,
   resumePoint,
+  saveNextEpisode,
   saveWatchProgress,
+  watchKey,
   type WatchId,
   type WatchEntry,
   type WatchSample,
 } from "../store/watch-history";
-import type { App } from "./app";
+import { PERSONAL_CHANGED, type App } from "./app";
 import { languageName, messages } from "./i18n";
 import { episodePlayable, type EpisodeOrigin } from "./episode";
 import { toKey } from "./keys";
@@ -427,6 +430,9 @@ function sameSubtitle(a: SubtitleChoice | null, b: SubtitleChoice | null) {
   return a === null && b === null;
 }
 
+/** The latest successor lookup per account and episode, shared by every player. */
+const nextLookups = new Map<string, number>();
+
 export function playback(
   app: App,
   item: Playable,
@@ -745,11 +751,83 @@ export function playback(
       ended,
     );
     checkpoint = confirmed;
+    if (saved && (ended || isWatched(confirmed))) rememberNext();
+    else if (saved && canResume(confirmed) && item.watch.kind === "episode") {
+      // Seeking back from the end: finishing again looks the successor up again.
+      nextLookedUp = false;
+      supersedeNext(item.watch);
+    }
     if ((saved && !historyNote) || (!saved && historyNote)) return;
     historyNote = saved ? "" : copy().progressNotSaved;
     updateNotice();
   }
 
+  let nextLookedUp = false;
+
+  function lookupKey(current: EpisodeId) {
+    return `${scope}|${watchKey(current)}`;
+  }
+
+  /** Invalidates every pending lookup for this episode, in any player. */
+  function supersedeNext(current: EpisodeId) {
+    const key = lookupKey(current);
+    const generation = (nextLookups.get(key) ?? 0) + 1;
+    nextLookups.set(key, generation);
+    return generation;
+  }
+
+  /** Records what fresh series details say follows this episode; uncertainty records nothing. */
+  function recordNext(
+    current: EpisodeId,
+    found: ReturnType<typeof nextEpisode>,
+    generation = supersedeNext(current),
+  ) {
+    if (
+      app.account !== active ||
+      nextLookups.get(lookupKey(current)) !== generation
+    )
+      return;
+    let saved = false;
+    if (found.kind === "none")
+      saved = saveNextEpisode(app.storage, scope, current, null);
+    else if (found.kind === "next" && found.episode.number !== null)
+      saved = saveNextEpisode(app.storage, scope, current, {
+        id: found.episode.id,
+        season: found.episode.season,
+        episode: found.episode.number,
+      });
+    // Home may already be back on screen without this episode's series.
+    if (saved) doc.dispatchEvent(new Event(PERSONAL_CHANGED));
+  }
+
+  /**
+   * Once an episode is finished, keeps its series in Continue watching on the episode after
+   * it. Only fresh series details count; the lookup outlives the player, not the account.
+   */
+  function rememberNext() {
+    const current = item.watch;
+    if (nextLookedUp || current?.kind !== "episode") return;
+    nextLookedUp = true;
+    const generation = supersedeNext(current);
+    void app
+      .library()
+      .seriesDetails(current.seriesId)
+      .then((details) =>
+        recordNext(
+          current,
+          nextEpisode(details, current, item.episodeOrigin?.seriesName ?? null),
+          generation,
+        ),
+      )
+      .catch((error: unknown) => {
+        if (app.account !== active) return;
+        if (error instanceof XtreamError && error.kind === "refused")
+          app.sessionRefused();
+        // A later completion, such as the natural end, may look again.
+        else if (nextLookups.get(lookupKey(current)) === generation)
+          nextLookedUp = false;
+      });
+  }
   function showOpening(
     text: string,
     buttons: HTMLButtonElement[],
@@ -1152,8 +1230,13 @@ export function playback(
     origin: EpisodeOrigin,
     signal: AbortSignal,
   ) {
+    // A newer lookup for this episode, in any player, wins over this reply.
+    const generation = nextLookups.get(lookupKey(current)) ?? 0;
     const details = await app.library().seriesDetails(current.seriesId, signal);
     const found = nextEpisode(details, current, origin.seriesName);
+    // Only a finished episode keeps a successor for Continue watching.
+    if (readWatchEntry(app.storage, scope, current)?.watched)
+      recordNext(current, found, generation);
     if (found.kind !== "next") return { kind: found.kind } as const;
     const playable = episodePlayable(found.season, found.episode, origin);
     if (!playable) return { kind: "uncertain" } as const;

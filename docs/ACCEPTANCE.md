@@ -330,7 +330,7 @@ Save only confirmed progress for the right identity, at most 15 s of normal medi
 
 | Entry | Actions and exit |
 | --- | --- |
-| Continue | Show eligible movies and exact episodes by recency and identify unavailable history separately. Select a valid item to reach R1. Back cancels the choice without playing. After playback, restore the originating entry by identity. If completion removed it, focus the same rank or the last survivor; if empty, focus Return. Never launch the neighbor. |
+| Continue | Show eligible movies and exact episodes by recency and identify unavailable history separately. Show each series once, at its most recent episode; after a finished episode, show the successor found in fresh series details, starting from 0, and remove the series only after its confirmed last episode. Select a valid item to reach R1. Back cancels the choice without playing. After playback, restore the originating entry by identity. If completion removed it, focus the same rank or the last survivor; if empty, focus Return. Never launch the neighbor. |
 | Favorites | From Play or the season strip, Up reaches the favorite action, OK toggles it and Down restores the prior control. A repeated add creates one entry. On return after removal in Favorites use the next surviving rank, then the preceding one; when empty, focus Return. |
 | Search | Use the remote keyboard, whose Clear all key empties the query at once, and match any part of local movie and series titles, ignoring case, accents and leading provider tags, with title starts first. Show coverage, stale results and empty results distinctly. Back from detail restores the result and position. Back closes an open keyboard first; leaving Search clears the query. Never persist it. |
 
