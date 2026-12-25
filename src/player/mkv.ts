@@ -20,6 +20,7 @@ const ID = {
   CODEC_ID: 0x86,
   LANGUAGE: 0x22b59c,
   LANGUAGE_BCP47: 0x22b59d,
+  FORCED: 0x55aa,
   ENCODINGS: 0x6d80,
   ENCODING: 0x6240,
   ENCODING_SCOPE: 0x5032,
@@ -75,6 +76,8 @@ export interface MkvTrack {
   /** A name from the closed list above, or "autre". */
   codec: string;
   language: string;
+  /** Whether the file marks it as holding only a few lines, such as translated signs. */
+  forced: boolean;
   /** How block contents are stored; `null` when this reader cannot undo it. */
   packing:
     { kind: "none" | "zlib" } | { kind: "prefix"; bytes: Uint8Array } | null;
@@ -196,6 +199,7 @@ function subtitleTracks(bytes: Uint8Array, tracks: Element) {
     let codec = "";
     let language = "eng"; // The format's own default when the field is missing.
     let precise = "";
+    let forced = false;
     let packing: MkvTrack["packing"] = { kind: "none" };
     for (const field of children(bytes, entry)) {
       if (field.id === ID.TRACK_NUMBER) number = uint(bytes, field);
@@ -203,6 +207,7 @@ function subtitleTracks(bytes: Uint8Array, tracks: Element) {
       else if (field.id === ID.CODEC_ID) codec = ascii(bytes, field);
       else if (field.id === ID.LANGUAGE) language = ascii(bytes, field);
       else if (field.id === ID.LANGUAGE_BCP47) precise = ascii(bytes, field);
+      else if (field.id === ID.FORCED) forced = uint(bytes, field) === 1;
       else if (field.id === ID.ENCODINGS) packing = packingOf(bytes, field);
     }
     if (type === SUBTITLE_TRACK)
@@ -210,6 +215,7 @@ function subtitleTracks(bytes: Uint8Array, tracks: Element) {
         number,
         codec: CODECS.get(codec) ?? "autre",
         language: precise || language,
+        forced,
         packing,
       });
   }

@@ -1203,7 +1203,13 @@ export function playback(
         audio && audioConfirmed(video, audio)
           ? audioIdentity(audio)
           : undefined,
-      subtitles: confirmedText,
+      // An MKV track Sofaly has not started reading yet is still the viewer's choice.
+      subtitles:
+        confirmedText !== undefined
+          ? confirmedText
+          : subtitles
+            ? subtitleIdentity(subtitles)
+            : wantedSubtitles,
     };
   }
 

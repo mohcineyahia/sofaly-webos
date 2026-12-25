@@ -69,7 +69,7 @@ try {
   $env:SOFALY_DIAG_USERNAME = Read-Host -MaskInput 'Username'
   $env:SOFALY_DIAG_PASSWORD = Read-Host -MaskInput 'Password'
   $env:SOFALY_DIAG_PREFIX = Read-Host -MaskInput 'Same title prefix as on TV'
-  npm run diag:catalog
+  npm.cmd run diag:catalog
 } finally {
   Remove-Item Env:SOFALY_DIAG_SERVER, Env:SOFALY_DIAG_USERNAME, Env:SOFALY_DIAG_PASSWORD, Env:SOFALY_DIAG_PREFIX -ErrorAction SilentlyContinue
 }
@@ -108,6 +108,10 @@ npm run package
 The build also writes `dist/appinfo.json` with the version from `package.json`, which must be three integers without leading zeros, and copies the launcher icons from `public/`. `npm run package` checks `dist/`, then packages a temporary copy with the pinned webOS CLI, without minification and in an isolated CLI profile. It verifies the archive against `dist/` byte for byte and copies the single `com.mohcineyahia.sofaly_<version>_all.ipk` into `ipk/`. It never rebuilds, never changes `dist/` and stops if `ipk/` is not empty. It prints the package's SHA-256; two packagings may or may not share a digest, so identify each package by its own.
 
 To install a CI package on the TV, follow [Install Sofaly on the TV](INSTALL_ON_TV.md).
+
+## Releases
+
+Pushing a `vX.Y.Z` tag on `main` runs `.github/workflows/release.yml`. It stops unless the tag matches the `package.json` version and the commit is on `main`, then runs the same checks as CI, builds and verifies the package, attests its build provenance, and creates a GitHub Release with the `.ipk`, its `.sha256` file and notes generated from the merged pull requests. Running the workflow manually from `main` is a dry run: it builds, verifies and attests the package but never creates a release. `npm run install:release -- vX.Y.Z` installs a release on the TV after checking its SHA-256 and attestation; see [Install Sofaly on the TV](INSTALL_ON_TV.md).
 
 ## Security
 

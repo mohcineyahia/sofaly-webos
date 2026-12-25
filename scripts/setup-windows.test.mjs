@@ -13,6 +13,8 @@ function setup(fakeWinget) {
     [
       "-NoProfile",
       "-NonInteractive",
+      "-ExecutionPolicy",
+      "Bypass",
       "-Command",
       `${fakeWinget}; . .\\scripts\\setup-windows.ps1`,
     ],
@@ -42,4 +44,23 @@ windowsTest("stops when an installer fails", () => {
   expect(result.status).not.toBe(0);
   expect(result.stdout.match(/CALL:/g)).toHaveLength(1);
   expect(result.stderr).toContain("winget failed for Git.Git");
+});
+
+windowsTest(
+  "accepts existing tools only when their commands are usable and Node matches",
+  () => {
+    const result = setup(
+      `function winget { $global:LASTEXITCODE = -1978335189 }; function git.exe { "git version synthetic"; $global:LASTEXITCODE = 0 }; function node.exe { "v${pin}"; $global:LASTEXITCODE = 0 }; function gh.exe { "gh version synthetic"; $global:LASTEXITCODE = 0 }`,
+    );
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("OpenJS.NodeJS is already available.");
+  },
+);
+
+windowsTest("rejects a different existing Node version", () => {
+  const result = setup(
+    'function winget { $global:LASTEXITCODE = -1978335189 }; function git.exe { "git version synthetic"; $global:LASTEXITCODE = 0 }; function node.exe { "v0.0.0"; $global:LASTEXITCODE = 0 }',
+  );
+  expect(result.status).not.toBe(0);
+  expect(result.stderr).toContain("does not match .nvmrc");
 });

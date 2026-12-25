@@ -21,7 +21,7 @@ Sofaly is intended for recent LG webOS TVs and has been tested on an LG C5. Othe
 6. Follow [Install a CI package](docs/INSTALL_ON_TV.md#3-install-a-ci-package). Today, use a verified artifact from a successful `main` CI run. The guide explains how to verify the archive and install and launch it.
 7. On the TV, open Sofaly and enter your service address, username and password. Use the remote to browse your movies and series. Credentials stored on the TV are not protected by a secret vault, so use a trusted personal device.
 
-**Future installation:** starting with v1.0.0, GitHub Releases are the intended package download path. This is not available yet; use the CI artifact process above until the release workflow and its instructions are published.
+**Future installation:** starting with v1.0.0, GitHub Releases are the intended package download path. No version is published yet; use the CI artifact process above. The [release installation guide](docs/INSTALL_ON_TV.md#install-a-github-release-instead) describes the planned verification.
 
 ## Keep Developer Mode active
 

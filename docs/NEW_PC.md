@@ -22,8 +22,8 @@ This guide uses Windows, PowerShell and winget. Docker is not required.
 4. From the repository root, run:
 
    ```powershell
-   npm ci
-   npm run doctor
+   npm.cmd ci
+   npm.cmd run doctor
    ```
 
    `npm ci` installs the locked project dependencies, including the webOS CLI. Doctor checks Node against both project pins, npm, Git, GitHub CLI and the local webOS CLI. It exits with an error when a required check fails.
@@ -34,7 +34,7 @@ This guide uses Windows, PowerShell and winget. Docker is not required.
 Connect the PC and TV to the same trusted Wi-Fi network. Follow [Developer Mode and pairing](INSTALL_ON_TV.md#1-turn-on-developer-mode), then check the connection from the repository root:
 
 ```powershell
-npm run doctor -- --tv
+npm.cmd run doctor -- --tv
 ```
 
 The optional TV check contacts the paired device using the `tv` alias, or `SOFALY_TV_DEVICE` if set as described in the pairing guide. It reports success or failure without printing the CLI's output. A failure does not prove that pairing was lost: check the TV, network, Developer Mode and pairing steps. Doctor does not verify playback or extend Developer Mode.
