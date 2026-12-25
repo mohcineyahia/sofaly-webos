@@ -1311,7 +1311,7 @@
           { n: 9, id: "M4.1", title: "Player fixes", state: "closed", open: 0, closed: 10, exit: "Yellow edge band, subtitles lost after a jump or after a minute, missing ASS lines. Checked on the C5 with the owner's server, except a jump on a TV-drawn track since the fix of #100." },
           { n: 6, id: "M5", title: "Redesign", state: "closed", open: 0, closed: 22, exit: "New interface validated by the owner on the C5 (CI 51662136302), with the embedded ASS rules kept. Réessayer and the continuation after a cut answer are checked only on PC." },
           { n: 7, id: "M6", title: "Comfort", state: "closed", open: 0, closed: 27, exit: "Favorites, history, resume, settings and next-episode flow. Owner C5 checks on 25 Dec 2026: French remains selected after Next episode (#180); ASS/SRT subtitle style, sizes and offset confirmed, plus SRT dialogue and jumps (#181). Diagnostic C1-C3 passed (#185); diagnostic C4-C5 and PGS remain untested. #96 fixture-only checks remain a post-v1 follow-up." },
-          { n: 8, id: "M7", title: "Maintenance", state: "closed", open: 0, closed: 6, exit: "Shipped: repository security scans and policy, CODEOWNERS and main protections, a versioned attested release pipeline and verified installer, in-app diagnostics and update notices, and user/new-PC setup guides. Developer Mode still requires manual extension; unattended renewal and a maintenance-free month are not claimed. Post-v1: export/import (#187), GitHub Apps access review (#190), parser fuzzing (#195), and patch-only Dependabot auto-merge pending a dedicated credential (#198)." },
+          { n: 8, id: "M7", title: "Maintenance", state: "closed", open: 0, closed: 6, exit: "Shipped: repository security scans and policy, CODEOWNERS and main protections, a versioned attested release pipeline and verified installer, in-app diagnostics and update notices, and user/new-PC setup guides. Deferred and unverified: unattended Developer Mode renewal and one maintenance-free month; Developer Mode still requires manual extension. Post-v1: export/import (#187), GitHub Apps access review (#190), parser fuzzing (#195), and patch-only Dependabot auto-merge pending a dedicated credential (#198)." },
         ],
 
         docs: [
@@ -1515,7 +1515,7 @@
         $("#facts").append(
           fact("On main today", DATA.today),
           fact("Milestones done", `${done} of ${DATA.milestones.length}`),
-          fact("Current focus", `${next.id} - ${next.title}`),
+          fact("Current focus", next ? `${next.id} - ${next.title}` : "No current focus"),
         );
         $("#snapshot").append(
           `Snapshot of main, ${DATA.snapshot.date}, commit `,

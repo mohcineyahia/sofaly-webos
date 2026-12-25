@@ -107,7 +107,7 @@ One subtitle look applies to every title and is kept per account on the TV (M6):
 | M4.1 — Player fixes | No yellow band at the screen edges, subtitles that return after a jump, and every line of embedded ASS and SSA (L1). |
 | M5 — Redesign | New visual design, left menu, Home rows, search posters and player controls, validated by the owner on the C5 and still smooth there. |
 | M6 — Comfort | Resume playback, favorites and automatic playback only for an eligible, unstarted next episode (R3). |
-| M7 — Maintenance | Demonstrate unattended Developer Mode renewal and, separately, one calendar month of use without owner maintenance (V2). |
+| M7 — Maintenance | Repository security, access and release controls plus operational documentation. The original V2 proofs—unattended Developer Mode renewal and one calendar month without owner maintenance—remain deferred and unverified. |
 
 M0 to M3 are complete. M2 provides the typed client in `src/api/`, the account and catalog cache store in `src/store/` and the fake server in `scripts/fake-xtream.mjs`. M3 provides the remote-driven screens in `src/ui/`: sign-in, Home, category strips and poster grids, details, seasons and episodes, and Account. M4 adds direct playback, Languages on Home, and a local search in each of Movies and Series that matches any part of a title and ignores leading provider tags. M4.1 adds the reading of embedded ASS and SSA. Both are closed on real playback on the C5; the checks not made there are listed in [TV capabilities](TV_CAPABILITIES.md) and [#96](https://github.com/mohcineyahia/sofaly-webos/issues/96).
 
