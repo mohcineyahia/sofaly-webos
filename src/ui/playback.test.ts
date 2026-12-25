@@ -657,12 +657,13 @@ async function playingAss(
   subtitles: Languages["subtitles"] = "fr",
   remember = false,
   format: "ASS" | "SRT" = "ASS",
+  tvFormat = "text",
 ) {
   const sent = stubPalm(
     false,
     [
       { language: "en", type: "text" },
-      { language: "fr", type: "text" },
+      { language: "fr", type: tvFormat },
     ],
     accepts,
   );
@@ -1052,15 +1053,29 @@ test("after a refusal, an SRT track goes to the TV, and back to Sofaly on a pres
   expect(caption().textContent).toBe("L66");
 });
 
-test("a refusal before the format is known hands the track to the TV at once", async () => {
-  const { commands, notice, request, until } = await playingAss(
-    () => new Response("no", { status: 403 }),
-  );
-  await until(8);
-  expect(request).toHaveBeenCalledOnce();
-  expect(commands()).toEqual(SHOW_FR);
-  expect(notice()).toContain("lecture par Sofaly arrêtée");
-});
+test.each([
+  ["text", "peut omettre des répliques"],
+  ["srt", "sans décalage possible"],
+])(
+  "a refusal before the file is examined hands a track the TV calls %s to the TV at once",
+  async (tvFormat, consequence) => {
+    const { commands, notice, request, until } = await playingAss(
+      () => new Response("no", { status: 403 }),
+      undefined,
+      undefined,
+      undefined,
+      "fr",
+      false,
+      "SRT",
+      tvFormat,
+    );
+    await until(8);
+    expect(request).toHaveBeenCalledOnce();
+    expect(commands()).toEqual(SHOW_FR);
+    expect(notice()).toContain("lecture par Sofaly arrêtée");
+    expect(notice()).toContain(consequence);
+  },
+);
 
 test("after the video stops, playback resumes without the TV's text or extra reading", async () => {
   const { commands, freeze, press, request, until } = await playingAss();

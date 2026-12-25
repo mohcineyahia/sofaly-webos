@@ -31,6 +31,7 @@ import {
 } from "../player/tracks";
 import { mkvText, type MkvText } from "../player/mkv-text";
 import {
+  isPlainText,
   maybeReadable,
   nativeText,
   type NativeText,
@@ -2017,6 +2018,11 @@ export function playback(
   }
 
   function tellStopped(choice: SubtitleChoice) {
+    // The file may not have said its format yet; the TV sometimes has.
+    const plain =
+      choice.kind === "native" &&
+      (reader?.reads(native?.tracks ?? [], choice.track.index) ??
+        isPlainText(choice.track));
     begin(
       "subtitles",
       subtitleLabel(choice, 0),
@@ -2024,7 +2030,7 @@ export function playback(
       (_signal, _confirm, reject) => reject(),
       choice.kind !== "native"
         ? copy().stoppedRead
-        : reader?.reads(native?.tracks ?? [], choice.track.index)
+        : plain
           ? copy().stoppedToTvText
           : copy().stoppedToTv,
     );

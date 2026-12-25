@@ -116,10 +116,16 @@ function formatOf(track: Record<string, unknown>) {
   return generic || code || (present ? "?" : "");
 }
 
+/** Whether the TV itself names the track as SRT or WebVTT. */
+export function isPlainText({ format = "" }: NativeTextTrack) {
+  return /^(?:srt|subrip|vtt|(?:s_text\/)?(?:utf8|webvtt))$/.test(format);
+}
+
 /** Whether the TV's description leaves room for text Sofaly reads; it often says only "text". */
-export function maybeReadable({ format = "" }: NativeTextTrack) {
-  return /^(?:|\?|\d+|text|srt|subrip|vtt|(?:s_text\/)?(?:ass|ssa|utf8|webvtt))$/.test(
-    format,
+export function maybeReadable(track: NativeTextTrack) {
+  return (
+    isPlainText(track) ||
+    /^(?:|\?|\d+|text|(?:s_text\/)?(?:ass|ssa))$/.test(track.format ?? "")
   );
 }
 
