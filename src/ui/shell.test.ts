@@ -5,7 +5,7 @@ import { FAKE_ACCOUNTS, startFakeXtream } from "../../scripts/fake-xtream.mjs";
 import { replaceAccount } from "../store/account";
 import { readFavorites, saveFavorite } from "../store/favorites";
 import { MemoryStorage } from "../store/memory-storage";
-import { saveWatchProgress } from "../store/watch-history";
+import { saveNextEpisode, saveWatchProgress } from "../store/watch-history";
 import { testLayer } from "./detail-fixture";
 import { deviceStorage, startShell } from "./shell";
 import { keyboard } from "./sign-in";
@@ -132,6 +132,96 @@ test("Continue watching opens the exact movie or episode on the fake server and 
     press("Enter");
     expect(container.textContent).not.toContain("Continuer à regarder");
     expect(tile()).toBe("Titre commun");
+  } finally {
+    await fake.close();
+  }
+});
+
+test("a finished episode keeps its series in Continue watching on the next episode, from 0", async () => {
+  const fake = await startFakeXtream();
+  try {
+    const storage = new MemoryStorage();
+    await replaceAccount(
+      storage,
+      { server: fake.origin, ...FAKE_ACCOUNTS.a },
+      { confirm: async () => true },
+    );
+    const container = document.createElement("div");
+    document.body.replaceChildren(container);
+    const { app } = startShell(container, {
+      version: "1.0.0",
+      buildMark: undefined,
+      storage,
+    });
+    const scope = app.account!.scope;
+    const episode = (season: number, number: number) =>
+      ({
+        kind: "episode",
+        id: `2${season}${number}`,
+        seriesId: "2",
+        season,
+        episode: number,
+      }) as const;
+    // An older resumable episode of the same series does not add a second tile.
+    saveWatchProgress(
+      storage,
+      scope,
+      episode(1, 1),
+      { position: 40, duration: 120 },
+      false,
+      1,
+    );
+    saveWatchProgress(
+      storage,
+      scope,
+      episode(1, 2),
+      { position: 118, duration: 120 },
+      false,
+      2,
+    );
+    saveNextEpisode(storage, scope, episode(1, 2), {
+      id: "221",
+      season: 2,
+      episode: 1,
+    });
+    const tile = () =>
+      document.activeElement?.querySelector(".tile-label")?.textContent;
+    const note = () =>
+      document.activeElement?.querySelector(".tile-note")?.textContent;
+    await vi.waitFor(() => expect(tile()).toBe("Série A"));
+    expect(note()).toBe("Saison 2 · Ép. 1");
+    expect(
+      container.querySelector(".home-row")?.querySelectorAll(".tile").length,
+    ).toBe(1);
+
+    press("Enter");
+    await vi.waitFor(() =>
+      expect(container.querySelector("video")?.getAttribute("src")).toMatch(
+        /\/221\.mkv$/,
+      ),
+    );
+    expect(container.querySelector(".dialog-message")).toBeNull();
+    saveWatchProgress(storage, scope, episode(2, 1), {
+      position: 50,
+      duration: 120,
+    });
+    press("Escape");
+    // Same tile identity: the series now resumes the episode it moved on to.
+    expect(tile()).toBe("Série A");
+    expect(note()).toBe("Saison 2 · Ép. 1");
+
+    saveWatchProgress(storage, scope, episode(2, 2), {
+      position: 120,
+      duration: 120,
+    });
+    saveNextEpisode(storage, scope, episode(2, 2), null);
+    press("Enter");
+    expect(document.activeElement?.textContent).toBe("Reprendre");
+    press("Escape");
+    // The emptied row hands focus to Return, as for any finished title.
+    expect(document.activeElement?.textContent).toBe("Retour");
+    press("Enter");
+    expect(container.textContent).not.toContain("Continuer à regarder");
   } finally {
     await fake.close();
   }

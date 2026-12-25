@@ -358,7 +358,7 @@ test("the last episode of the last nonempty season only offers Replay and Return
 test.each(["direct", "commit", "cancel"])(
   "an endpoint seek does not start the next episode (%s)",
   async (end) => {
-    const { app, seeked, video, press } = seriesPlayback();
+    const { app, seeked, video, press, watched } = seriesPlayback();
     await vi.advanceTimersByTimeAsync(50);
     const lookup = vi.spyOn(app.library(), "seriesDetails");
     seeked(120);
@@ -367,7 +367,31 @@ test.each(["direct", "commit", "cancel"])(
     if (end === "commit") await vi.advanceTimersByTimeAsync(600);
     if (end === "cancel") press("back");
     expect(focused()).toBe("Retour");
-    expect(lookup).not.toHaveBeenCalled();
+    // The only lookup records the successor for Continue watching; nothing is offered.
+    expect(lookup).toHaveBeenCalledOnce();
+    await vi.waitFor(() =>
+      expect(
+        readWatchEntry(app.storage, app.account!.scope, watched)?.next,
+      ).toEqual({ id: "221", season: 2, episode: 1 }),
+    );
+    expect(playNotice()).not.toContain("Épisode suivant");
+  },
+);
+
+test.each([
+  { season: 1, episode: 1, next: { id: "212", season: 1, episode: 2 } },
+  { season: 1, episode: 2, next: { id: "221", season: 2, episode: 1 } },
+  { season: 2, episode: 2, next: null },
+])(
+  "a finished S$season E$episode records its successor for Continue watching",
+  async ({ season, episode, next }) => {
+    const { app, video, watched } = seriesPlayback(season, episode);
+    await endEpisode(video);
+    await vi.waitFor(() =>
+      expect(
+        readWatchEntry(app.storage, app.account!.scope, watched)?.next,
+      ).toEqual(next),
+    );
   },
 );
 

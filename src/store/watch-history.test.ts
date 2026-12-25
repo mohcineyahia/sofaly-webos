@@ -5,6 +5,7 @@ import {
   readWatchEntry,
   readWatchHistory,
   resumePoint,
+  saveNextEpisode,
   saveWatchProgress,
   type WatchId,
 } from "./watch-history";
@@ -49,6 +50,58 @@ test("a new start and a short replay do not erase a point, but a confirmed end w
     watched: true,
   });
   expect(resumePoint(readWatchEntry(storage, SCOPE, item))).toBeUndefined();
+});
+
+test("a finished episode keeps its successor until it is resumable again", () => {
+  const storage = new MemoryStorage();
+  const episode = {
+    kind: "episode",
+    id: "011",
+    seriesId: "7",
+    season: 1,
+    episode: 1,
+  } as const;
+  const next = { id: "012", season: 1, episode: 2 };
+  saveWatchProgress(storage, SCOPE, episode, { position: 60, duration: 120 });
+  // Only a finished episode has a successor.
+  expect(saveNextEpisode(storage, SCOPE, episode, next)).toBe(false);
+  saveWatchProgress(
+    storage,
+    SCOPE,
+    episode,
+    { position: 115, duration: 120 },
+    false,
+    5,
+  );
+  expect(saveNextEpisode(storage, SCOPE, episode, next)).toBe(true);
+  expect(readWatchEntry(storage, SCOPE, episode)).toMatchObject({
+    next,
+    updatedAt: 5,
+  });
+  saveWatchProgress(
+    storage,
+    SCOPE,
+    episode,
+    { position: 0, duration: 120 },
+    true,
+  );
+  expect(readWatchEntry(storage, SCOPE, episode)?.next).toEqual(next);
+  expect(saveNextEpisode(storage, SCOPE, episode, null)).toBe(true);
+  expect(readWatchEntry(storage, SCOPE, episode)?.next).toBeNull();
+  saveWatchProgress(storage, SCOPE, episode, { position: 40, duration: 120 });
+  expect(readWatchEntry(storage, SCOPE, episode)).not.toHaveProperty("next");
+  // A malformed successor is ignored without discarding the record.
+  const raw = JSON.parse(storage.getItem(KEY)!);
+  raw.entries[0] = {
+    ...raw.entries[0],
+    position: 120,
+    watched: true,
+    next: { id: "012", season: -1, episode: 2 },
+  };
+  storage.setItem(KEY, JSON.stringify(raw));
+  const history = readWatchHistory(storage, SCOPE);
+  expect(history.incomplete).toBe(false);
+  expect(history.entries[0]).not.toHaveProperty("next");
 });
 
 test("records are isolated by account and kind; eviction keeps the newest 200 records", () => {

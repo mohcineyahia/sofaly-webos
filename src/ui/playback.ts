@@ -50,6 +50,7 @@ import {
   canResume,
   isWatched,
   resumePoint,
+  saveNextEpisode,
   saveWatchProgress,
   type WatchId,
   type WatchSample,
@@ -750,9 +751,41 @@ export function playback(
       ended,
     );
     checkpoint = confirmed;
+    if (saved && (ended || isWatched(confirmed))) rememberNext();
     if ((saved && !historyNote) || (!saved && historyNote)) return;
     historyNote = saved ? "" : copy().progressNotSaved;
     updateNotice();
+  }
+
+  let nextLookedUp = false;
+  /**
+   * Once an episode is finished, keeps its series in Continue watching on the episode after
+   * it. Only fresh series details count; the lookup outlives the player, not the account.
+   */
+  function rememberNext() {
+    const current = item.watch;
+    if (nextLookedUp || current?.kind !== "episode") return;
+    nextLookedUp = true;
+    void app
+      .library()
+      .seriesDetails(current.seriesId)
+      .then((details) => {
+        if (app.account !== active) return;
+        const found = nextEpisode(
+          details,
+          current,
+          item.episodeOrigin?.seriesName ?? null,
+        );
+        if (found.kind === "none")
+          saveNextEpisode(app.storage, scope, current, null);
+        else if (found.kind === "next" && found.episode.number !== null)
+          saveNextEpisode(app.storage, scope, current, {
+            id: found.episode.id,
+            season: found.episode.season,
+            episode: found.episode.number,
+          });
+      })
+      .catch(() => {});
   }
 
   function showOpening(

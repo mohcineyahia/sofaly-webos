@@ -48,7 +48,8 @@ const text = messages(
 export function resumeChoice(
   app: App,
   title: string,
-  point: WatchSample,
+  /** Without a saved point, the title is checked and starts from the beginning at once. */
+  point: WatchSample | undefined,
   load: (signal: AbortSignal) => Promise<Playable>,
 ): Screen {
   const active = app.account;
@@ -75,11 +76,17 @@ export function resumeChoice(
   const focus = new FocusList([]);
   followFocus(actions, () => focus);
   let pending: AbortController | undefined;
+  let started = false;
   const leave = () => app.stack.dismiss(screen);
   const screen: Screen = {
     element,
     overlay: true,
-    show: () => focus.focus(),
+    show() {
+      if (!point && !started) {
+        started = true;
+        void start();
+      } else focus.focus();
+    },
     handleKey(key) {
       if (key === "left" || key === "right")
         return focus.move(key === "left" ? -1 : 1);
@@ -129,9 +136,10 @@ export function resumeChoice(
     }
   }
 
-  show(text().saved(runtime(Math.floor(point.position))), [
-    action(text().resume, () => void start(point)),
-    action(text().restart, () => void start()),
-  ]);
+  if (point)
+    show(text().saved(runtime(Math.floor(point.position))), [
+      action(text().resume, () => void start(point)),
+      action(text().restart, () => void start()),
+    ]);
   return screen;
 }
