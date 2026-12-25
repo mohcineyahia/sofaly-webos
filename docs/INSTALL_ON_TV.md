@@ -2,7 +2,7 @@
 
 This guide installs a verified Sofaly package on an LG webOS TV in Developer Mode. It uses placeholders only. Never write a real TV address, passphrase, key, device list or raw command output into the repository, an issue, a pull request, a log or the project Library.
 
-> **Status:** these TV steps follow LG's documentation and the pinned CLI. They have only been checked without a TV (simulated CLI, unregistered device, synthetic archives). They have not yet been run on a real TV.
+> **Status:** on 25 December 2026, the owner installed and launched release v1.0.0 on an LG C5 using the documented release path, with step-by-step guidance and no uninstall. The account remained available and one video started. This does not establish an unassisted installation or validate every step in this guide.
 
 ## Before you start
 
@@ -12,7 +12,7 @@ This guide installs a verified Sofaly package on an LG webOS TV in Developer Mod
 - **PowerShell placeholders:** commands below are for PowerShell. Keep every `<PLACEHOLDER>` inside double quotes (PowerShell reserves `<`). Replace it with your value, which may contain spaces.
 - **Pasting blocks:** paste each block in step 3 whole. Each block is a single command that stops at the first failed check with `Stop: …` and does nothing after it.
 
-**Already paired?** If this PC was paired before and the Developer Mode app still shows time remaining, skip steps 1 and 2 and go to step 3. A later TV error or `running: unknown` does not by itself mean that the pairing is lost. Stop, check the Developer Mode app and the connection (step 2, item 3), then decide.
+**Already paired?** If this PC was paired before and the Developer Mode app still shows time remaining, skip steps 1 and 2 and go to [release installation](#install-a-github-release-instead), or step 3 for a CI test build. A later TV error or `running: unknown` does not by itself mean that the pairing is lost. Stop, check the Developer Mode app and the connection (step 2, item 3), then decide.
 
 ## 1. Turn on Developer Mode
 
@@ -54,7 +54,7 @@ $env:SOFALY_TV_DEVICE = "<DEVICE_ALIAS>"
 
 ## 3. Install a CI package
 
-Install only the package from a verified CI run. Never rebuild it or substitute a local build.
+For test builds, install only the package from a verified CI run. Never rebuild it or substitute a local build. For normal installation, use a [GitHub Release](#install-a-github-release-instead).
 
 **Prerequisite:** a clean copy of this repository, already at the exact push SHA, where `npm ci` has already been run. `npm ci` installs exactly the locked versions, including the webOS CLI. Run every block from the repository root, in the same PowerShell window. This guide never changes branches or installs dependencies.
 
@@ -161,7 +161,7 @@ The script checks the package and the digest you give it; it does not prove wher
 
 ### Install a GitHub Release instead
 
-Once versions are published as [GitHub Releases](https://github.com/mohcineyahia/sofaly-webos/releases), one command replaces steps 1, 3 and 4. It needs the [GitHub CLI](https://cli.github.com/) signed in (`gh auth status`) and, as above, a clean copy of this repository where `npm ci` has been run:
+Choose a published version from [GitHub Releases](https://github.com/mohcineyahia/sofaly-webos/releases). One command replaces steps 1, 3 and 4. It needs the [GitHub CLI](https://cli.github.com/) signed in (`gh auth status`) and, as above, a clean copy of this repository where `npm ci` has been run:
 
 ```powershell
 . {
@@ -173,13 +173,13 @@ Once versions are published as [GitHub Releases](https://github.com/mohcineyahia
 }
 ```
 
-It downloads the release's `.ipk` and its `.sha256` file into a new `delivery\v<VERSION>-…` folder and checks that the package matches that SHA-256. It then runs `gh attestation verify`, which proves the package was built by this repository's release workflow for that exact tag on a GitHub-hosted runner. Only then does it install through the same path as `install:tv` (step 4) and print `download: ok`, `sha256: ok`, `attestation: ok`, then the TV steps. If any check fails it stops before contacting the TV. It must end with `release install: ok`; then launch and check the first screen with the step 5 block in the same PowerShell window. To roll back, install the previous release the same way.
+It downloads the release's `.ipk` and its `.sha256` file into a new `delivery\v<VERSION>-…` folder and checks that the package matches that SHA-256. It then runs `gh attestation verify`, which proves the package was built by this repository's release workflow for that exact tag on a GitHub-hosted runner. Only then does it install through the same path as `install:tv` (step 4) and print `download: ok`, `sha256: ok`, `attestation: ok`, then the TV steps. If any check fails it stops before contacting the TV. It must end with `release install: ok`; then launch with the step 5 block in the same PowerShell window and check the visible version on the TV. A matching version alone does not establish the identity of the installed build. To roll back, install the previous release the same way.
 
 ## 4. Keep Developer Mode active
 
 The Developer Mode session is time-limited. While time remains and the TV is online, open the Developer Mode app and press **EXTEND**. A session that has run out cannot be extended.
 
-According to LG, Developer Mode is turned off at the next reboot after the remaining time runs out, and also after ten reboots without a network connection. Turning it off uninstalls the Developer Mode apps, including Sofaly. To recover, turn Developer Mode on again, check the pairing (step 2) and reinstall a verified package (step 3).
+According to LG, Developer Mode is turned off at the next reboot after the remaining time runs out, and also after ten reboots without a network connection. Turning it off uninstalls the Developer Mode apps, including Sofaly. To recover, turn Developer Mode on again, check the pairing (step 2) and reinstall a [verified release](#install-a-github-release-instead).
 
 ## 5. Run the capability probe
 

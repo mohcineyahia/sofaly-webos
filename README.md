@@ -9,7 +9,7 @@ Sofaly is intended for recent LG webOS TVs and has been tested on an LG C5. Othe
 - An LG account with access to the LG Developer site and the Developer Mode app.
 - A compatible TV and a Windows PC on the same trusted Wi-Fi network.
 - Your own Xtream-compatible service and its sign-in details. Sofaly does not provide content or a subscription.
-- A GitHub account with access to this repository and its Actions artifacts.
+- A GitHub account signed in to the GitHub CLI. Access to Actions artifacts is needed only for CI test builds.
 
 ## Set up the TV and PC
 
@@ -18,10 +18,8 @@ Sofaly is intended for recent LG webOS TVs and has been tested on an LG C5. Othe
 3. Connect the TV and PC to the same trusted Wi-Fi network. Keep the TV on and online for pairing and installation.
 4. On the PC, follow the [new-PC setup guide](docs/NEW_PC.md) to install the tools and project dependencies.
 5. Follow [Pair the PC once](docs/INSTALL_ON_TV.md#2-pair-the-pc-once). Enter the TV address and passphrase only when prompted locally; do not share them.
-6. Follow [Install a CI package](docs/INSTALL_ON_TV.md#3-install-a-ci-package). Today, use a verified artifact from a successful `main` CI run. The guide explains how to verify the archive and install and launch it.
+6. Choose a version from [GitHub Releases](https://github.com/mohcineyahia/sofaly-webos/releases), then follow the [release installation guide](docs/INSTALL_ON_TV.md#install-a-github-release-instead) to verify, install and launch it. CI artifacts are for test builds.
 7. On the TV, open Sofaly and enter your service address, username and password. Use the remote to browse your movies and series. Credentials stored on the TV are not protected by a secret vault, so use a trusted personal device.
-
-**Future installation:** starting with v1.0.0, GitHub Releases are the intended package download path. No version is published yet; use the CI artifact process above. The [release installation guide](docs/INSTALL_ON_TV.md#install-a-github-release-instead) describes the planned verification.
 
 ## Keep Developer Mode active
 
