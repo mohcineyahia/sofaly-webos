@@ -2,7 +2,7 @@ import { messages } from "./i18n";
 import type { Category, Ref } from "../api/catalog";
 import { XtreamError } from "../api/errors";
 import type { Kind, Shelf } from "../store/library";
-import { versionLabel, type App } from "./app";
+import { PERSONAL_CHANGED, versionLabel, type App } from "./app";
 import type { Key } from "./keys";
 import { brandTitle } from "./logo";
 import { nameContent } from "./names";
@@ -276,6 +276,15 @@ export function home(app: App, options: HomeOptions = {}): Screen {
     }
   });
 
+  const onPersonalChanged = () => {
+    if (!options.personal || !app.stack.isTop(screen)) return;
+    if (Object.keys(shelves).length === 0) return;
+    build();
+    if (zone === "menu") rail.focus();
+    else focusLine();
+  };
+  element.ownerDocument.addEventListener(PERSONAL_CHANGED, onPersonalChanged);
+
   const screen: Screen = {
     element,
     show() {
@@ -304,6 +313,10 @@ export function home(app: App, options: HomeOptions = {}): Screen {
     dispose() {
       loading?.abort();
       clearTimeout(settling);
+      element.ownerDocument.removeEventListener(
+        PERSONAL_CHANGED,
+        onPersonalChanged,
+      );
     },
   };
 

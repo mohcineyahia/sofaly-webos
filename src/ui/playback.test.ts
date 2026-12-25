@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { TextSources } from "../api/catalog";
+import { XtreamError } from "../api/errors";
 import { mkvFile, serveMkv } from "../player/mkv-fixture";
 import { type AudioTrack } from "../player/tracks";
 import { scopeKey } from "../store/account";
@@ -11,6 +12,7 @@ import {
   saveWatchProgress,
   type WatchSample,
 } from "../store/watch-history";
+import { PERSONAL_CHANGED } from "./app";
 import { detailFixture, testLayer } from "./detail-fixture";
 import { setLocale } from "./i18n";
 import { seriesDetail } from "./series";
@@ -377,6 +379,37 @@ test.each(["direct", "commit", "cancel"])(
     expect(playNotice()).not.toContain("Épisode suivant");
   },
 );
+
+test("a refusal while looking up the successor ends the session", async () => {
+  const { app, seeked } = seriesPlayback();
+  await vi.advanceTimersByTimeAsync(50);
+  vi.spyOn(app.library(), "seriesDetails").mockRejectedValue(
+    new XtreamError("refused"),
+  );
+  const refused = vi.spyOn(app, "sessionRefused").mockImplementation(() => {});
+  seeked(120);
+  await vi.waitFor(() => expect(refused).toHaveBeenCalledOnce());
+});
+
+test("seeking back from the end and finishing again records the successor again", async () => {
+  const { app, video, seeked, watched } = seriesPlayback();
+  await vi.advanceTimersByTimeAsync(50);
+  const next = () => readWatchEntry(app.storage, app.account!.scope, watched);
+  const changed = vi.fn();
+  document.addEventListener(PERSONAL_CHANGED, changed);
+  try {
+    seeked(115);
+    await vi.waitFor(() => expect(next()?.next?.id).toBe("221"));
+    expect(changed).toHaveBeenCalledOnce();
+    seeked(40);
+    expect(next()?.next).toBeUndefined();
+    await endEpisode(video);
+    await vi.waitFor(() => expect(next()?.next?.id).toBe("221"));
+    expect(changed).toHaveBeenCalledTimes(2);
+  } finally {
+    document.removeEventListener(PERSONAL_CHANGED, changed);
+  }
+});
 
 test.each([
   { season: 1, episode: 1, next: { id: "212", season: 1, episode: 2 } },

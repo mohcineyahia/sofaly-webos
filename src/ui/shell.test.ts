@@ -7,6 +7,7 @@ import { readFavorites, saveFavorite } from "../store/favorites";
 import { MemoryStorage } from "../store/memory-storage";
 import { saveNextEpisode, saveWatchProgress } from "../store/watch-history";
 import { testLayer } from "./detail-fixture";
+import { PERSONAL_CHANGED } from "./app";
 import { deviceStorage, startShell } from "./shell";
 import { keyboard } from "./sign-in";
 
@@ -222,6 +223,99 @@ test("a finished episode keeps its series in Continue watching on the next episo
     expect(document.activeElement?.textContent).toBe("Retour");
     press("Enter");
     expect(container.textContent).not.toContain("Continuer à regarder");
+  } finally {
+    await fake.close();
+  }
+});
+
+test("Home follows a series whose tile moves on, and shows a successor recorded after Home returned", async () => {
+  const fake = await startFakeXtream();
+  try {
+    const storage = new MemoryStorage();
+    await replaceAccount(
+      storage,
+      { server: fake.origin, ...FAKE_ACCOUNTS.a },
+      { confirm: async () => true },
+    );
+    const container = document.createElement("div");
+    document.body.replaceChildren(container);
+    const { app } = startShell(container, {
+      version: "1.0.0",
+      buildMark: undefined,
+      storage,
+    });
+    const scope = app.account!.scope;
+    const first = {
+      kind: "episode",
+      id: "211",
+      seriesId: "2",
+      season: 1,
+      episode: 1,
+    } as const;
+    saveWatchProgress(
+      storage,
+      scope,
+      first,
+      { position: 40, duration: 120 },
+      false,
+      1,
+    );
+    saveWatchProgress(
+      storage,
+      scope,
+      { kind: "movie", id: "15" },
+      { position: 40, duration: 120 },
+      false,
+      2,
+    );
+    const tile = () =>
+      document.activeElement?.querySelector(".tile-label")?.textContent;
+    const note = () =>
+      document.activeElement?.querySelector(".tile-note")?.textContent;
+    await vi.waitFor(() => expect(tile()).toBe("Titre commun"));
+    press("ArrowRight");
+    expect(tile()).toBe("Série A");
+    press("Enter");
+    press("Enter");
+    await vi.waitFor(() =>
+      expect(container.querySelector("video")?.getAttribute("src")).toMatch(
+        /\/211\.mkv$/,
+      ),
+    );
+    // Finished with a known successor: the series moves to the front and keeps the focus.
+    saveWatchProgress(storage, scope, first, { position: 120, duration: 120 });
+    saveNextEpisode(storage, scope, first, {
+      id: "212",
+      season: 1,
+      episode: 2,
+    });
+    press("Escape");
+    expect(tile()).toBe("Série A");
+    expect(note()).toBe("Saison 1 · Ép. 2");
+
+    // Finished before its successor is known: Home returns without the series.
+    press("Enter");
+    await vi.waitFor(() =>
+      expect(container.querySelector("video")?.getAttribute("src")).toMatch(
+        /\/212\.mkv$/,
+      ),
+    );
+    const second = { ...first, id: "212", episode: 2 } as const;
+    saveWatchProgress(storage, scope, second, { position: 120, duration: 120 });
+    press("Escape");
+    expect(tile()).toBe("Titre commun");
+    expect(container.textContent).not.toContain("Ép. 1");
+
+    saveNextEpisode(storage, scope, second, {
+      id: "221",
+      season: 2,
+      episode: 1,
+    });
+    document.dispatchEvent(new Event(PERSONAL_CHANGED));
+    expect(tile()).toBe("Titre commun");
+    press("ArrowLeft");
+    expect(tile()).toBe("Série A");
+    expect(note()).toBe("Saison 2 · Ép. 1");
   } finally {
     await fake.close();
   }

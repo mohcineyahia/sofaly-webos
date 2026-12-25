@@ -55,7 +55,7 @@ import {
   type WatchId,
   type WatchSample,
 } from "../store/watch-history";
-import type { App } from "./app";
+import { PERSONAL_CHANGED, type App } from "./app";
 import { languageName, messages } from "./i18n";
 import { episodePlayable, type EpisodeOrigin } from "./episode";
 import { toKey } from "./keys";
@@ -752,12 +752,19 @@ export function playback(
     );
     checkpoint = confirmed;
     if (saved && (ended || isWatched(confirmed))) rememberNext();
+    else if (saved && canResume(confirmed)) {
+      // Seeking back from the end: finishing again looks the successor up again.
+      nextLookedUp = false;
+      nextLookup++;
+    }
     if ((saved && !historyNote) || (!saved && historyNote)) return;
     historyNote = saved ? "" : copy().progressNotSaved;
     updateNotice();
   }
 
   let nextLookedUp = false;
+  // Bumped when the episode becomes resumable again, which drops an older lookup's answer.
+  let nextLookup = 0;
   /**
    * Once an episode is finished, keeps its series in Continue watching on the episode after
    * it. Only fresh series details count; the lookup outlives the player, not the account.
@@ -766,26 +773,34 @@ export function playback(
     const current = item.watch;
     if (nextLookedUp || current?.kind !== "episode") return;
     nextLookedUp = true;
+    const lookup = ++nextLookup;
+    const valid = () => lookup === nextLookup && app.account === active;
+    let saved = false;
     void app
       .library()
       .seriesDetails(current.seriesId)
       .then((details) => {
-        if (app.account !== active) return;
+        if (!valid()) return;
         const found = nextEpisode(
           details,
           current,
           item.episodeOrigin?.seriesName ?? null,
         );
         if (found.kind === "none")
-          saveNextEpisode(app.storage, scope, current, null);
+          saved = saveNextEpisode(app.storage, scope, current, null);
         else if (found.kind === "next" && found.episode.number !== null)
-          saveNextEpisode(app.storage, scope, current, {
+          saved = saveNextEpisode(app.storage, scope, current, {
             id: found.episode.id,
             season: found.episode.season,
             episode: found.episode.number,
           });
+        // Home may already be back on screen without this episode's series.
+        if (saved) doc.dispatchEvent(new Event(PERSONAL_CHANGED));
       })
-      .catch(() => {});
+      .catch((error: unknown) => {
+        if (valid() && error instanceof XtreamError && error.kind === "refused")
+          app.sessionRefused();
+      });
   }
 
   function showOpening(

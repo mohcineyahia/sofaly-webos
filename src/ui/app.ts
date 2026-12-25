@@ -3,6 +3,9 @@ import type { Library } from "../store/library";
 import type { SignedOutOptions } from "./signed-out";
 import type { ScreenStack } from "./stack";
 
+/** Dispatched on the document when stored personal rows change while Home may be on screen. */
+export const PERSONAL_CHANGED = "sofaly:personal-changed";
+
 /** What every screen may use. Screens are created by functions taking this context. */
 export interface App {
   readonly stack: ScreenStack;

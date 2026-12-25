@@ -114,7 +114,9 @@ export function continueWatching(
   let unavailable = 0;
   for (const found of eligible) {
     const { entry } = found;
-    const key = watchKey(entry);
+    // A series keeps its tile identity while it moves on to another episode.
+    const key =
+      entry.kind === "movie" ? watchKey(entry) : `series:${entry.seriesId}`;
     if ("next" in found) {
       const { seriesId } = found.entry;
       const title = series.get(seriesId);
@@ -126,7 +128,7 @@ export function continueWatching(
       const note = text().note(next.season, next.episode);
       row.titles.push({
         kind: "series",
-        key: watchKey({ kind: "episode", seriesId, ...next }),
+        key,
         title,
         note,
         open: () =>
