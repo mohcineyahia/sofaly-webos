@@ -104,7 +104,7 @@ test("a whole episode takes a few spaced requests, one at a time", async () => {
     if (request.mock.calls.findIndex((call) => call[1] === init) > 1) last = to;
   }
   expect(reader.detail).toMatch(
-    /^ASS lu par Sofaly · fichier \[SRT, ASS\] · lignes 144\/144 · requêtes \d en \d+ s · 9 Mo$/,
+    /^ASS lu par Sofaly · fichier \[PGS, ASS\] · lignes 144\/144 · requêtes \d en \d+ s · 9 Mo$/,
   );
   expect(stopped).not.toHaveBeenCalled();
 });
@@ -809,7 +809,7 @@ test.each([
 });
 
 test.each([
-  ["another format", 0, TV, "SRT laissé à la TV"],
+  ["another format", 0, TV, "PGS laissé à la TV"],
   [
     "a track the file does not name",
     0,
@@ -835,6 +835,42 @@ test.each([
     expect(stopped).toHaveBeenCalledExactlyOnceWith(false);
     expect(reader.running).toBe(false);
     expect(reader.detail).toContain(reason);
+  },
+);
+
+test.each([
+  ["S_TEXT/UTF8", "SRT"],
+  ["S_TEXT/WEBVTT", "WebVTT"],
+])(
+  "%s text is read without its tags, line breaks kept",
+  async (codec, name) => {
+    serveMkv(
+      mkvFile(
+        [
+          { start: 1, text: "{\\an8}<i>Salut</i>,\r\nça va ?", plain: true },
+          { start: 5, text: "1,0,2,3,4,5,6,7,8,9 {x} &amp; fin", plain: true },
+        ],
+        [track(1, "S_TEXT/ASS", "eng"), track(2, codec, "fre")],
+      ),
+    );
+    const { reader, open, stopped } = player();
+    open();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(reader.cues).toEqual([
+      { start: 1, end: 3, text: "Salut,\nça va ?" },
+      { start: 5, end: 7, text: "1,0,2,3,4,5,6,7,8,9 {x} & fin" },
+    ]);
+    expect(reader.detail).toContain(`${name} lu par Sofaly`);
+    expect(stopped).not.toHaveBeenCalled();
+    // Only a track the file calls ASS must stay away from the TV.
+    expect([0, 1].map((position) => reader.reads(TV, position))).toEqual([
+      true,
+      true,
+    ]);
+    expect([0, 1].map((position) => reader.isAss(TV, position))).toEqual([
+      true,
+      false,
+    ]);
   },
 );
 

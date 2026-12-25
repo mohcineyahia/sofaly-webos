@@ -13,7 +13,6 @@ import {
   cueAt,
   embeddedCues,
   embeddedTracks,
-  isMainAudio,
   languageOf,
   matchingTrack,
   preferredAudio,
@@ -31,7 +30,8 @@ import {
 } from "../player/tracks";
 import { mkvText, type MkvText } from "../player/mkv-text";
 import {
-  maybeAss,
+  isPlainText,
+  maybeReadable,
   nativeText,
   type NativeText,
   type NativeTextTrack,
@@ -158,15 +158,8 @@ const copy = messages(
     retryAvailable: "La piste à réessayer est disponible.",
     retryMultiple: "Plusieurs pistes correspondent à celle à réessayer.",
     noAudio: "Aucune piste audio lisible n’est disponible.",
-    languageUnavailable: (language: string) => `${language} indisponible.`,
-    languageAvailable: (language: string) =>
-      `${language} est maintenant disponible.`,
     audioFallback: (language: string, track: string) =>
       `${language} indisponible au démarrage : ${track} a été choisie.`,
-    languageUnknown: (language: string) =>
-      `${language} : disponibilité inconnue.`,
-    languageMultiple: (language: string) =>
-      `Plusieurs pistes correspondent à ${language}.`,
     resumeImpossible:
       "La reprise à la position enregistrée n’est pas possible.",
     notStarted: "La vidéo n’a pas démarré.",
@@ -181,6 +174,8 @@ const copy = messages(
       `Sous-titres ${language} : disponibilité inconnue.`,
     stoppedToTv:
       "lecture par Sofaly arrêtée. L’affichage est rendu à la TV, qui peut omettre des répliques.",
+    stoppedToTvText:
+      "lecture par Sofaly arrêtée. L’affichage est rendu à la TV, sans décalage possible.",
     stoppedRead:
       "lecture par Sofaly arrêtée. Seules les répliques déjà lues s’affichent.",
     subtitlesOff: "Sous-titres désactivés",
@@ -262,12 +257,8 @@ const copy = messages(
     retryAvailable: "The track to retry is available.",
     retryMultiple: "Several tracks match the one to retry.",
     noAudio: "No playable audio track is available.",
-    languageUnavailable: (language: string) => `${language} is not available.`,
-    languageAvailable: (language: string) => `${language} is now available.`,
     audioFallback: (language: string, track: string) =>
       `${language} was not available at start: ${track} was chosen.`,
-    languageUnknown: (language: string) => `${language}: availability unknown.`,
-    languageMultiple: (language: string) => `Several tracks match ${language}.`,
     resumeImpossible: "Resuming from the saved position is not possible.",
     notStarted: "The video did not start.",
     playerNotStarted: "The player did not start the video.",
@@ -281,6 +272,8 @@ const copy = messages(
       `${language} subtitles: availability unknown.`,
     stoppedToTv:
       "reading by Sofaly stopped. The TV now displays them and may skip lines.",
+    stoppedToTvText:
+      "reading by Sofaly stopped. The TV now displays them, without timing adjustment.",
     stoppedRead:
       "reading by Sofaly stopped. Only lines already read are shown.",
     subtitlesOff: "Subtitles off",
@@ -1693,43 +1686,14 @@ export function playback(
       return;
     }
     const decision = preferredAudio(listed, defaults.audio);
-    if (decision.kind === "unknown") {
-      if (!openingAudio) chooseAudio(copy().noAudio, []);
-      return;
-    }
+    if (decision.kind === "unknown" || !openingAudio) return;
     clearWatchdog();
-    if (decision.kind === "select") {
-      const preferred = languageName(defaults.audio);
-      if (!openingAudio) {
-        chooseAudio(
-          decision.fallback
-            ? copy().languageUnavailable(preferred)
-            : copy().languageAvailable(preferred),
-          [
-            decision.track,
-            ...listed.filter(
-              (track) => track !== decision.track && isMainAudio(track),
-            ),
-          ],
-        );
-        return;
-      }
-      if (decision.fallback)
-        audioFallback = copy().audioFallback(
-          preferred,
-          trackLabel(decision.track, 0),
-        );
-      selectAudio(decision.track, true);
-    } else {
-      const preferred = languageName(defaults.audio);
-      const reason =
-        decision.reason === "unknown"
-          ? copy().languageUnknown(preferred)
-          : decision.reason === "multiple"
-            ? copy().languageMultiple(preferred)
-            : copy().languageUnavailable(preferred);
-      chooseAudio(reason, decision.choices);
-    }
+    if (decision.fallback)
+      audioFallback = copy().audioFallback(
+        languageName(defaults.audio),
+        trackLabel(decision.track, 0),
+      );
+    selectAudio(decision.track, true);
   }
 
   function resumeFailed() {
@@ -2004,14 +1968,14 @@ export function playback(
   }
 
   /**
-   * Whether this embedded track is, or may still turn out to be, ASS or SSA: the TV draws only
-   * some lines of these, so Sofaly reads them in the file and draws them all.
+   * Whether this embedded track is, or may still turn out to be, text that Sofaly reads in the
+   * file and draws itself. Images and other formats are for the TV.
    */
   function mayRead(track: NativeTextTrack) {
     return (
       !!reader &&
       !!native &&
-      maybeAss(track) &&
+      maybeReadable(track) &&
       reader.reads(native.tracks, track.index) !== false
     );
   }
@@ -2022,12 +1986,12 @@ export function playback(
       mayRead(track) &&
       (/(?:ass|ssa)$/.test(track.format ?? "") ||
         assTracks.has(track.index) ||
-        reader?.reads(native?.tracks ?? [], track.index) === true)
+        !!reader?.isAss(native?.tracks ?? [], track.index))
     );
   }
 
   /**
-   * Examines the file, then reads the track if it is ASS or SSA. The TV's text stays off from
+   * Examines the file, then reads the track if it is one for Sofaly. The TV's text stays off from
    * the start: on the C5, text already drawn stayed on screen after a confirmed request to turn
    * it off, until the next jump, and every line it drew appeared twice.
    */
@@ -2067,8 +2031,8 @@ export function playback(
   }
 
   /**
-   * Gives the TV a track that Sofaly does not read. ASS or SSA stays with Sofaly even once the
-   * reading has stopped, with the lines already read.
+   * Gives the TV a track that Sofaly does not read, or no longer reads. ASS or SSA stays with
+   * Sofaly even once the reading has stopped, with the lines already read.
    */
   function returnToTv() {
     if (
@@ -2091,12 +2055,21 @@ export function playback(
   }
 
   function tellStopped(choice: SubtitleChoice) {
+    // The file may not have said its format yet; the TV sometimes has.
+    const plain =
+      choice.kind === "native" &&
+      (reader?.reads(native?.tracks ?? [], choice.track.index) ??
+        isPlainText(choice.track));
     begin(
       "subtitles",
       subtitleLabel(choice, 0),
       () => chooseText(choice),
       (_signal, _confirm, reject) => reject(),
-      choice.kind === "native" ? copy().stoppedToTv : copy().stoppedRead,
+      choice.kind !== "native"
+        ? copy().stoppedRead
+        : plain
+          ? copy().stoppedToTvText
+          : copy().stoppedToTv,
     );
   }
 

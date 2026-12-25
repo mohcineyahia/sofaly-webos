@@ -1,6 +1,7 @@
 /**
- * Embedded ASS/SSA text read by Sofaly itself. On the C5 the TV draws only some lines of these
- * tracks, so this reader goes through the playing MKV a second time and keeps its text.
+ * Embedded text read by Sofaly itself: ASS and SSA, of which the TV draws only some lines on the
+ * C5, and SRT and WebVTT, which it draws less sharply. This reader goes through the playing MKV a
+ * second time and keeps its text.
  *
  * Providers count or limit requests: one small request per line was refused after 17 of them.
  * The file is therefore read in a few long stretches, up to several minutes ahead of the
@@ -20,7 +21,7 @@ import {
   type MkvLine,
   type MkvTrack,
 } from "./mkv";
-import { languageOf, type Cue } from "./tracks";
+import { cueText, languageOf, type Cue } from "./tracks";
 
 const HEAD_BYTES = 512 * 1024;
 const INDEX_BYTES = 2 * 1024 * 1024;
@@ -61,7 +62,13 @@ const SILENCE_MS = 10_000;
 /** The reading is given up when lines due soon are still missing after loading for this long. */
 const SLOW_MS = 30_000;
 
-const TEXT_CODECS = ["ASS", "SSA"];
+/** How the words are taken out of each format read here. */
+const WORDS = new Map([
+  ["ASS", assText],
+  ["SSA", assText],
+  ["SRT", cueText],
+  ["WebVTT", cueText],
+]);
 
 /** Ends the reading; the reason is one of the fixed texts of this file. */
 class Halt extends Error {}
@@ -90,6 +97,8 @@ export interface MkvText {
     tracks: readonly { language: string }[],
     position: number,
   ): boolean | undefined;
+  /** Whether the file says that this track is ASS or SSA, which the TV must never draw. */
+  isAss(tracks: readonly { language: string }[], position: number): boolean;
   /**
    * Starts reading the track the TV lists at `position`. `onStep` is called regularly, then
    * `onStop` reports the end once: `failed` is false when the track is simply one for the TV.
@@ -356,15 +365,16 @@ export function mkvText(
   /** Shows these lines at once and counts them; the slot itself is only read at its end. */
   async function show(
     lines: MkvLine[],
-    packing: NonNullable<MkvTrack["packing"]>,
+    { codec, packing }: MkvTrack,
     count: { found: number; long: number; undated: number },
     signal: AbortSignal,
   ) {
     const texts: (string | null)[] = [];
+    const words = WORDS.get(codec)!;
     try {
       for (const { data } of lines) {
-        const event = await unpackText(data, packing);
-        texts.push(event === null ? null : assText(event));
+        const event = await unpackText(data, packing!);
+        texts.push(event === null ? null : words(event));
       }
     } catch {
       throw new Halt("contenu inattendu");
@@ -410,7 +420,7 @@ export function mkvText(
     let scan = scanMkv(head!, track.number);
     const close = () => {
       if (!scan.settled) throw new Halt("contenu inattendu");
-      // One odd line is passed over; a track written that way is left to the TV.
+      // One odd line is passed over; a track written that way cannot be shown.
       if (!cues.length && count.found && count.undated === count.found)
         throw new Halt("ligne sans durée");
       // Only now, since a slot left on the way is read again.
@@ -433,7 +443,7 @@ export function mkvText(
             throw new Halt("index inutilisable");
           const more = scan.push(piece);
           if (!more) throw new Halt("contenu inattendu");
-          if (more.length) await show(more, track.packing!, count, signal);
+          if (more.length) await show(more, track, count, signal);
           place.reached = scan.reached;
           if (at === end) close();
         }
@@ -476,7 +486,7 @@ export function mkvText(
       state = "piste non identifiée";
       return;
     }
-    if (!TEXT_CODECS.includes(track.codec)) {
+    if (!WORDS.has(track.codec)) {
       state = `${track.codec} laissé à la TV`;
       return;
     }
@@ -587,7 +597,11 @@ export function mkvText(
     reads(tracks, position) {
       if (!head) return undefined;
       const track = sameTrack(head.subtitles, tracks, position);
-      return !!track && TEXT_CODECS.includes(track.codec);
+      return !!track && WORDS.has(track.codec);
+    },
+    isAss(tracks, position) {
+      const track = head && sameTrack(head.subtitles, tracks, position);
+      return !!track && WORDS.get(track.codec) === assText;
     },
     open(tracks, position, onStep, onStop, onAccepted) {
       close();

@@ -60,8 +60,9 @@
   display: none;
 }
 
+/* Low on the picture: one medium line fits in the black bar under a widescreen film. */
 .player-caption {
-  bottom: 17%;
+  bottom: var(--layout-margin);
   left: 50%;
   width: max-content;
   max-width: 82%;
@@ -71,6 +72,12 @@
   text-align: center;
   white-space: pre-line;
   overflow-wrap: anywhere;
+  transition: transform var(--duration) var(--ease-out);
+}
+
+/* With the chrome shown, captions step up to the line above it: 17% of the screen. */
+.player-chrome-open .player-caption {
+  transform: translate(-50%, calc(var(--layout-margin) - 17vh));
 }
 
 /* The viewer's sizes. Medium and large match two of the TV's own steps (TV_SIZES). */
@@ -108,7 +115,7 @@
 
 /*
  * The chrome: a title over a top scrim, and a slim timeline above sober buttons over a
- * bottom scrim. The bottom block stays under the captions' line (bottom: 17%). Scrims are
+ * bottom scrim. The bottom block stays under the line captions step up to (17%). Scrims are
  * static gradients; only opacity and transforms animate.
  */
 .player-chrome {
