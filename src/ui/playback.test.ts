@@ -140,7 +140,12 @@ function saved() {
   return readWatchEntry(app.storage, app.account!.scope, watch);
 }
 
-function seriesPlayback(season = 1, episode = 2) {
+function seriesPlayback(
+  season = 1,
+  episode = 2,
+  prefs?: Languages,
+  text: TextTrack[] = [],
+) {
   const id = `2${season}${episode}`;
   const watched = {
     kind: "episode",
@@ -149,7 +154,8 @@ function seriesPlayback(season = 1, episode = 2) {
     season,
     episode,
   } as const;
-  const session = mounted([track("fr", "FR")], undefined, {
+  const session = mounted([track("fr", "FR")], prefs, {
+    embedded: text,
     item: {
       type: "series",
       id,
@@ -567,6 +573,51 @@ test("Next episode in the controls resumes the successor at once with the confir
   await vi.waitFor(() => expect(app.stack.contains(screen)).toBe(false));
 });
 
+test.each([
+  { chosen: "en", offered: ["fr", "en"], shown: "English" },
+  { chosen: "off", offered: ["fr", "en"], shown: "" },
+  { chosen: "en", offered: ["fr"], shown: "French" },
+])(
+  "Next episode in the controls carries subtitles $chosen to $offered",
+  async ({ chosen, offered, shown }) => {
+    const names: Record<string, string> = { fr: "French", en: "English" };
+    const { app, screen, press } = seriesPlayback(
+      1,
+      2,
+      { audio: "fr", subtitles: "fr" },
+      [embedded("fr", "First French"), embedded("en", "First English")],
+    );
+    await vi.waitFor(() =>
+      expect(chromeButtons(screen)).toContain("Épisode suivant"),
+    );
+    await vi.advanceTimersByTimeAsync(50);
+    press("green");
+    // The list reads Off, French, English, with French active from the preference.
+    press(chosen === "off" ? "up" : "down");
+    press("ok");
+    // Back closes the panel, then the controls.
+    press("back");
+    press("back");
+    press("ok");
+    press("right");
+    expect(focused()).toBe("Épisode suivant");
+    press("ok");
+    expect(app.stack.top).not.toBe(screen);
+    const next = app.stack.top!.element.querySelector("video")!;
+    const media = stubMedia(
+      next,
+      [track("fr", "FR", true)],
+      offered.map((language) => embedded(language, names[language])),
+    );
+    next.dispatchEvent(new Event("loadedmetadata"));
+    await vi.waitFor(() => expect(media.play).toHaveBeenCalledOnce());
+    media.seeked(10);
+    const caption =
+      app.stack.top!.element.querySelector<HTMLElement>(".player-caption")!;
+    expect(caption.hidden ? "" : caption.textContent).toBe(shown);
+  },
+);
+
 test("Back while Next episode checks returns to the paused episode", async () => {
   const { app, screen, press } = seriesPlayback();
   await vi.waitFor(() =>
@@ -715,6 +766,69 @@ test("Next episode pauses the MKV reading and Back resumes it", async () => {
   press("green");
   expect(view.panel()).toMatch(/texte MKV ASS lu par Sofaly/);
 });
+
+test.each([false, true])(
+  "Next episode before the MKV reading starts still carries its subtitles (chosen %s)",
+  async (chosen) => {
+    const library = fixture.app.library();
+    vi.spyOn(library, "seriesDetails").mockResolvedValue(
+      await library.seriesDetails("2"),
+    );
+    // The first file request never answers, so this episode's reading never starts.
+    const view = await playingAss(
+      (request) => (request === 1 ? new Promise(() => {}) : undefined),
+      undefined,
+      undefined,
+      undefined,
+      chosen ? "off" : "fr",
+      false,
+      "ASS",
+      "text",
+      {
+        type: "series",
+        id: "212",
+        watch: {
+          kind: "episode",
+          id: "212",
+          seriesId: "2",
+          season: 1,
+          episode: 2,
+        },
+        episodeOrigin: { seriesName: "Série A" },
+      },
+    );
+    const { app, screen, press } = view;
+    await vi.waitFor(() =>
+      expect(chromeButtons(screen)).toContain("Épisode suivant"),
+    );
+    if (chosen) {
+      press("green");
+      press("down");
+      press("down");
+      press("ok");
+      await vi.advanceTimersByTimeAsync(800);
+      press("back");
+      press("back");
+    } else
+      saveLanguages(app.storage, app.account!.scope, {
+        audio: "fr",
+        subtitles: "off",
+      });
+    press("ok");
+    press("right");
+    expect(focused()).toBe("Épisode suivant");
+    press("ok");
+    expect(app.stack.top).not.toBe(screen);
+    const nextVideo = app.stack.top!.element.querySelector("video")!;
+    stubMedia(nextVideo, [track("fr", "FR", true)]);
+    nextVideo.dispatchEvent(new Event("loadedmetadata"));
+    await vi.advanceTimersByTimeAsync(50);
+    Object.assign(nextVideo, { mediaId: "_next" });
+    await vi.advanceTimersByTimeAsync(2000);
+    press("green");
+    expect(focused()).toMatch(/^Français/);
+  },
+);
 
 test("saves every 15 seconds of media progression and flushes pause and Back, not a pending seek", async () => {
   const { video, pause, play, press } = mounted(
