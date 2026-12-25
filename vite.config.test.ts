@@ -21,6 +21,12 @@ test("production build opens from the file system as classic local files", async
     ]),
   );
   const html = files.get("index.html") ?? "";
+  const appinfo = JSON.parse(files.get("appinfo.json") ?? "{}");
+  expect(appinfo).toMatchObject({
+    icon: "icon.png",
+    largeIcon: "largeIcon.png",
+    iconColor: "#241E1B",
+  });
   const scripts = [...html.matchAll(/<script\b[^>]*>/g)].map(([tag]) => tag);
 
   expect(scripts).toEqual([
