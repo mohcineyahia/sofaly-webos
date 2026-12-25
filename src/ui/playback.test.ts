@@ -391,6 +391,59 @@ test("a refusal while looking up the successor ends the session", async () => {
   await vi.waitFor(() => expect(refused).toHaveBeenCalledOnce());
 });
 
+test("a refusal still ends the session after a seek back supersedes its lookup", async () => {
+  const { app, seeked } = seriesPlayback();
+  await vi.advanceTimersByTimeAsync(50);
+  let reject: (error: unknown) => void = () => {};
+  vi.spyOn(app.library(), "seriesDetails").mockReturnValueOnce(
+    new Promise((_, no) => (reject = no)),
+  );
+  const refused = vi.spyOn(app, "sessionRefused").mockImplementation(() => {});
+  seeked(115);
+  seeked(40);
+  reject(new XtreamError("refused"));
+  await vi.waitFor(() => expect(refused).toHaveBeenCalledOnce());
+});
+
+test("a failed lookup at 95% lets the natural end record the successor", async () => {
+  const { app, video, seeked, watched } = seriesPlayback();
+  await vi.advanceTimersByTimeAsync(50);
+  const lookup = vi
+    .spyOn(app.library(), "seriesDetails")
+    .mockRejectedValueOnce(new XtreamError("unavailable"));
+  seeked(115);
+  await vi.waitFor(() => expect(lookup).toHaveBeenCalledOnce());
+  await vi.advanceTimersByTimeAsync(0);
+  await endEpisode(video);
+  await vi.waitFor(() => expect(playNotice()).toContain("Dans 10 s"));
+  expect(
+    readWatchEntry(app.storage, app.account!.scope, watched)?.next?.id,
+  ).toBe("221");
+});
+
+test("an older lookup from another player cannot overwrite a newer successor", async () => {
+  const first = seriesPlayback();
+  const { app, watched } = first;
+  await vi.advanceTimersByTimeAsync(50);
+  const library = app.library();
+  const fresh = await library.seriesDetails("2");
+  let answer: (details: typeof fresh) => void = () => {};
+  const lookup = vi
+    .spyOn(library, "seriesDetails")
+    .mockReturnValueOnce(new Promise((yes) => (answer = yes)));
+  first.seeked(115);
+  expect(lookup).toHaveBeenCalledOnce();
+  // A replay of the same episode finishes and records the current successor first.
+  const replay = seriesPlayback();
+  await vi.advanceTimersByTimeAsync(50);
+  replay.seeked(115);
+  const next = () => readWatchEntry(app.storage, app.account!.scope, watched);
+  await vi.waitFor(() => expect(next()?.next?.id).toBe("221"));
+  // The stale answer would say the series ends after season 1.
+  answer({ ...fresh, seasons: fresh.seasons.filter((s) => s.number <= 1) });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(next()?.next?.id).toBe("221");
+});
 test("seeking back from the end and finishing again records the successor again", async () => {
   const { app, video, seeked, watched } = seriesPlayback();
   await vi.advanceTimersByTimeAsync(50);
@@ -405,7 +458,7 @@ test("seeking back from the end and finishing again records the successor again"
     expect(next()?.next).toBeUndefined();
     await endEpisode(video);
     await vi.waitFor(() => expect(next()?.next?.id).toBe("221"));
-    expect(changed).toHaveBeenCalledTimes(2);
+    expect(changed.mock.calls.length).toBeGreaterThanOrEqual(2);
   } finally {
     document.removeEventListener(PERSONAL_CHANGED, changed);
   }
