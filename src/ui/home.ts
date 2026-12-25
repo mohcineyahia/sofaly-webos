@@ -1,6 +1,7 @@
 import { messages } from "./i18n";
 import type { Category, Ref } from "../api/catalog";
 import { XtreamError } from "../api/errors";
+import { isNewer } from "../api/releases";
 import type { Kind, Shelf } from "../store/library";
 import { PERSONAL_CHANGED, versionLabel, type App } from "./app";
 import type { Key } from "./keys";
@@ -45,6 +46,8 @@ export interface HomeOptions {
   /** The viewer's History and Favorites screens (M6); without them the entries are absent. */
   openHistory?: (app: App) => Screen;
   openFavorites?: (app: App) => Screen;
+  /** The Diagnostic screen (M7); without it the entry is absent. */
+  openDiagnostic?: (app: App) => Screen;
   /** Builds the detail screen of a title; without it OK on a poster does nothing. */
   open?: (kind: Kind, title: Title) => Screen;
   /** The viewer's own rows, shown first and only when they hold titles. */
@@ -72,6 +75,7 @@ const text = messages(
     emptyAccount: "Aucun titre sur ce compte pour le moment.",
     upcoming: "Cette rubrique arrive avec la prochaine version.",
     back: "Retour",
+    update: (version: string) => `${version} disponible, voir Diagnostic`,
   },
   {
     sections: { movies: "Films", series: "Series" },
@@ -86,6 +90,7 @@ const text = messages(
     emptyAccount: "No title on this account yet.",
     upcoming: "This section comes with the next version.",
     back: "Back",
+    update: (version: string) => `${version} available, see Diagnostics`,
   },
 );
 /** Titles shown in a category row before its "Tout voir" tile. */
@@ -190,6 +195,12 @@ export function home(app: App, options: HomeOptions = {}): Screen {
   const version = document.createElement("p");
   version.className = "caption home-version";
   version.textContent = versionLabel(app);
+  // A newer release adds a quiet line beside the version; the Diagnostic screen shows the
+  // PC command. Offline or failed checks add nothing.
+  void app.latestRelease?.().then((release) => {
+    if (release && isNewer(release.version, app.version))
+      version.textContent = `${versionLabel(app)} · ${text().update(release.version)}`;
+  });
   const historyNotice = document.createElement("p");
   historyNotice.className = "caption";
   historyNotice.hidden = true;
@@ -224,6 +235,7 @@ export function home(app: App, options: HomeOptions = {}): Screen {
       ...(options.openFavorites ? (["favorites"] as const) : []),
       "account",
       "languages",
+      ...(options.openDiagnostic ? (["diagnostic"] as const) : []),
     ],
     go(destination) {
       if (destination === "search") openSearch();
@@ -240,6 +252,8 @@ export function home(app: App, options: HomeOptions = {}): Screen {
         open(
           options.openLanguages?.(app) ?? placeholder(app, text().languages),
         );
+      else if (destination === "diagnostic" && options.openDiagnostic)
+        open(options.openDiagnostic(app));
     },
   });
 

@@ -8,9 +8,11 @@ import { CatalogCache } from "../store/cache";
 import { Library } from "../store/library";
 import { MemoryStorage } from "../store/memory-storage";
 import type { Movie, Ref, Series } from "../api/catalog";
+import type { Release } from "../api/releases";
 import { account } from "./account";
 import type { App } from "./app";
 import { continueWatching } from "./continue-watching";
+import { diagnostic } from "./diagnostic";
 import { favoritesRow } from "./favorites";
 import { BlockageHint } from "./hint";
 import { home, type Section } from "./home";
@@ -81,6 +83,8 @@ export interface ShellOptions {
   storage: StorageLike;
   /** False when `storage` is the in-memory fallback; defaults to true. */
   persistent?: boolean;
+  /** Reads the latest published release; without it the app never contacts GitHub. */
+  fetchLatestRelease?: () => Promise<Release | null>;
 }
 
 /** Home -> section -> detail: a movie opens its detail, a series its seasons. */
@@ -111,11 +115,22 @@ export function startShell(container: HTMLElement, options: ShellOptions) {
   const saved = loadAccount(options.storage);
   // A refused account stays signed out across relaunches until Retry confirms it again.
   const refused = saved !== null && isRefused(options.storage, saved.scope);
+  const { fetchLatestRelease } = options;
+  let release: Promise<Release | null> | null = null;
   const app: App = {
     stack,
     storage: options.storage,
     version: options.version,
     buildMark: options.buildMark,
+    persistent: options.persistent ?? true,
+    ...(fetchLatestRelease
+      ? {
+          latestRelease(refresh = false) {
+            if (refresh || !release) release = fetchLatestRelease();
+            return release;
+          },
+        }
+      : {}),
     account: refused ? null : saved,
     library() {
       const active = app.account;
@@ -146,6 +161,7 @@ export function startShell(container: HTMLElement, options: ShellOptions) {
               openSection,
               openAccount: account,
               openLanguages: languages,
+              openDiagnostic: diagnostic,
               openHistory: (app) =>
                 historyScreen(app, (kind, title) =>
                   openTitle(app, kind, title),

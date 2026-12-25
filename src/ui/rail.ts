@@ -5,7 +5,13 @@ import { clippedLabel, FocusList } from "./stack";
 /** Where a rail lives, and where its entries lead. */
 export type Place = "home" | "movies" | "series";
 export type Destination =
-  Place | "search" | "history" | "favorites" | "account" | "languages";
+  | Place
+  | "search"
+  | "history"
+  | "favorites"
+  | "account"
+  | "languages"
+  | "diagnostic";
 
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -42,6 +48,7 @@ const ICONS: Record<Destination, string[]> = {
     "M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16z",
     "M4 12h16M12 4c2.2 2.3 3.3 5 3.3 8s-1.1 5.7-3.3 8c-2.2-2.3-3.3-5-3.3-8s1.1-5.7 3.3-8z",
   ],
+  diagnostic: ["M3.5 12h4l2.5-6 4 12 2.5-6h4"],
 };
 
 const text = messages(
@@ -55,6 +62,7 @@ const text = messages(
       favorites: "Favoris",
       account: "Compte",
       languages: "Langues",
+      diagnostic: "Diagnostic",
     } as Record<Destination, string>,
     menu: "Menu",
     categories: "Catégories",
@@ -69,6 +77,7 @@ const text = messages(
       favorites: "Favorites",
       account: "Account",
       languages: "Languages",
+      diagnostic: "Diagnostics",
     },
     menu: "Menu",
     categories: "Categories",
@@ -155,7 +164,11 @@ export class Rail {
       if (destination === options.place)
         button.setAttribute("aria-current", "page");
       button.addEventListener("click", () => options.go(destination));
-      if (destination === "account" || destination === "languages") {
+      if (
+        destination === "account" ||
+        destination === "languages" ||
+        destination === "diagnostic"
+      ) {
         this.bottom.push(button);
         bottomGroup.append(button);
       } else {

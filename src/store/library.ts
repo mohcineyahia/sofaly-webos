@@ -253,6 +253,16 @@ export class Library {
     };
   }
 
+  /** When the most recent cached title list was saved, or null when none is cached. */
+  lastRefresh(): number | null {
+    const times = (["movies", "series"] as const)
+      .map(
+        (kind) => this.read<Listing<Movie | Series>>(kind, "titles")?.savedAt,
+      )
+      .filter((time): time is number => Number.isFinite(time));
+    return times.length > 0 ? Math.max(...times) : null;
+  }
+
   private read<T extends Listing<Category> | Listing<Movie> | Listing<Series>>(
     kind: Kind,
     part: "categories" | "titles",
