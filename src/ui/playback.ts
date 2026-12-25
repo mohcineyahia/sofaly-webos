@@ -1259,11 +1259,22 @@ export function playback(
       const focused = transport.current;
       transport.items = [playPause, nextButton, tracksStart, subtitlesButton];
       transport.index = focused ? transport.items.indexOf(focused) : 0;
-      row.replaceChildren(...transport.items);
-    } catch {
-      // Without a confirmed successor the button stays away.
+      // Inserted alone, so a focused button stays attached and keeps its focus.
+      row.insertBefore(nextButton, tracksStart);
+    } catch (error) {
+      if (
+        error instanceof XtreamError &&
+        error.kind === "refused" &&
+        !disposed &&
+        app.account === active
+      )
+        app.sessionRefused();
+      // Otherwise, without a confirmed successor the button stays away.
     }
   }
+
+  /** The MKV track whose reading paused while the next episode opened over this one. */
+  let suspendedRead: NativeTextTrack | undefined;
 
   /** Next episode: the end card's default, at once, with the same tracks and checks. */
   function playNextNow() {
@@ -1280,6 +1291,11 @@ export function playback(
     resumeAttempt++;
     video.pause();
     recordProgress(true);
+    // The reading would keep downloading this file while the next one loads.
+    if (subtitles?.kind === "mkv" && reader?.running) {
+      suspendedRead = subtitles.track;
+      reader.close();
+    }
     hideChrome();
     pushNext(
       origin,
@@ -2575,6 +2591,17 @@ export function playback(
   const screen: Screen = {
     element,
     show() {
+      if (suspendedRead) {
+        const track = suspendedRead;
+        suspendedRead = undefined;
+        if (
+          phase === "ready" &&
+          subtitles?.kind === "mkv" &&
+          subtitles.track === track &&
+          readsText
+        )
+          readText(track);
+      }
       if (!started) {
         started = true;
         start();
