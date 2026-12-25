@@ -62,6 +62,18 @@ const CODECS = new Set(
   ).split(" "),
 );
 const GENERIC = new Set(["text", "bitmap", "image"]);
+
+/** Whether a saved identity contains only a format that the TV parser can emit. */
+export function isNativeTextFormat(value: string): boolean {
+  return (
+    value === "" ||
+    value === "?" ||
+    CODECS.has(value) ||
+    GENERIC.has(value) ||
+    (/^(?:0|[1-9]\d{0,2})$/.test(value) && Number(value) < 256)
+  );
+}
+
 const FORMAT_KEYS = ["codec", "codecType", "format", "subtitleType", "type"];
 // Only these field names are shown; an unexpected key could carry a private name.
 const KNOWN_FIELDS = new Set([
