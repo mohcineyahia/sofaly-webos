@@ -3,7 +3,7 @@ import { deflateSync } from "node:zlib";
 import { expect, test } from "vitest";
 import { assText, readMkvHead, readMkvIndex, scanMkv, unpackText } from "./mkv";
 import {
-  ASS_FR,
+  TEXT_FR,
   block,
   el,
   line,
@@ -61,17 +61,17 @@ test("the head keeps subtitle tracks in file order and follows the announced ind
   const head = readMkvHead(file)!;
   expect(head).toMatchObject({
     subtitles: [
-      { number: 1, codec: "SRT", language: "eng" },
+      { number: 1, codec: "PGS", language: "eng" },
       { number: 2, codec: "ASS", language: "fre" },
     ],
     end: file.length,
     unit: 0.001,
   });
-  const index = readMkvIndex(file.subarray(head.indexAt), head, ASS_FR)!;
+  const index = readMkvIndex(file.subarray(head.indexAt), head, TEXT_FR)!;
   expect(index.lines).toEqual([{ start: 3, duration: undefined }]);
   const [{ at, start }] = index.clusters;
   expect(start).toBe(3);
-  expect(scan(file.subarray(at, head.indexAt), ASS_FR)).toEqual({
+  expect(scan(file.subarray(at, head.indexAt), TEXT_FR)).toEqual({
     lines: [{ start: 3, duration: 2, text: line("a") }],
     long: 0,
     settled: true,

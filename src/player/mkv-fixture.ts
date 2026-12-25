@@ -51,6 +51,8 @@ export const line = (text: string) => `1,0,Default,,0,0,0,,${text}`;
 export interface Line {
   start: number;
   text: string;
+  /** Writes the text as SRT and WebVTT do, without the fields of an ASS event. */
+  plain?: boolean;
   /** Bytes of video between the start of the cluster and this line. */
   video?: number;
   /** Seconds on screen, 2 unless stated; `null` when the file does not say. */
@@ -62,11 +64,11 @@ export interface Line {
 export const picture = (size: number) =>
   el(0xa3, new Uint8Array([0x83, 0, 0, 0x80]), new Uint8Array(size));
 
-export const ASS_FR = 2;
-const TRACKS = [track(1, "S_TEXT/UTF8", "eng"), track(2, "S_TEXT/ASS", "fre")];
+export const TEXT_FR = 2;
+const TRACKS = [track(1, "S_HDMV/PGS", "eng"), track(2, "S_TEXT/ASS", "fre")];
 
 /**
- * An MKV whose French ASS lines are each in their own cluster, with the index last. `extra` goes
+ * An MKV whose French lines, in ASS unless stated, are each in their own cluster, with the index last. `extra` goes
  * before the first cluster.
  */
 export function mkvFile(
@@ -85,13 +87,20 @@ export function mkvFile(
   let at = Buffer.concat([seekHead(), ...before]).length;
   const clusters: Uint8Array[] = [];
   const points: Uint8Array[] = [];
-  for (const { start, text, video = 100, lasts = 2, listed = true } of lines) {
+  for (const {
+    start,
+    text,
+    plain = false,
+    video = 100,
+    lasts = 2,
+    listed = true,
+  } of lines) {
     const ms = lasts === null ? undefined : lasts * 1000;
     const cluster = el(
       0x1f43b675,
       el(0xe7, start * 1000),
       picture(video),
-      block(ASS_FR, line(text), ms),
+      block(TEXT_FR, plain ? text : line(text), ms),
       picture(100),
     );
     const known = listed === "with duration" && ms ? [el(0xb2, ms)] : [];
@@ -100,7 +109,7 @@ export function mkvFile(
         el(
           0xbb,
           el(0xb3, start * 1000),
-          el(0xb7, el(0xf7, ASS_FR), el(0xf1, at), ...known),
+          el(0xb7, el(0xf7, TEXT_FR), el(0xf1, at), ...known),
         ),
       );
     clusters.push(cluster);

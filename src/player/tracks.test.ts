@@ -104,13 +104,25 @@ test("the unique designated main default wins regardless of list order", () => {
       fallback: true,
     });
   }
-  expect(preferredAudio([{ ...fr, default: true }, es], "en").kind).toBe(
-    "choose",
-  );
-  expect(preferredAudio([{ ...fr, language: "" }], "en")).toMatchObject({
-    kind: "choose",
-    reason: "unknown",
+  expect(preferredAudio([{ ...fr, default: true }, es], "en")).toEqual({
+    kind: "select",
+    track: { ...fr, default: true },
+    fallback: true,
   });
+  expect(preferredAudio([{ ...fr, language: "" }], "en")).toMatchObject({
+    kind: "select",
+    fallback: true,
+  });
+  // A track of unspecified kind is as eligible as a main one, by default and by order.
+  const plain = { ...fr, kind: "" };
+  expect(preferredAudio([{ ...plain, default: true }, es], "en")).toEqual({
+    kind: "select",
+    track: { ...plain, default: true },
+    fallback: true,
+  });
+  expect(
+    preferredAudio([plain, { ...es, default: false }], "en"),
+  ).toMatchObject({ track: plain });
 });
 
 test.each([
