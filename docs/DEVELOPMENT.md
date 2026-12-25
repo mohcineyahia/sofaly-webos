@@ -46,7 +46,7 @@ In GitHub Actions, open the intended attempt. Under **Artifacts**, download `sof
 
 Follow section 3 of _Install Sofaly on the TV_ in order. Do not create the delivery folder or extract the ZIP yourself. Step 3 checks **ZIP SHA-256** before extraction and **Raw IPK SHA-256** on the extracted `.ipk`. **For a PC-only check, stop after step 3**, before any device command.
 
-On a fresh TV launch, compare the version and `CI <run_id>.<run_attempt>` with the summary. CI does not test the TV.
+On a fresh TV launch, compare the version and `CI <run_id>.<run_attempt>` with the summary. CI does not test the TV. Release builds from a `vX.Y.Z` tag show the version alone, without a run reference, in the menu and in Diagnostic.
 
 **Stop if anything is missing, expired or inconsistent.** Download the same artifact again or request an authorized rerun for the same commit. Recheck both hashes for that attempt. Never substitute a local build.
 

@@ -67,9 +67,8 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+      # Release builds show only the version; CI test builds keep the run reference.
       - run: npm run build
-        env:
-          VITE_BUILD_MARK: CI ${{ github.run_id }}.${{ github.run_attempt }}
 
       - name: Package a fresh build
         run: |
@@ -83,6 +82,8 @@ jobs:
       - name: Verify the build mark and record the package SHA-256
         id: ipk
         run: node scripts/verify-ci-package.mjs
+        env:
+          SOFALY_RELEASE_BUILD: "true"
       - name: Write the SHA-256 file
         id: sha
         env:

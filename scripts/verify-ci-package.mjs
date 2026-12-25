@@ -15,11 +15,13 @@ import {
   sha256,
 } from "./webos.mjs";
 
+// `mark` is "CI <run>.<attempt>" for a CI test build, or "" for a release build, which must
+// show the version alone.
 export async function verifyCiPackage(root, mark) {
   const { version } = JSON.parse(
     readFileSync(join(root, "package.json"), "utf8"),
   );
-  if (!/^CI [1-9]\d*\.[1-9]\d*$/.test(mark)) {
+  if (mark !== "" && !/^CI [1-9]\d*\.[1-9]\d*$/.test(mark)) {
     throw new CheckError("Invalid CI build mark.");
   }
 
@@ -85,9 +87,9 @@ export async function verifyBuildMark(app, version, mark) {
     );
     if (
       document.querySelector("main p")?.textContent !==
-      `Version ${version} (${mark})`
+      `Version ${version}${mark ? ` (${mark})` : ""}`
     ) {
-      throw new CheckError("The application does not show this CI build.");
+      throw new CheckError("The application does not show this build.");
     }
   } finally {
     await window.happyDOM.close();
@@ -97,16 +99,21 @@ export async function verifyBuildMark(app, version, mark) {
 if (import.meta.main) {
   try {
     const { env } = process;
-    const mark = `CI ${env.GITHUB_RUN_ID}.${env.GITHUB_RUN_ATTEMPT}`;
+    const mark =
+      env.SOFALY_RELEASE_BUILD === "true"
+        ? ""
+        : `CI ${env.GITHUB_RUN_ID}.${env.GITHUB_RUN_ATTEMPT}`;
     const { version, name, sha256: digest } = await verifyCiPackage(".", mark);
     appendFileSync(env.GITHUB_OUTPUT, `path=ipk/${name}\n`);
     appendFileSync(
       env.GITHUB_STEP_SUMMARY,
       [
-        "### Verified CI package",
+        mark ? "### Verified CI package" : "### Verified release package",
         `- ${env.GITHUB_EVENT_NAME} revision: \`${env.GITHUB_SHA}\``,
         `- Version: \`${version}\``,
-        `- Build mark (run ID and attempt): \`${mark}\``,
+        mark
+          ? `- Build mark (run ID and attempt): \`${mark}\``
+          : "- Build mark: none (release build, version only)",
         `- Package: \`${name}\``,
         `- Raw IPK SHA-256: \`${digest}\``,
         "",

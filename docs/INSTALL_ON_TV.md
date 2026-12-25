@@ -173,7 +173,7 @@ Choose a published version from [GitHub Releases](https://github.com/mohcineyahi
 }
 ```
 
-It downloads the release's `.ipk` and its `.sha256` file into a new `delivery\v<VERSION>-…` folder and checks that the package matches that SHA-256. It then runs `gh attestation verify`, which proves the package was built by this repository's release workflow for that exact tag on a GitHub-hosted runner. Only then does it install through the same path as `install:tv` (step 4) and print `download: ok`, `sha256: ok`, `attestation: ok`, then the TV steps. If any check fails it stops before contacting the TV. It must end with `release install: ok`; then launch with the step 5 block in the same PowerShell window and check the visible version on the TV. A matching version alone does not establish the identity of the installed build. To roll back, install the previous release the same way.
+It downloads the release's `.ipk` and its `.sha256` file into a new `delivery\v<VERSION>-…` folder and checks that the package matches that SHA-256. It then runs `gh attestation verify`, which proves the package was built by this repository's release workflow for that exact tag on a GitHub-hosted runner. Only then does it install through the same path as `install:tv` (step 4) and print `download: ok`, `sha256: ok`, `attestation: ok`, then the TV steps. If any check fails it stops before contacting the TV. It must end with `release install: ok`; then launch with the step 5 block in the same PowerShell window and check the visible version on the TV. A release shows `Version <VERSION>` without a build mark. A matching version alone does not establish the identity of the installed build. To roll back, install the previous release the same way.
 
 ## 4. Keep Developer Mode active
 

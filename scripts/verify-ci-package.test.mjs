@@ -141,6 +141,43 @@ test("checks the rendered attempt, not a prefix or an unused asset", async () =>
   );
 });
 
+test("a release build shows the version alone; a CI build keeps its run reference", async ({
+  onTestFinished,
+}) => {
+  const root = temporaryProject(onTestFinished);
+  const write = (path, data) => {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), data);
+  };
+  const pack = (app) => {
+    rmSync(join(root, "dist"), { recursive: true, force: true });
+    rmSync(join(root, "ipk"), { recursive: true, force: true });
+    for (const [path, data] of app) write(join("dist", path), data);
+    write(join("public", "icon.png"), app.get("icon.png"));
+    write(join("public", "largeIcon.png"), app.get("largeIcon.png"));
+    write(join("ipk", name), ipk(app));
+  };
+  const release = syntheticApp("");
+  release.set(
+    "assets/entry.js",
+    Buffer.from(
+      'document.querySelector("main p").textContent = "Version 1.2.3";',
+    ),
+  );
+
+  pack(release);
+  await expect(verifyCiPackage(root, "")).resolves.toMatchObject({ name });
+  await expect(verifyCiPackage(root, "CI 42.1")).rejects.toThrow(
+    /does not show/,
+  );
+
+  pack(syntheticApp("CI 42.1"));
+  await expect(verifyCiPackage(root, "CI 42.1")).resolves.toMatchObject({
+    name,
+  });
+  await expect(verifyCiPackage(root, "")).rejects.toThrow(/does not show/);
+});
+
 test("rejects absent, empty, invalid, misnamed and extra packages", async ({
   onTestFinished,
 }) => {
