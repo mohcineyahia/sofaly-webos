@@ -117,16 +117,21 @@ function formatOf(track: Record<string, unknown>) {
 }
 
 /** Whether the TV itself names the track as SRT or WebVTT. */
-export function isPlainText({ format = "" }: NativeTextTrack) {
+export function isPlainText({ format = "" }: Pick<NativeTextTrack, "format">) {
   return /^(?:srt|subrip|vtt|(?:s_text\/)?(?:utf8|webvtt))$/.test(format);
 }
 
-/** Whether the TV's description leaves room for text Sofaly reads; it often says only "text". */
-export function maybeReadable(track: NativeTextTrack) {
+/** Whether the TV names the track as text of any kind, not as an image or nothing known. */
+export function isText(track: Pick<NativeTextTrack, "format">) {
   return (
     isPlainText(track) ||
-    /^(?:|\?|\d+|text|(?:s_text\/)?(?:ass|ssa))$/.test(track.format ?? "")
+    /^(?:text|(?:s_text\/)?(?:ass|ssa))$/.test(track.format ?? "")
   );
+}
+
+/** Whether the TV's description leaves room for text Sofaly reads; it often says only "text". */
+export function maybeReadable(track: Pick<NativeTextTrack, "format">) {
+  return isText(track) || /^(?:|\?|\d+)$/.test(track.format ?? "");
 }
 
 /** The embedded text tracks announced in a pipeline message, if it describes the source. */
