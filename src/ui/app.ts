@@ -42,7 +42,7 @@ export interface App {
 }
 
 /**
- * "Version 0.3.0 (CI 1.1)": the visible identity of the installed build (V1). The word is
+ * "Version 1.0.0 (CI 1.1)": the visible identity of the installed build (V1). The word is
  * the same in French and English.
  */
 export function versionLabel(app: Pick<App, "version" | "buildMark">): string {
