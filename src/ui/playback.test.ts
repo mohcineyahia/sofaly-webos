@@ -329,12 +329,11 @@ test("a new checkpoint during D3 blocks the unmuted start", async () => {
   const next = app.stack.top!.element.querySelector("video")!;
   const media = stubMedia(next, [track("en", "EN"), track("de", "DE")]);
   next.dispatchEvent(new Event("loadedmetadata"));
-  expect(playNotice()).toContain("Choisissez la piste audio");
+  // The checkpoint lands while D3 waits for the TV to confirm the audio track.
   saveWatchProgress(app.storage, app.account!.scope, upcoming, {
     position: 56,
     duration: 120,
   });
-  press("ok");
   await vi.waitFor(() => expect(app.stack.top).toBe(screen));
   expect(media.play).not.toHaveBeenCalled();
   expect(focused()).toBe("Retour");
@@ -1999,47 +1998,62 @@ test("Reprendre behind a slow seek still lets the controls fade out once playing
   expect(chrome.hidden).toBe(true);
 });
 
-test("multiple main tracks with no matching language wait for an explicit choice", async () => {
-  const fr = track("fr", "FR", true);
-  const es = track("es", "ES");
-  const { play, video, press } = mounted([es, fr], {
-    audio: "en",
-    subtitles: "fr",
-  });
-  expect(focused()).toBe("ES");
-  await vi.advanceTimersByTimeAsync(12_000);
-  expect(play).not.toHaveBeenCalled();
-  expect(video.muted).toBe(true);
-  press("ok");
-  await vi.advanceTimersByTimeAsync(50);
-  expect([es.enabled, fr.enabled]).toEqual([true, false]);
-  expect(play).toHaveBeenCalledOnce();
-  expect(video.muted).toBe(false);
-});
-
-test("the startup chooser updates when its audio inventory changes without auto-playing", async () => {
-  const fr = track("fr", "FR", true);
-  const es = track("es", "ES");
-  const en = track("en", "EN");
-  const tracks = notifying([fr, es]);
-  const { play, press } = mounted(tracks, { audio: "en", subtitles: "off" });
-  press("down");
-  expect(focused()).toBe("ES");
-  tracks.splice(0, 1);
-  tracks.dispatch("removetrack");
-  expect(focused()).toBe("ES");
-  tracks.push(en);
-  tracks.dispatch("addtrack");
-  expect(focused()).toBe("ES");
-  await vi.advanceTimersByTimeAsync(12_000);
-  expect(play).not.toHaveBeenCalled();
-  press("up");
-  expect(focused()).toBe("EN");
-  press("ok");
-  await vi.advanceTimersByTimeAsync(50);
-  expect(play).toHaveBeenCalledOnce();
-  expect([es.enabled, en.enabled]).toEqual([false, true]);
-});
+test.each([
+  {
+    name: "no default starts on the first main track",
+    prefs: "en",
+    tracks: () => [track("es", "ES"), track("fr", "FR", true)],
+    expected: "ES",
+    notice: "Anglais indisponible au démarrage : ES a été choisie.",
+  },
+  {
+    name: "the first track marked default wins over list order",
+    prefs: "en",
+    tracks: () => [
+      track("es", "ES"),
+      { ...track("fr", "FR"), default: true },
+      { ...track("de", "DE"), default: true },
+    ],
+    expected: "FR",
+    notice: "Anglais indisponible au démarrage : FR a été choisie.",
+  },
+  {
+    name: "several preferred tracks start on the first of them",
+    prefs: "fr",
+    tracks: () => [
+      track("es", "ES"),
+      track("fr", "FR VF"),
+      track("fr", "FR VFQ"),
+    ],
+    expected: "FR VF",
+    notice: "",
+  },
+  {
+    name: "a track of unknown language does not hold up the start",
+    prefs: "en",
+    tracks: () => [track("", "Piste A"), track("es", "ES")],
+    expected: "Piste A",
+    notice: "Anglais indisponible au démarrage : Piste A a été choisie.",
+  },
+] as const)(
+  "several main audio tracks start at once: $name",
+  async ({ prefs, tracks, expected, notice }) => {
+    const list = tracks();
+    const { play, video } = mounted([...list], {
+      audio: prefs,
+      subtitles: "off",
+    });
+    await vi.advanceTimersByTimeAsync(50);
+    expect(play).toHaveBeenCalledOnce();
+    expect(video.muted).toBe(false);
+    expect(list.filter((t) => t.enabled).map((t) => t.label)).toEqual([
+      expected,
+    ]);
+    expect(document.querySelector(".player-notice")?.textContent ?? "").toBe(
+      notice,
+    );
+  },
+);
 
 test("retrying a pre-play timeout retires the old media element before accepting audio", async () => {
   let enabled = false;
@@ -2365,26 +2379,17 @@ test("an audio selection that times out is not saved as a manual choice", async 
   ).toBeUndefined();
 });
 
-test("a manual startup choice is saved only after D3's audio confirmation", async () => {
-  const { app, play, press } = mounted(
+test("an automatic startup track is not saved as the viewer's choice", async () => {
+  const { app, play } = mounted(
     [track("en", "EN"), track("de", "DE")],
     undefined,
     { remember: true },
   );
-  const preference = () =>
-    readTrackIntent(app.storage, app.account!.scope, watch);
-  expect(focused()).toBe("EN");
-  press("down");
-  press("ok");
-  expect(preference()).toBeUndefined();
-  expect(play).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(50);
-  expect(preference()?.audio).toEqual({
-    language: "de",
-    kind: "main",
-    label: "DE",
-  });
   expect(play).toHaveBeenCalledOnce();
+  expect(
+    readTrackIntent(app.storage, app.account!.scope, watch),
+  ).toBeUndefined();
 });
 
 test("a failed subtitle preference write leaves the confirmed Off choice active for this playback", async () => {

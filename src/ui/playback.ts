@@ -13,7 +13,6 @@ import {
   cueAt,
   embeddedCues,
   embeddedTracks,
-  isMainAudio,
   languageOf,
   matchingTrack,
   preferredAudio,
@@ -157,15 +156,8 @@ const copy = messages(
     retryAvailable: "La piste à réessayer est disponible.",
     retryMultiple: "Plusieurs pistes correspondent à celle à réessayer.",
     noAudio: "Aucune piste audio lisible n’est disponible.",
-    languageUnavailable: (language: string) => `${language} indisponible.`,
-    languageAvailable: (language: string) =>
-      `${language} est maintenant disponible.`,
     audioFallback: (language: string, track: string) =>
       `${language} indisponible au démarrage : ${track} a été choisie.`,
-    languageUnknown: (language: string) =>
-      `${language} : disponibilité inconnue.`,
-    languageMultiple: (language: string) =>
-      `Plusieurs pistes correspondent à ${language}.`,
     resumeImpossible:
       "La reprise à la position enregistrée n’est pas possible.",
     notStarted: "La vidéo n’a pas démarré.",
@@ -263,12 +255,8 @@ const copy = messages(
     retryAvailable: "The track to retry is available.",
     retryMultiple: "Several tracks match the one to retry.",
     noAudio: "No playable audio track is available.",
-    languageUnavailable: (language: string) => `${language} is not available.`,
-    languageAvailable: (language: string) => `${language} is now available.`,
     audioFallback: (language: string, track: string) =>
       `${language} was not available at start: ${track} was chosen.`,
-    languageUnknown: (language: string) => `${language}: availability unknown.`,
-    languageMultiple: (language: string) => `Several tracks match ${language}.`,
     resumeImpossible: "Resuming from the saved position is not possible.",
     notStarted: "The video did not start.",
     playerNotStarted: "The player did not start the video.",
@@ -1620,43 +1608,14 @@ export function playback(
       return;
     }
     const decision = preferredAudio(listed, defaults.audio);
-    if (decision.kind === "unknown") {
-      if (!openingAudio) chooseAudio(copy().noAudio, []);
-      return;
-    }
+    if (decision.kind === "unknown" || !openingAudio) return;
     clearWatchdog();
-    if (decision.kind === "select") {
-      const preferred = languageName(defaults.audio);
-      if (!openingAudio) {
-        chooseAudio(
-          decision.fallback
-            ? copy().languageUnavailable(preferred)
-            : copy().languageAvailable(preferred),
-          [
-            decision.track,
-            ...listed.filter(
-              (track) => track !== decision.track && isMainAudio(track),
-            ),
-          ],
-        );
-        return;
-      }
-      if (decision.fallback)
-        audioFallback = copy().audioFallback(
-          preferred,
-          trackLabel(decision.track, 0),
-        );
-      selectAudio(decision.track, true);
-    } else {
-      const preferred = languageName(defaults.audio);
-      const reason =
-        decision.reason === "unknown"
-          ? copy().languageUnknown(preferred)
-          : decision.reason === "multiple"
-            ? copy().languageMultiple(preferred)
-            : copy().languageUnavailable(preferred);
-      chooseAudio(reason, decision.choices);
-    }
+    if (decision.fallback)
+      audioFallback = copy().audioFallback(
+        languageName(defaults.audio),
+        trackLabel(decision.track, 0),
+      );
+    selectAudio(decision.track, true);
   }
 
   function resumeFailed() {
