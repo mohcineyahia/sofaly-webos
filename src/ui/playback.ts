@@ -588,6 +588,8 @@ export function playback(
   let requestedStartupText: SubtitleChoice | undefined;
   let confirmedText: TrackIntent["subtitles"] =
     defaults.subtitles === "off" ? null : undefined;
+  let acceptedMkv: NativeTextTrack | undefined;
+  let pendingMkvSave: NativeTextTrack | undefined;
   let captionSuspended = false;
   let unrequestedSeeks = 0;
   let nextRequest: AbortController | undefined;
@@ -790,6 +792,7 @@ export function playback(
       (reader?.running || subtitles?.kind === "mkv")
     )
       readsText = false;
+    pendingMkvSave = undefined;
     reader?.close("avec la vidéo");
     phase = "terminal";
     clearWatchdog();
@@ -1913,9 +1916,10 @@ export function playback(
       reader?.running &&
       sameSubtitle(choice, subtitles)
     ) {
-      // Already read by Sofaly: only drop another change, unanswered or failed.
+      // Reselecting the current track must not restart its inspection.
       retire("subtitles");
-      rememberChoice("subtitles", { subtitles: subtitleIdentity(subtitles) });
+      pendingMkvSave = subtitles.track;
+      if (acceptedMkv === subtitles.track) confirmMkv(subtitles);
       panel?.refresh();
       updateNotice();
     } else selectText(choice, true);
@@ -1951,6 +1955,7 @@ export function playback(
    */
   function readText(track: NativeTextTrack) {
     if (!reader || !native) return;
+    acceptedMkv = undefined;
     reader.open(
       native.tracks,
       track.index,
@@ -1962,7 +1967,21 @@ export function playback(
         if (panel?.name === "subtitles") panel.detail?.();
         returnToTv();
       },
+      () => {
+        if (subtitles?.kind === "mkv" && subtitles.track === track)
+          confirmMkv(subtitles);
+      },
     );
+  }
+
+  function confirmMkv(choice: Extract<SubtitleChoice, { kind: "mkv" }>) {
+    acceptedMkv = choice.track;
+    confirmedText = subtitleIdentity(choice);
+    if (pendingMkvSave === choice.track) {
+      pendingMkvSave = undefined;
+      rememberChoice("subtitles", { subtitles: confirmedText });
+      updateNotice();
+    }
   }
 
   /**
@@ -1983,9 +2002,10 @@ export function playback(
       return;
     }
     const { track } = subtitles;
+    const explicit = pendingMkvSave === track;
     // Nothing was read: if the TV refuses as well, no text is active.
     if (readsText) subtitles = null;
-    selectText({ kind: "native", track });
+    selectText({ kind: "native", track }, explicit);
   }
 
   function tellStopped(choice: SubtitleChoice) {
@@ -1999,6 +2019,7 @@ export function playback(
   }
 
   function selectText(wanted: SubtitleChoice | null, explicit = false) {
+    pendingMkvSave = undefined;
     // Who draws an embedded track depends on its format and on whether Sofaly may read it.
     const choice: SubtitleChoice | null =
       wanted?.kind === "native" || wanted?.kind === "mkv"
@@ -2020,15 +2041,22 @@ export function playback(
         let committed = false;
         const use = (ready: Cue[]) => {
           if (signal.aborted) return;
-          // Reading starts first: it drops the lines of another track.
-          if (choice?.kind === "mkv" && readsText) readText(choice.track);
-          else reader?.close();
+          const unchanged = sameSubtitle(choice, subtitles);
           if (choice && !sameSubtitle(choice, lastSubtitles)) offset = 0;
           if (choice) lastSubtitles = choice;
           subtitles = choice;
-          confirmedText = choice ? subtitleIdentity(choice) : null;
-          if (explicit)
-            rememberChoice("subtitles", { subtitles: confirmedText });
+          if (choice?.kind === "mkv") {
+            if (!unchanged) confirmedText = undefined;
+            if (readsText) {
+              if (explicit) pendingMkvSave = choice.track;
+              readText(choice.track);
+            } else reader?.close();
+          } else {
+            reader?.close();
+            confirmedText = choice ? subtitleIdentity(choice) : null;
+            if (explicit)
+              rememberChoice("subtitles", { subtitles: confirmedText });
+          }
           cues = ready;
           cueCount =
             choice?.kind === "embedded" ? (choice.track.cues?.length ?? 0) : 0;

@@ -654,7 +654,8 @@ async function playingAss(
   rate?: number,
   textSources?: TextSources,
   accepts?: (body: Record<string, unknown>) => boolean,
-  subtitles: "fr" | "en" = "fr",
+  subtitles: Languages["subtitles"] = "fr",
+  remember = false,
 ) {
   const sent = stubPalm(
     false,
@@ -667,7 +668,7 @@ async function playingAss(
   const view = mounted(
     [track("fr", "FR", true)],
     { audio: "fr", subtitles },
-    { textSources },
+    { textSources, remember },
   );
   const lines = Array.from({ length: 200 }, (_, i) => ({
     start: i * 4,
@@ -711,6 +712,70 @@ const SHOW_FR = [
   { mediaId: "_media", type: "text", index: 1 },
 ];
 const HIDE = { mediaId: "_media", enable: false };
+
+test.each([
+  "reader",
+  "tv",
+  "refused",
+  "superseded",
+  "reselected",
+  "current",
+] as const)(
+  "only a confirmed, current MKV choice is saved (%s)",
+  async (result) => {
+    const automatic = result === "reselected" || result === "current";
+    const view = await playingAss(
+      result === "tv" || result === "refused"
+        ? () => new Response("no", { status: 403 })
+        : undefined,
+      undefined,
+      undefined,
+      ({ enable }) => result !== "refused" || enable !== true,
+      automatic ? "fr" : "off",
+      true,
+    );
+    const { app, press, until, commands, caption } = view;
+    const scope = app.account!.scope;
+    expect(
+      saveTrackIntent(app.storage, scope, watch, { subtitles: null }),
+    ).toBe(true);
+    const saved = () => readTrackIntent(app.storage, scope, watch)?.subtitles;
+    const french = { language: "fr", kind: "native:text", label: "" };
+    if (result === "current") {
+      await until(9);
+      // A default selection, even when confirmed, must not save on its own.
+      expect(saved()).toBeNull();
+    }
+    press("green");
+    if (!automatic) {
+      press("down");
+      press("down");
+    }
+    expect(focused()).toBe(
+      `Français · intégré (${automatic ? "Sofaly" : "TV"})`,
+    );
+    press("ok");
+    expect(saved()).toEqual(result === "current" ? french : null);
+    if (result === "superseded") {
+      press("up");
+      press("up");
+      expect(focused()).toBe("Désactiver");
+      press("ok");
+    }
+    await until(9);
+    if (result === "reader" || automatic) {
+      expect(caption().textContent).toBe("L2");
+      expect(commands()).toEqual([]);
+    } else if (result === "tv") {
+      expect(commands()).toEqual(SHOW_FR);
+    } else if (result === "refused") {
+      expect(commands()).toEqual([SHOW_FR[0], HIDE, HIDE]);
+    }
+    expect(saved()).toEqual(
+      result === "reader" || result === "tv" || automatic ? french : null,
+    );
+  },
+);
 
 test("Sofaly draws an ASS track without the TV's text ever being turned on", async () => {
   const { caption, commands, panel, press, request, seeked, until, video } =

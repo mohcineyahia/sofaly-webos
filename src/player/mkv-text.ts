@@ -99,6 +99,7 @@ export interface MkvText {
     position: number,
     onStep: () => void,
     onStop: (failed: boolean) => void,
+    onAccepted?: () => void,
   ): void;
   /** Ends the reading and drops the request in flight, without calling back. */
   close(reason?: string): void;
@@ -455,6 +456,7 @@ export function mkvText(
     tracks: readonly { language: string }[],
     position: number,
     run: Run,
+    onAccepted?: () => void,
   ) {
     state = "examen";
     if (!head) {
@@ -508,6 +510,7 @@ export function mkvText(
 
     state = `${track.codec} lu par Sofaly`;
     run.reading = true;
+    if (!run.signal.aborted) onAccepted?.();
     for (;;) {
       await turn(run);
       const first = unread(AHEAD_S);
@@ -586,7 +589,7 @@ export function mkvText(
       const track = sameTrack(head.subtitles, tracks, position);
       return !!track && TEXT_CODECS.includes(track.codec);
     },
-    open(tracks, position, onStep, onStop) {
+    open(tracks, position, onStep, onStop, onAccepted) {
       close();
       const own = new AbortController();
       controller = own;
@@ -643,7 +646,7 @@ export function mkvText(
         if (!error) state = kept;
         onStop(error !== undefined);
       };
-      read(tracks, position, run).then(() => finish(), finish);
+      read(tracks, position, run, onAccepted).then(() => finish(), finish);
     },
     close,
   };
