@@ -2,6 +2,8 @@ import { expect, test } from "vitest";
 import { scopeKey } from "./account";
 import { MemoryStorage } from "./memory-storage";
 import {
+  clearWatchHistory,
+  forgetWatchTitle,
   readWatchEntry,
   readWatchHistory,
   resumePoint,
@@ -255,4 +257,37 @@ test("watch progress is full once finished and the saved share otherwise", () =>
   expect(progress("c", 29, 120)).toBeUndefined();
   expect(progress("d", 60, null)).toBeUndefined();
   expect(watchProgress(undefined)).toBeUndefined();
+});
+
+test("forgetting a title drops a movie or every episode of a series, and clearing drops all", () => {
+  const storage = new MemoryStorage();
+  const sample = { position: 40, duration: 120 };
+  const episode = (id: string, seriesId: string) =>
+    ({ kind: "episode", id, seriesId, season: 1, episode: 1 }) as const;
+  saveWatchProgress(storage, SCOPE, movie("01"), sample);
+  saveWatchProgress(storage, SCOPE, episode("11", "1"), sample);
+  saveWatchProgress(storage, SCOPE, episode("12", "1"), sample);
+  saveWatchProgress(storage, SCOPE, episode("21", "2"), sample);
+  const keys = () =>
+    readWatchHistory(storage, SCOPE).entries.map((entry) => entry.id);
+  expect(
+    forgetWatchTitle(storage, SCOPE, { kind: "series", seriesId: "1" }),
+  ).toBe(true);
+  expect(keys().sort()).toEqual(["01", "21"]);
+  expect(forgetWatchTitle(storage, SCOPE, { kind: "movie", id: "01" })).toBe(
+    true,
+  );
+  expect(keys()).toEqual(["21"]);
+  expect(clearWatchHistory(storage, SCOPE)).toBe(true);
+  expect(readWatchHistory(storage, SCOPE)).toMatchObject({
+    entries: [],
+    incomplete: false,
+  });
+  const future = '{"version":2,"entries":[]}';
+  storage.setItem(KEY, future);
+  expect(clearWatchHistory(storage, SCOPE)).toBe(false);
+  expect(forgetWatchTitle(storage, SCOPE, { kind: "movie", id: "01" })).toBe(
+    false,
+  );
+  expect(storage.getItem(KEY)).toBe(future);
 });

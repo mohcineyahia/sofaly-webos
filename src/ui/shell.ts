@@ -18,6 +18,7 @@ import { readLocale, setLocale } from "./i18n";
 import { toKey } from "./keys";
 import { languages } from "./languages";
 import { movieDetail } from "./movie";
+import { favoritesScreen, historyScreen } from "./personal";
 import { section } from "./section";
 import { seriesDetail } from "./series";
 import { signedOut } from "./signed-out";
@@ -145,6 +146,14 @@ export function startShell(container: HTMLElement, options: ShellOptions) {
               openSection,
               openAccount: account,
               openLanguages: languages,
+              openHistory: (app) =>
+                historyScreen(app, (kind, title) =>
+                  openTitle(app, kind, title),
+                ),
+              openFavorites: (app) =>
+                favoritesScreen(app, (kind, title) =>
+                  openTitle(app, kind, title),
+                ),
               personal: (shelves) => [
                 continueWatching(app, shelves, (kind, title) =>
                   openTitle(app, kind, title),

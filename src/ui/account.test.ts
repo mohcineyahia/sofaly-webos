@@ -62,12 +62,10 @@ async function onAccountScreen(storage = new MemoryStorage()) {
     storage,
   });
   // Home caches the catalog first; then Account opens from the menu (Accueil, Films,
-  // Séries, Compte).
+  // Séries, Historique, Favoris, Compte).
   await vi.waitFor(() => expect(focused().closest(".home-row")).not.toBeNull());
   press("ArrowLeft");
-  press("ArrowDown");
-  press("ArrowDown");
-  press("ArrowDown");
+  for (let i = 0; i < 5; i++) press("ArrowDown");
   press("Enter");
   return { app, storage, snapshot: new Map(storage.data) };
 }

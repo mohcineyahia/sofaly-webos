@@ -769,6 +769,74 @@ input.keyboard-preview::placeholder {
   color: var(--color-bg);
 }
 
+/*
+ * History and Favorites (M6): a heading over a Films row and a Séries row. The column
+ * slides so the focused line takes the first row's place; lines above it fade out.
+ */
+.personal {
+  padding: 0;
+  overflow: clip;
+  isolation: isolate;
+}
+
+.personal-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--layout-margin);
+  transition: transform var(--duration-slide) var(--ease-out);
+  will-change: transform;
+}
+
+.personal-header {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: var(--layout-header);
+  padding: 0 var(--safe-x) 0 var(--content-x);
+}
+
+.personal-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.personal-header,
+.personal-lines > * {
+  transition: opacity var(--duration-slow) var(--ease-out);
+}
+
+.personal-column .is-above {
+  opacity: 0;
+}
+
+/* A row whose tiles carry a note under the title needs one more caption line. */
+.home-row.has-notes {
+  height: 490px;
+}
+
+.personal-alert {
+  position: absolute;
+  left: var(--content-x);
+  bottom: var(--safe-y);
+  max-width: 1200px;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font-size: var(--font-body);
+}
+
+.personal-alert[hidden] {
+  display: none;
+}
+.personal-footer,
+.personal-status {
+  padding-left: var(--content-x);
+}
 .home-placeholder {
   display: flex;
   flex-direction: column;

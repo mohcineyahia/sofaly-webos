@@ -114,7 +114,7 @@ test("language defaults are picked in a sheet, saved explicitly, and Back discar
     document.activeElement?.querySelector(".setting-value")?.textContent;
   // The interface language comes first; the audio default is the second row.
   const openLanguages = () =>
-    press("left", "down", "down", "down", "down", "ok", "down");
+    press("left", "down", "down", "down", "down", "down", "down", "ok", "down");
   await settleHome();
   openLanguages();
   expect(value()).toBe("Français");
@@ -161,7 +161,7 @@ test("only French and English are offered, and a language saved from the older l
       (option) => option.textContent,
     );
   await settleHome();
-  press("left", "down", "down", "down", "down", "ok", "down");
+  press("left", "down", "down", "down", "down", "down", "down", "ok", "down");
   expect(value()).toBe("Espagnol");
   press("ok");
   expect(options()).toEqual(["Français", "Anglais"]);
@@ -194,7 +194,7 @@ test("the interface language is this TV's, applies from Home and survives a rest
     );
   try {
     await settleHome();
-    press("left", "down", "down", "down", "down", "ok");
+    press("left", "down", "down", "down", "down", "down", "down", "ok");
     expect(value()).toBe("Français");
     press("ok", "down", "ok");
     expect(value()).toBe("English");
@@ -209,6 +209,8 @@ test("the interface language is this TV's, applies from Home and survives a rest
       "Home",
       "Films",
       "Series",
+      "History",
+      "Favorites",
       "Account",
       "Languages",
     ]);
@@ -218,7 +220,7 @@ test("the interface language is this TV's, applies from Home and survives a rest
     app.restart();
     await settleHome();
     expect(rail()).toContain("Languages");
-    press("left", "down", "down", "down", "down", "ok");
+    press("left", "down", "down", "down", "down", "down", "down", "ok");
     expect(document.querySelector(".language-settings h1")?.textContent).toBe(
       "Languages",
     );
@@ -234,7 +236,7 @@ test("the interface language is this TV's, applies from Home and survives a rest
 test("a failed save of the defaults undoes the new interface language", async () => {
   const { storage, press } = await signedIn();
   await settleHome();
-  press("left", "down", "down", "down", "down", "ok");
+  press("left", "down", "down", "down", "down", "down", "down", "ok");
   press("ok", "down", "ok");
   const write = storage.setItem.bind(storage);
   storage.setItem = (key: string, value: string) => {
@@ -253,7 +255,7 @@ test("a failed save of the interface language keeps the defaults unsaved", async
   const { app, storage, press } = await signedIn();
   const scope = app.account!.scope;
   await settleHome();
-  press("left", "down", "down", "down", "down", "ok");
+  press("left", "down", "down", "down", "down", "down", "down", "ok");
   press("ok", "down", "ok", "down", "ok", "down", "ok");
   const write = storage.setItem.bind(storage);
   storage.setItem = (key: string, value: string) => {
@@ -270,7 +272,7 @@ test("a failed save of the interface language keeps the defaults unsaved", async
 test("saving again after a failed rollback stores the interface language shown", async () => {
   const { storage, press } = await signedIn();
   await settleHome();
-  press("left", "down", "down", "down", "down", "ok");
+  press("left", "down", "down", "down", "down", "down", "down", "ok");
   press("ok", "down", "ok");
   const write = storage.setItem.bind(storage);
   storage.setItem = (key: string, value: string) => {
