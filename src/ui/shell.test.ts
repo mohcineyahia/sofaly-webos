@@ -2,6 +2,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { version } from "../../package.json";
 import { FAKE_ACCOUNTS, startFakeXtream } from "../../scripts/fake-xtream.mjs";
+import { XtreamError } from "../api/errors";
 import { replaceAccount } from "../store/account";
 import { readFavorites, saveFavorite } from "../store/favorites";
 import { MemoryStorage } from "../store/memory-storage";
@@ -587,6 +588,122 @@ test("History removes a title from Continue watching, keeps favorites and persis
   }
 });
 
+test("History retries a failed list, keeps Clear all for unavailable titles and reports a failed change", async () => {
+  const fake = await startFakeXtream();
+  try {
+    const storage = new MemoryStorage();
+    await replaceAccount(
+      storage,
+      { server: fake.origin, ...FAKE_ACCOUNTS.a },
+      { confirm: async () => true },
+    );
+    const container = document.createElement("div");
+    document.body.replaceChildren(container);
+    const { app } = startShell(container, {
+      version: "1.0.0",
+      buildMark: undefined,
+      storage,
+    });
+    const scope = app.account!.scope;
+    const sample = { position: 40, duration: 120 };
+    saveWatchProgress(storage, scope, { kind: "movie", id: "15" }, sample);
+    saveWatchProgress(
+      storage,
+      scope,
+      { kind: "episode", id: "212", seriesId: "2", season: 1, episode: 2 },
+      sample,
+    );
+    saveWatchProgress(storage, scope, { kind: "movie", id: "gone" }, sample);
+    const label = () => document.activeElement?.textContent;
+    const tile = () =>
+      document.activeElement?.querySelector(".tile-label")?.textContent;
+    const caption = () =>
+      container.querySelector(".personal-header .caption")?.textContent;
+    const rows = () =>
+      [...container.querySelectorAll(".personal .row-heading")].map(
+        (heading) => heading.textContent,
+      );
+    await vi.waitFor(() =>
+      expect(container.querySelector(".home .home-row")).not.toBeNull(),
+    );
+    const library = app.library();
+    const load = library.load.bind(library);
+    vi.spyOn(library, "load").mockImplementation((kind, options) =>
+      kind === "series"
+        ? Promise.reject(new XtreamError("timeout"))
+        : load(kind, options),
+    );
+    press("ArrowLeft");
+    while (
+      (document.activeElement as HTMLElement | null)?.dataset.destination !==
+      "history"
+    )
+      press("ArrowDown");
+    press("Enter");
+    // Films arrived, Séries did not: its title waits for Retry with the others.
+    await vi.waitFor(() => expect(label()).toBe("Réessayer"));
+    expect(rows()).toEqual(["Films"]);
+    expect(caption()).toContain("2 titres indisponibles");
+    vi.mocked(library.load).mockImplementation(load);
+    press("Enter");
+    await vi.waitFor(() => expect(rows()).toEqual(["Films", "Séries"]));
+    expect(caption()).toContain("1 titre indisponible");
+
+    // Pointer focus on a Séries poster moves the remembered row with it.
+    container
+      .querySelectorAll<HTMLElement>(".personal .home-row")[1]
+      .querySelector<HTMLElement>(".tile")!
+      .focus();
+    press("ArrowUp");
+    expect(tile()).toBe("Titre commun");
+
+    // A refused write is reported where it can be seen, and nothing is lost.
+    const setItem = vi.spyOn(storage, "setItem").mockImplementation(() => {
+      throw new Error("full");
+    });
+    press("Enter");
+    press("ArrowRight");
+    press("Enter");
+    press("ArrowRight");
+    press("Enter");
+    await vi.waitFor(() =>
+      expect(container.querySelector(".personal-alert")?.textContent).toBe(
+        "Impossible de modifier l’historique.",
+      ),
+    );
+    expect(
+      container.querySelector<HTMLElement>(".personal-alert")?.hidden,
+    ).toBe(false);
+    expect(rows()).toEqual(["Films", "Séries"]);
+    setItem.mockRestore();
+
+    // Once the available titles are gone, Clear all still erases the unavailable one.
+    press("Enter");
+    press("ArrowRight");
+    press("Enter");
+    press("ArrowRight");
+    press("Enter");
+    await vi.waitFor(() => expect(rows()).toEqual(["Séries"]));
+    expect(
+      container.querySelector<HTMLElement>(".personal-alert")?.hidden,
+    ).toBe(true);
+    press("Enter");
+    press("ArrowRight");
+    press("Enter");
+    press("ArrowRight");
+    press("Enter");
+    await vi.waitFor(() => expect(label()).toBe("Tout effacer"));
+    expect(rows()).toEqual([]);
+    expect(caption()).toContain("1 titre indisponible");
+    press("Enter");
+    press("ArrowRight");
+    press("Enter");
+    await vi.waitFor(() => expect(label()).toBe("Retour"));
+    expect(readWatchHistory(storage, scope).entries).toEqual([]);
+  } finally {
+    await fake.close();
+  }
+});
 test("Favorites lists movies and series apart and follows a favorite removed in a detail", async () => {
   const fake = await startFakeXtream();
   try {

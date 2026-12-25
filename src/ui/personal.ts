@@ -232,22 +232,47 @@ function personalScreen(app: App, options: PersonalOptions): Screen {
   const lineBox = document.createElement("div");
   lineBox.className = "personal-lines";
   column.append(header, lineBox);
-  element.append(column);
+  // A failed change shows here, at the screen's foot, whichever line has the focus.
+  const alert = document.createElement("p");
+  alert.className = "personal-alert";
+  alert.setAttribute("role", "alert");
+  alert.hidden = true;
+  element.append(column, alert);
 
   const status = new StatusView();
   const statusElement = document.createElement("div");
   statusElement.className = "personal-status";
   statusElement.append(status.element);
+  const notice = new StatusView();
+  const noticeElement = document.createElement("div");
+  noticeElement.className = "personal-status";
+  noticeElement.append(notice.element);
 
   const missing: MissingArt = new Set();
   const shelves: Partial<Record<Kind, Shelf<Kind>>> = {};
-  let failure: string | undefined;
   let problem: string | undefined;
   let lines: Line[] = [];
   let line = 0;
   let started = false;
   let loading: AbortController | undefined;
   const leave = () => app.stack.dismiss(screen);
+
+  // Focus moved by other means (pointer, Tab) updates the remembered row and poster.
+  element.addEventListener("focusin", (event) => {
+    const target = event.target as HTMLElement;
+    const index = lines.findIndex((item) => item.element.contains(target));
+    if (index < 0) return;
+    const row = lines[index].row;
+    const at = Number(target.dataset.index);
+    if (row && target.dataset.index && row.index !== at) {
+      row.index = at;
+      row.focus();
+    }
+    if (index !== line) {
+      line = index;
+      layout();
+    }
+  });
 
   function statusLine(): Line {
     return {
@@ -288,8 +313,6 @@ function personalScreen(app: App, options: PersonalOptions): Screen {
       unavailable
         ? counted(unavailable, text().unavailable, text().unavailables)
         : "",
-      problem ?? "",
-      failure ?? "",
     ]
       .filter(Boolean)
       .join(" ");
@@ -299,6 +322,7 @@ function personalScreen(app: App, options: PersonalOptions): Screen {
     loading?.abort();
     const request = new AbortController();
     loading = request;
+    problem = undefined;
     status.set({ kind: "loading", message: text().loading, cancel: leave });
     setLines([statusLine()]);
     focusLine();
@@ -322,10 +346,7 @@ function personalScreen(app: App, options: PersonalOptions): Screen {
       status.set({
         kind: "error",
         message: problem ?? failureMessage(undefined),
-        retry: () => {
-          problem = undefined;
-          void load();
-        },
+        retry: () => void load(),
         leave,
       });
       setLines([statusLine()]);
@@ -339,8 +360,24 @@ function personalScreen(app: App, options: PersonalOptions): Screen {
   /** Rebuilds the rows, keeping the focused row and title when they remain. */
   function build() {
     const previous = lines[line];
+    const rows = new Map(
+      lines.flatMap((item) =>
+        item.row ? [[item.key, item.row] as const] : [],
+      ),
+    );
     const content = options.read(app, shelves);
     const next: Line[] = [];
+    if (problem) {
+      // One list failed: its titles count as unavailable until Retry reads it again.
+      const retry = () => void load();
+      notice.set({ kind: "error", message: problem, retry, leave: retry });
+      next.push({
+        key: "notice",
+        element: noticeElement,
+        focus: () => notice.focus(),
+        move: () => false,
+      });
+    }
     for (const kind of KINDS) {
       const items = content.items.filter((item) => item.kind === kind);
       if (items.length === 0) continue;
@@ -363,7 +400,8 @@ function personalScreen(app: App, options: PersonalOptions): Screen {
       });
       if (items.some((item) => item.note))
         row.element.classList.add("has-notes");
-      if (previous?.row?.key === kind) row.restore(previous.row);
+      const before = rows.get(kind);
+      if (before) row.restore(before);
       // At most two rows: both stay mounted, so the one below shows its posters.
       row.mount(true);
       next.push({
@@ -374,7 +412,11 @@ function personalScreen(app: App, options: PersonalOptions): Screen {
         row,
       });
     }
-    if (options.editable && next.length > 0) {
+    // Titles missing from the catalog are still stored: Clear all can erase them too.
+    if (
+      options.editable &&
+      (next.some((item) => item.row) || content.unavailable > 0)
+    ) {
       const footer = document.createElement("div");
       footer.className = "personal-footer";
       const clear = action(text().clear, clearAll);
@@ -386,14 +428,15 @@ function personalScreen(app: App, options: PersonalOptions): Screen {
         move: () => false,
       });
     }
-    if (next.length === 0) {
+    if (!next.some((item) => item.row || item.key === "clear")) {
       status.set({ kind: "error", message: options.empty, leave });
       next.push(statusLine());
     }
     const kept = next.findIndex((item) => item.key === previous?.key);
     // A row that emptied hands the focus to the nearest row left, not to Clear all.
-    const rows = next.flatMap((item, index) => (item.row ? [index] : []));
-    const nearest = rows.filter((index) => index <= line).pop() ?? rows[0];
+    const rowLines = next.flatMap((item, index) => (item.row ? [index] : []));
+    const nearest =
+      rowLines.filter((index) => index <= line).pop() ?? rowLines[0];
     line =
       kept >= 0
         ? kept
@@ -404,8 +447,9 @@ function personalScreen(app: App, options: PersonalOptions): Screen {
     updateCaption(content.unavailable);
   }
 
-  function refresh() {
-    failure = undefined;
+  function refresh(saved: boolean) {
+    alert.textContent = saved ? "" : text().failed;
+    alert.hidden = saved;
     build();
     focusLine();
   }
@@ -421,12 +465,7 @@ function personalScreen(app: App, options: PersonalOptions): Screen {
     ).then((accepted) => {
       if (!accepted || !app.stack.isTop(screen) || app.account !== active)
         return;
-      const saved = forgetWatchTitle(app.storage, scope, item.forget!);
-      refresh();
-      if (!saved) {
-        failure = text().failed;
-        updateCaption(options.read(app, shelves).unavailable);
-      }
+      refresh(forgetWatchTitle(app.storage, scope, item.forget!));
     });
   }
 
@@ -441,12 +480,7 @@ function personalScreen(app: App, options: PersonalOptions): Screen {
     ).then((accepted) => {
       if (!accepted || !app.stack.isTop(screen) || app.account !== active)
         return;
-      const saved = clearWatchHistory(app.storage, scope);
-      refresh();
-      if (!saved) {
-        failure = text().failed;
-        updateCaption(options.read(app, shelves).unavailable);
-      }
+      refresh(clearWatchHistory(app.storage, scope));
     });
   }
 
