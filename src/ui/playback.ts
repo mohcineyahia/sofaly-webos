@@ -1979,8 +1979,12 @@ export function playback(
     confirmedText = subtitleIdentity(choice);
     if (pendingMkvSave === choice.track) {
       pendingMkvSave = undefined;
+      const previousNote = preferenceNotes.subtitles;
       rememberChoice("subtitles", { subtitles: confirmedText });
-      updateNotice();
+      if (preferenceNotes.subtitles !== previousNote) {
+        if (panel?.name === "subtitles") panel.refresh();
+        updateNotice();
+      }
     }
   }
 

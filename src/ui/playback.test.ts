@@ -777,6 +777,41 @@ test.each([
   },
 );
 
+test("an MKV save failure updates the open subtitles panel without moving focus", async () => {
+  const { app, press, until, caption } = await playingAss(
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    "off",
+    true,
+  );
+  const saved = () => readTrackIntent(app.storage, app.account!.scope, watch);
+  const status = () =>
+    app.stack.top?.element.querySelector(".player-panel [role=status]")
+      ?.textContent;
+  vi.spyOn(app.storage, "setItem").mockImplementationOnce(() => {
+    throw new DOMException("denied", "QuotaExceededError");
+  });
+  press("green");
+  reach(press, "Français · intégré (TV)");
+  press("ok");
+  press("down");
+  const nextControl = focused();
+  expect(nextControl).not.toBe("Français · intégré (Sofaly)");
+  await until(9);
+  expect(caption().textContent).toBe("L2");
+  expect(saved()).toBeUndefined();
+  expect(status()).toBe("Sous-titres : choix non mémorisé.");
+  expect(focused()).toBe(nextControl);
+
+  press("up");
+  expect(focused()).toBe("Français · intégré (Sofaly)");
+  press("ok");
+  expect(status()).toBe("Français · intégré (Sofaly)");
+  expect(saved()?.subtitles?.language).toBe("fr");
+});
+
 test("Sofaly draws an ASS track without the TV's text ever being turned on", async () => {
   const { caption, commands, panel, press, request, seeked, until, video } =
     await playingAss();
