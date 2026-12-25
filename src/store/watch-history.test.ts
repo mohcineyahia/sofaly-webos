@@ -86,6 +86,24 @@ test("a finished episode keeps its successor until it is resumable again", () =>
     true,
   );
   expect(readWatchEntry(storage, SCOPE, episode)?.next).toEqual(next);
+  // Renumbered by the provider: the old successor no longer applies.
+  const moved = { ...episode, season: 2 } as const;
+  saveWatchProgress(
+    storage,
+    SCOPE,
+    moved,
+    { position: 0, duration: 120 },
+    true,
+  );
+  expect(readWatchEntry(storage, SCOPE, moved)).not.toHaveProperty("next");
+  saveWatchProgress(
+    storage,
+    SCOPE,
+    episode,
+    { position: 0, duration: 120 },
+    true,
+  );
+  expect(saveNextEpisode(storage, SCOPE, episode, next)).toBe(true);
   expect(saveNextEpisode(storage, SCOPE, episode, null)).toBe(true);
   expect(readWatchEntry(storage, SCOPE, episode)?.next).toBeNull();
   saveWatchProgress(storage, SCOPE, episode, { position: 40, duration: 120 });

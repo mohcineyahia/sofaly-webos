@@ -225,7 +225,14 @@ export function saveWatchProgress(
       watched,
       updatedAt,
       // A finished episode keeps its known successor until it is looked up again.
-      next: old?.watched ? old.next : undefined,
+      next:
+        old?.watched &&
+        old.kind === "episode" &&
+        item.kind === "episode" &&
+        old.season === item.season &&
+        old.episode === item.episode
+          ? old.next
+          : undefined,
     },
     VERSION,
   );
