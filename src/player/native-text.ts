@@ -130,7 +130,7 @@ export function isText(track: Pick<NativeTextTrack, "format">) {
 }
 
 /** Whether the TV's description leaves room for text Sofaly reads; it often says only "text". */
-export function maybeReadable(track: NativeTextTrack) {
+export function maybeReadable(track: Pick<NativeTextTrack, "format">) {
   return isText(track) || /^(?:|\?|\d+)$/.test(track.format ?? "");
 }
 

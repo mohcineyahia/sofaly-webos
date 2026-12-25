@@ -938,6 +938,42 @@ test.each([
   );
 });
 
+test("a format the TV names or leaves unexplained never leads to another track", async () => {
+  const ass = (number: number) => track(number, "S_TEXT/ASS", "fre");
+  const matched = async (
+    file: ReturnType<typeof track>[],
+    list: string,
+    position: number,
+  ) => {
+    const tv = tvList(list);
+    serveMkv(mkvFile(every(10, 6, { plain: true }), file));
+    const { reader, open } = player();
+    open(position, tv);
+    await vi.advanceTimersByTimeAsync(2000);
+    return {
+      reads: reader.reads(tv, position),
+      ass: reader.isAss(tv, position),
+    };
+  };
+  const tv = { reads: false, ass: false };
+  // The unexplained entry is the ASS track: the third one is the image.
+  const mixed = [srt(1, "fre"), ass(2), pgs(3, "fre")];
+  expect(await matched(mixed, "fr fr/? fr", 2)).toEqual(tv);
+  expect(await matched(mixed, "fr fr/? fr", 1)).toEqual({
+    reads: true,
+    ass: true,
+  });
+  expect(await matched([...mixed, pgs(4, "fre")], "fr fr/? fr", 2)).toEqual(tv);
+  // Same count, but the TV names the formats in the other order.
+  const swapped = [ass(1), srt(2, "fre"), pgs(3, "fre")];
+  expect(await matched(swapped, "fr/srt fr/ass", 0)).toEqual(tv);
+  expect(await matched(swapped, "fr/ass fr/srt", 1)).toEqual({
+    reads: true,
+    ass: false,
+  });
+  expect(await matched([srt(2, "fre")], "fr/webvtt", 0)).toEqual(tv);
+});
+
 test("an ASS track is still recognized beside SRT and images", async () => {
   const tv = tvList("fr fr");
   serveMkv(
