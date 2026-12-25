@@ -1,4 +1,5 @@
 import { version } from "../package.json";
+import { fetchLatestRelease } from "./api/releases";
 import { launchCollector } from "./player/report";
 import { showProbe } from "./ui/probe";
 import { MemoryStorage } from "./store/memory-storage";
@@ -40,6 +41,7 @@ const shell = startShell(screens, {
   buildMark: import.meta.env.VITE_BUILD_MARK,
   storage,
   persistent: !(storage instanceof MemoryStorage),
+  fetchLatestRelease: () => fetchLatestRelease(fetch),
 });
 
 // The M1 probe runs only when launched with a collector (npm run probe:tv). A run in progress
