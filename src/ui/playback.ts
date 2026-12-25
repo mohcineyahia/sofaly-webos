@@ -52,6 +52,7 @@ import {
   resumePoint,
   saveWatchProgress,
   type WatchId,
+  type WatchEntry,
   type WatchSample,
 } from "../store/watch-history";
 import type { App } from "./app";
@@ -644,13 +645,14 @@ export function playback(
   showPlaying(true);
   const tracksStart = action(copy().names.audio, () => openPanel("audio"));
   tracksStart.classList.add("player-tracks-start");
+  const subtitlesButton = action(copy().names.subtitles, () =>
+    openPanel("subtitles"),
+  );
+  // Next episode joins only once a successor is confirmed.
+  const nextButton = action(copy().nextHeading, playNextNow);
   // Play/Pause on the left, the track panels on the right edge; the colour keys open the
   // panels at their own index. The subtitle timing lives in the Subtitles panel.
-  const transport = new FocusList([
-    playPause,
-    tracksStart,
-    action(copy().names.subtitles, () => openPanel("subtitles")),
-  ]);
+  const transport = new FocusList([playPause, tracksStart, subtitlesButton]);
   followFocus(row, () => transport);
   row.append(...transport.items);
   /** Whether the timeline, rather than a button, holds the chrome's focus. */
@@ -1116,15 +1118,20 @@ export function playback(
     if (ended && phase === "ready") finished(ended === "natural");
   }
 
-  function finished(natural: boolean) {
-    if (phase !== "ready" || disposed) return;
-    const tracks: TrackIntent = {
+  /** The confirmed tracks the next episode carries over. */
+  function carriedTracks(): TrackIntent {
+    return {
       audio:
         audio && audioConfirmed(video, audio)
           ? audioIdentity(audio)
           : undefined,
       subtitles: confirmedText,
     };
+  }
+
+  function finished(natural: boolean) {
+    if (phase !== "ready" || disposed) return;
+    const tracks = carriedTracks();
     recordProgress(true, true);
     fail(copy().finished, undefined, true);
     if (natural && item.watch?.kind === "episode" && item.episodeOrigin)
@@ -1138,6 +1145,166 @@ export function playback(
     clearTimeout(countdown);
     countdown = undefined;
     return true;
+  }
+
+  async function loadNext(
+    current: EpisodeId,
+    origin: EpisodeOrigin,
+    signal: AbortSignal,
+  ) {
+    const details = await app.library().seriesDetails(current.seriesId, signal);
+    const found = nextEpisode(details, current, origin.seriesName);
+    if (found.kind !== "next") return { kind: found.kind } as const;
+    const playable = episodePlayable(found.season, found.episode, origin);
+    if (!playable) return { kind: "uncertain" } as const;
+    return {
+      kind: "next",
+      details,
+      episode: found.episode,
+      playable,
+    } as const;
+  }
+  type NextOffer = Extract<
+    Awaited<ReturnType<typeof loadNext>>,
+    { kind: "next" }
+  >;
+
+  /** Reloads the offered episode; null once it, its sources or its history changed. */
+  async function recheckNext(
+    current: EpisodeId,
+    origin: EpisodeOrigin,
+    offered: NextOffer,
+    history: WatchEntry | null,
+    signal: AbortSignal,
+  ) {
+    if (signal.aborted || app.account !== active || doc.hidden) return null;
+    const fresh = await loadNext(current, origin, signal);
+    const { playable } = offered;
+    if (
+      signal.aborted ||
+      app.account !== active ||
+      doc.hidden ||
+      fresh.kind !== "next" ||
+      fresh.episode.id !== offered.episode.id ||
+      fresh.episode.number !== offered.episode.number ||
+      fresh.episode.season !== offered.episode.season ||
+      fresh.episode.title !== offered.episode.title ||
+      fresh.playable.extension !== playable.extension ||
+      JSON.stringify(fresh.playable.textSources) !==
+        JSON.stringify(playable.textSources) ||
+      !sameNextHistory(history, nextHistory(app.storage, scope, playable.watch))
+    )
+      return null;
+    return fresh;
+  }
+
+  /** Opens the next episode over this player, which goes once `check` confirms it again. */
+  function pushNext(
+    origin: EpisodeOrigin,
+    offered: NextOffer,
+    resume: WatchSample | undefined,
+    tracks: TrackIntent,
+    check: (signal: AbortSignal) => Promise<NextOffer | null>,
+    onChanged: () => void,
+  ) {
+    app.stack.push(
+      playback(
+        app,
+        { ...offered.playable, resume, trackIntent: tracks },
+        undefined,
+        true,
+        undefined,
+        async (signal) => {
+          const verified = await check(signal);
+          if (!verified) {
+            if (!signal.aborted && app.stack.contains(screen)) onChanged();
+            return null;
+          }
+          return () => {
+            origin.onNextStarted?.(verified.details, verified.episode);
+            app.stack.discardCovered(screen);
+          };
+        },
+      ),
+    );
+  }
+
+  let successor:
+    | { current: EpisodeId; origin: EpisodeOrigin; offered: NextOffer }
+    | undefined;
+
+  /** Shows Next episode once playback runs, if the series surely has one. */
+  async function lookUpNext() {
+    const current = item.watch;
+    const origin = item.episodeOrigin;
+    if (
+      current?.kind !== "episode" ||
+      !origin ||
+      current.season === 0 ||
+      current.episode === 0 ||
+      successor
+    )
+      return;
+    try {
+      const offered = await loadNext(current, origin, inventory.signal);
+      if (disposed || offered.kind !== "next" || successor) return;
+      successor = { current, origin, offered };
+      const focused = transport.current;
+      transport.items = [playPause, nextButton, tracksStart, subtitlesButton];
+      transport.index = focused ? transport.items.indexOf(focused) : 0;
+      // Inserted alone, so a focused button stays attached and keeps its focus.
+      row.insertBefore(nextButton, tracksStart);
+    } catch (error) {
+      if (
+        error instanceof XtreamError &&
+        error.kind === "refused" &&
+        !disposed &&
+        app.account === active
+      )
+        app.sessionRefused();
+      // Otherwise, without a confirmed successor the button stays away.
+    }
+  }
+
+  /** The MKV track whose reading paused while the next episode opened over this one. */
+  let suspendedRead: NativeTextTrack | undefined;
+
+  /** Next episode: the end card's default, at once, with the same tracks and checks. */
+  function playNextNow() {
+    if (!successor || phase !== "ready" || !app.stack.isTop(screen)) return;
+    const { current, origin, offered } = successor;
+    const history = nextHistory(app.storage, scope, offered.playable.watch);
+    if (history === undefined) {
+      playbackNote = copy().nextHistoryUnverified;
+      updateNotice();
+      return;
+    }
+    const tracks = carriedTracks();
+    if (scrub) cancelScrub();
+    // Settling the jump may have ended the episode, which hands over to the end card.
+    if (phase !== "ready") return;
+    // A seek in flight keeps its watchdog: the button waits for it to land.
+    if (seekTarget !== undefined) return;
+    resumeAttempt++;
+    video.pause();
+    recordProgress(true);
+    // The reading would keep downloading this file while the next one loads.
+    if (subtitles?.kind === "mkv" && reader?.running) {
+      suspendedRead = subtitles.track;
+      reader.close();
+    }
+    hideChrome();
+    pushNext(
+      origin,
+      offered,
+      history ? resumePoint(history) : undefined,
+      tracks,
+      (signal) => recheckNext(current, origin, offered, history, signal),
+      () => {
+        playbackNote = copy().nextChanged;
+        updateNotice();
+      },
+    );
   }
 
   async function offerNext(
@@ -1168,24 +1335,9 @@ export function playback(
     function report(text: string) {
       if (stopNext()) showEnd(text);
     }
-    async function load(signal: AbortSignal) {
-      const details = await app
-        .library()
-        .seriesDetails(current.seriesId, signal);
-      const found = nextEpisode(details, current, origin.seriesName);
-      if (found.kind !== "next") return { kind: found.kind } as const;
-      const playable = episodePlayable(found.season, found.episode, origin);
-      if (!playable) return { kind: "uncertain" } as const;
-      return {
-        kind: "next",
-        details,
-        episode: found.episode,
-        playable,
-      } as const;
-    }
     showOpening(copy().nextSearching, [action(copy().cancel, cancel)]);
     try {
-      const offered = await load(request.signal);
+      const offered = await loadNext(current, origin, request.signal);
       if (!isCurrent()) return;
       if (offered.kind !== "next") {
         report(offered.kind === "none" ? copy().finished : unavailable);
@@ -1197,29 +1349,8 @@ export function playback(
         report(copy().nextHistoryUnverified);
         return;
       }
-      const check = async (signal: AbortSignal) => {
-        if (signal.aborted || app.account !== active || doc.hidden) return null;
-        const fresh = await load(signal);
-        if (
-          signal.aborted ||
-          app.account !== active ||
-          doc.hidden ||
-          fresh.kind !== "next" ||
-          fresh.episode.id !== offered.episode.id ||
-          fresh.episode.number !== offered.episode.number ||
-          fresh.episode.season !== offered.episode.season ||
-          fresh.episode.title !== offered.episode.title ||
-          fresh.playable.extension !== playable.extension ||
-          JSON.stringify(fresh.playable.textSources) !==
-            JSON.stringify(playable.textSources) ||
-          !sameNextHistory(
-            history,
-            nextHistory(app.storage, scope, playable.watch),
-          )
-        )
-          return null;
-        return fresh;
-      };
+      const check = (signal: AbortSignal) =>
+        recheckNext(current, origin, offered, history, signal);
       let launching = false;
       async function launch(resume?: WatchSample) {
         if (launching || !isCurrent()) return;
@@ -1234,26 +1365,8 @@ export function playback(
             return;
           }
           cancel();
-          app.stack.push(
-            playback(
-              app,
-              { ...fresh.playable, resume, trackIntent: tracks },
-              undefined,
-              true,
-              undefined,
-              async (signal) => {
-                const verified = await check(signal);
-                if (!verified) {
-                  if (!signal.aborted && app.stack.contains(screen))
-                    showEnd(changed);
-                  return null;
-                }
-                return () => {
-                  origin.onNextStarted?.(verified.details, verified.episode);
-                  app.stack.discardCovered(screen);
-                };
-              },
-            ),
+          pushNext(origin, fresh, resume, tracks, check, () =>
+            showEnd(changed),
           );
         } catch (error) {
           if (!isCurrent()) return;
@@ -1716,6 +1829,7 @@ export function playback(
         updateNotice();
         if (frame === undefined) draw();
         returnToTv();
+        void lookUpNext();
       })
       .catch(() =>
         fail(copy().playerNotStarted, () => {
@@ -2454,6 +2568,17 @@ export function playback(
   const screen: Screen = {
     element,
     show() {
+      if (suspendedRead) {
+        const track = suspendedRead;
+        suspendedRead = undefined;
+        if (
+          phase === "ready" &&
+          subtitles?.kind === "mkv" &&
+          subtitles.track === track &&
+          readsText
+        )
+          readText(track);
+      }
       if (!started) {
         started = true;
         start();
@@ -2480,7 +2605,9 @@ export function playback(
         const name =
           key === "red" ? "audio" : key === "green" ? "subtitles" : "timing";
         // Timing belongs to Subtitles: closing it leaves focus on that button.
-        transport.index = key === "red" ? 1 : 2;
+        transport.index = transport.items.indexOf(
+          key === "red" ? tracksStart : subtitlesButton,
+        );
         openPanel(name);
         return true;
       }

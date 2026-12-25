@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { TextSources } from "../api/catalog";
+import { XtreamError } from "../api/errors";
 import { mkvFile, serveMkv, track as mkvTrack } from "../player/mkv-fixture";
 import { type AudioTrack } from "../player/tracks";
 import { scopeKey } from "../store/account";
@@ -382,6 +383,212 @@ test("unreadable history does not count as an unstarted successor", async () => 
   expect(focused()).toBe("Retour");
 });
 
+function chromeButtons(screen: { element: HTMLElement }) {
+  return [...screen.element.querySelectorAll(".player-buttons button")].map(
+    (button) => button.getAttribute("aria-label") ?? button.textContent,
+  );
+}
+
+test("Next episode in the controls resumes the successor at once with the confirmed tracks", async () => {
+  const { app, video, screen, press, pause } = seriesPlayback();
+  saveWatchProgress(app.storage, app.account!.scope, upcoming, {
+    position: 40,
+    duration: 120,
+  });
+  await vi.waitFor(() =>
+    expect(chromeButtons(screen)).toEqual([
+      "Pause",
+      "Épisode suivant",
+      "Audio",
+      "Sous-titres",
+    ]),
+  );
+  video.currentTime = 30;
+  video.dispatchEvent(new Event("timeupdate"));
+  saveLanguages(app.storage, app.account!.scope, {
+    audio: "en",
+    subtitles: "off",
+  });
+  press("ok");
+  press("right");
+  expect(focused()).toBe("Épisode suivant");
+  press("ok");
+  expect(pause).toHaveBeenCalled();
+  expect(app.stack.top).not.toBe(screen);
+  expect(
+    readWatchEntry(app.storage, app.account!.scope, {
+      ...upcoming,
+      id: "212",
+      season: 1,
+      episode: 2,
+    })?.position,
+  ).toBe(30);
+  const next = app.stack.top!.element.querySelector("video")!;
+  expect(next.src).toMatch(/\/221\.mkv$/);
+  const fr = track("fr", "FR");
+  const en = track("en", "EN", true);
+  const media = stubMedia(next, [en, fr]);
+  Object.defineProperty(next, "duration", { value: 120 });
+  next.dispatchEvent(new Event("loadedmetadata"));
+  await vi.waitFor(() => expect(next.currentTime).toBe(40));
+  expect(media.play).not.toHaveBeenCalled();
+  media.seeked(40);
+  await vi.waitFor(() => expect(media.play).toHaveBeenCalledOnce());
+  // French is this episode's confirmed track, ahead of the English preference.
+  expect(fr.enabled).toBe(true);
+  expect(en.enabled).toBe(false);
+  await vi.waitFor(() => expect(app.stack.contains(screen)).toBe(false));
+});
+
+test("Back while Next episode checks returns to the paused episode", async () => {
+  const { app, screen, press } = seriesPlayback();
+  await vi.waitFor(() =>
+    expect(chromeButtons(screen)).toContain("Épisode suivant"),
+  );
+  press("ok");
+  press("right");
+  press("ok");
+  const next = app.stack.top!;
+  expect(next).not.toBe(screen);
+  stubMedia(next.element.querySelector("video")!, [track("fr", "FR")]);
+  next.element
+    .querySelector("video")!
+    .dispatchEvent(new Event("loadedmetadata"));
+  press("back");
+  expect(app.stack.top).toBe(screen);
+  expect(document.activeElement).toBe(screen.element.querySelector("video"));
+  press("ok");
+  expect(focused()).toBe("Reprendre");
+});
+
+test("Next episode on an episode that ended under a pending jump leaves the end card alone", async () => {
+  const { app, video, screen, press } = seriesPlayback();
+  await vi.waitFor(() =>
+    expect(chromeButtons(screen)).toContain("Épisode suivant"),
+  );
+  press("ok");
+  press("down");
+  press("right");
+  video.currentTime = 120;
+  video.dispatchEvent(new Event("ended"));
+  press("up");
+  press("right");
+  expect(focused()).toBe("Épisode suivant");
+  press("ok");
+  expect(app.stack.top).toBe(screen);
+  await vi.waitFor(() => expect(playNotice()).toContain("Dans 10 s"));
+});
+
+test("Next episode waits for a jump in flight to land", async () => {
+  const { app, screen, press, seeked } = seriesPlayback();
+  await vi.waitFor(() =>
+    expect(chromeButtons(screen)).toContain("Épisode suivant"),
+  );
+  press("ok");
+  press("down");
+  press("right");
+  press("ok");
+  press("up");
+  press("right");
+  expect(focused()).toBe("Épisode suivant");
+  press("ok");
+  expect(app.stack.top).toBe(screen);
+  seeked(10);
+  press("ok");
+  expect(app.stack.top).not.toBe(screen);
+});
+
+test("the last episode has no Next episode button", async () => {
+  const lookup = vi.spyOn(fixture.app.library(), "seriesDetails");
+  const { screen } = seriesPlayback(2, 2);
+  await vi.waitFor(() => expect(lookup).toHaveBeenCalledOnce());
+  await lookup.mock.results[0].value;
+  await vi.advanceTimersByTimeAsync(0);
+  expect(chromeButtons(screen)).toEqual(["Pause", "Audio", "Sous-titres"]);
+});
+
+test("Next episode arriving keeps focus on the focused control", async () => {
+  const library = fixture.app.library();
+  const original = library.seriesDetails.bind(library);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  vi.spyOn(library, "seriesDetails").mockImplementation(async (...args) => {
+    await held;
+    return original(...args);
+  });
+  const { screen, press } = seriesPlayback();
+  await vi.advanceTimersByTimeAsync(50);
+  press("ok");
+  press("right");
+  const audio = document.activeElement;
+  expect(focused()).toBe("Audio");
+  release();
+  await vi.waitFor(() =>
+    expect(chromeButtons(screen)).toContain("Épisode suivant"),
+  );
+  expect(document.activeElement).toBe(audio);
+  press("left");
+  expect(focused()).toBe("Épisode suivant");
+});
+
+test("a refused session while looking for the next episode signs out", async () => {
+  const { app } = fixture;
+  vi.spyOn(app.library(), "seriesDetails").mockRejectedValue(
+    new XtreamError("refused"),
+  );
+  const refused = vi.spyOn(app, "sessionRefused").mockImplementation(() => {});
+  seriesPlayback();
+  await vi.waitFor(() => expect(refused).toHaveBeenCalledOnce());
+});
+
+test("Next episode pauses the MKV reading and Back resumes it", async () => {
+  const library = fixture.app.library();
+  // The MKV fixture answers every request, so the series is read beforehand.
+  vi.spyOn(library, "seriesDetails").mockResolvedValue(
+    await library.seriesDetails("2"),
+  );
+  const view = await playingAss(
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    "fr",
+    false,
+    "ASS",
+    "text",
+    {
+      type: "series",
+      id: "212",
+      watch: {
+        kind: "episode",
+        id: "212",
+        seriesId: "2",
+        season: 1,
+        episode: 2,
+      },
+      episodeOrigin: { seriesName: "Série A" },
+    },
+  );
+  const { app, screen, press, request, until } = view;
+  await vi.waitFor(() =>
+    expect(chromeButtons(screen)).toContain("Épisode suivant"),
+  );
+  await until(9);
+  expect(view.caption().textContent).toBe("L2");
+  const reading = request.mock.calls.at(-1)![1].signal!;
+  expect(reading.aborted).toBe(false);
+  press("ok");
+  press("right");
+  press("ok");
+  expect(app.stack.top).not.toBe(screen);
+  expect(reading.aborted).toBe(true);
+  press("back");
+  expect(app.stack.top).toBe(screen);
+  await vi.advanceTimersByTimeAsync(100);
+  press("green");
+  expect(view.panel()).toMatch(/texte MKV ASS lu par Sofaly/);
+});
+
 test("saves every 15 seconds of media progression and flushes pause and Back, not a pending seek", async () => {
   const { video, pause, play, press } = mounted(
     [track("fr", "FR", true)],
@@ -657,6 +864,7 @@ async function playingAss(
   remember = false,
   format: "ASS" | "SRT" = "ASS",
   tvFormat = "text",
+  item?: Partial<Playable>,
 ) {
   const sent = stubPalm(
     false,
@@ -669,7 +877,7 @@ async function playingAss(
   const view = mounted(
     [track("fr", "FR", true)],
     { audio: "fr", subtitles },
-    { textSources, remember },
+    { textSources, remember, item },
   );
   const lines = Array.from({ length: 200 }, (_, i) => ({
     start: i * 4,
