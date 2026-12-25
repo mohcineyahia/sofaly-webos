@@ -2,10 +2,11 @@
 
 ## Reporting a vulnerability
 
-Please report vulnerabilities privately using GitHub's private vulnerability
-reporting feature on this repository's Security tab. Do not open a public issue
-or include real credentials, server addresses, stream URLs, TV IP addresses,
-passphrases, or provider content in a report. Use synthetic data when possible.
+Please report vulnerabilities through
+[GitHub's private vulnerability reporting](https://github.com/mohcineyahia/sofaly-webos/security/advisories/new).
+Do not open a public issue or include real credentials, server addresses,
+stream URLs, TV IP addresses, passphrases, or provider content in a report. Use
+synthetic data when possible.
 
 The maintainer aims to acknowledge reports within 7 days and provide status
 updates at least every 30 days. Target remediation times after confirmation are
