@@ -328,11 +328,12 @@ test("a new checkpoint during D3 blocks the unmuted start", async () => {
   await vi.waitFor(() => expect(app.stack.top).not.toBe(screen));
   const next = app.stack.top!.element.querySelector("video")!;
   const media = stubMedia(next, [track("en", "EN"), track("de", "DE")]);
+  next.dispatchEvent(new Event("loadedmetadata"));
+  // The checkpoint lands while D3 waits for the TV to confirm the audio track.
   saveWatchProgress(app.storage, app.account!.scope, upcoming, {
     position: 56,
     duration: 120,
   });
-  next.dispatchEvent(new Event("loadedmetadata"));
   await vi.waitFor(() => expect(app.stack.top).toBe(screen));
   expect(media.play).not.toHaveBeenCalled();
   expect(focused()).toBe("Retour");

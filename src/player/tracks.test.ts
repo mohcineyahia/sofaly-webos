@@ -113,6 +113,16 @@ test("the unique designated main default wins regardless of list order", () => {
     kind: "select",
     fallback: true,
   });
+  // A track of unspecified kind is as eligible as a main one, by default and by order.
+  const plain = { ...fr, kind: "" };
+  expect(preferredAudio([{ ...plain, default: true }, es], "en")).toEqual({
+    kind: "select",
+    track: { ...plain, default: true },
+    fallback: true,
+  });
+  expect(
+    preferredAudio([plain, { ...es, default: false }], "en"),
+  ).toMatchObject({ track: plain });
 });
 
 test.each([

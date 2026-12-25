@@ -57,13 +57,9 @@ export function preferredAudio(tracks: AudioTrack[], preference: string) {
     (track) => languageOf(track.language) === preference,
   );
   if (match) return { kind: "select", track: match, fallback: false } as const;
-  const main = choices.filter(
-    (track) => track.kind === "main" || track.kind === "alternative",
-  );
-  const pool = main.length ? main : choices;
   return {
     kind: "select",
-    track: pool.find((track) => track.default === true) ?? pool[0],
+    track: choices.find((track) => track.default === true) ?? choices[0],
     fallback: true,
   } as const;
 }
