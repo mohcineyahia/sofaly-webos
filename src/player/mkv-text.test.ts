@@ -971,7 +971,41 @@ test("a format the TV names or leaves unexplained never leads to another track",
     reads: true,
     ass: false,
   });
-  expect(await matched([srt(2, "fre")], "fr/webvtt", 0)).toEqual(tv);
+  const ssa = [track(1, "S_TEXT/SSA", "fre"), ass(2)];
+  expect(await matched(ssa, "fr/ass fr/ssa", 0)).toEqual(tv);
+  // The only track in its language is known whatever the TV calls it, and ASS must be.
+  expect(await matched([srt(1, "und"), ass(2)], "fr/srt", 0)).toEqual({
+    reads: true,
+    ass: true,
+  });
+});
+
+test("a missing language that leaves two answers means no match", async () => {
+  const reads = async (
+    file: ReturnType<typeof track>[],
+    list: string,
+    position: number,
+  ) => {
+    const tv = tvList(list);
+    serveMkv(mkvFile(every(10, 6, { plain: true }), file));
+    const { reader, open } = player();
+    open(position, tv);
+    await vi.advanceTimersByTimeAsync(2000);
+    return reader.reads(tv, position);
+  };
+  // Either the TV lists the image as text, or its first track is not in the file.
+  const forced = [srt(1, "fre", FORCED), srt(2, "fre"), pgs(3, "fre")];
+  expect(await reads(forced, "/text fr fr", 1)).toBe(false);
+  expect(await reads(forced, "/text fr fr", 2)).toBe(false);
+  // The track without a language may be one of the two French ones.
+  const unnamed = [
+    srt(1, "und"),
+    srt(2, "fre"),
+    track(3, "S_TEXT/ASS", "fre"),
+    srt(4, "eng"),
+    pgs(5, "eng"),
+  ];
+  expect(await reads(unnamed, "fr fr /text", 1)).toBe(false);
 });
 
 test("an ASS track is still recognized beside SRT and images", async () => {

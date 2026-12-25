@@ -129,50 +129,49 @@ function codeOf({ language }: { language: string }) {
 /** Whether the file's codec can be the format the TV gives; the C5 says "text" of images too. */
 function fits({ codec }: MkvTrack, { format = "" }: TvTrack) {
   if (/^(?:text|\?|\d*)$/.test(format)) return true;
-  if (/(?:ass|ssa)$/.test(format)) return codec === "ASS" || codec === "SSA";
+  if (/ass$/.test(format)) return codec === "ASS";
+  if (/ssa$/.test(format)) return codec === "SSA";
   if (/vtt$/.test(format)) return codec === "WebVTT";
   return isPlainText({ format }) ? codec === "SRT" : !WORDS.has(codec);
 }
 
 /**
- * Finds the TV's track in the file. The same list in the same order is the best sign; a language
- * missing on one side does not contradict it. The TV may leave out images, so text is then
- * compared with text, and last, the tracks in the wanted language alone. A guess could show the
- * wrong text, so any doubt means no match.
+ * Finds the TV's track in the file. The only one in its language on both sides is the one.
+ * Otherwise the whole lists are compared in order, then text with text, since the TV may leave
+ * out images, then the text in the wanted language alone. A language missing on one side does not
+ * contradict the order. A guess could show the wrong text, so any doubt means no match.
  */
 function sameTrack(file: MkvTrack[], tv: readonly TvTrack[], position: number) {
   const wanted = tv[position];
   if (!wanted) return undefined;
-  const all = { ours: file, theirs: tv };
-  const lists = [all];
-  // A format the TV does not explain may be text: leaving it out would shift the others.
-  if (tv.every((track) => isText(track) || !maybeReadable(track)))
-    lists.push({
-      ours: file.filter((track) => WORDS.has(track.codec)),
-      theirs: tv.filter(isText),
-    });
-  const paired = (ours: MkvTrack[], theirs: readonly TvTrack[]) =>
-    ours.length === theirs.length &&
-    ours.every((track, i) => {
-      const [a, b] = [codeOf(track), codeOf(theirs[i])];
-      return fits(track, theirs[i]) && (!a || !b || a === b);
-    })
-      ? ours[theirs.indexOf(wanted)]
-      : undefined;
-  for (const { ours, theirs } of lists) {
-    const match = paired(ours, theirs);
-    if (match) return match;
-  }
   const code = codeOf(wanted);
-  if (!code) return undefined;
-  for (const list of lists) {
-    const ours = list.ours.filter((track) => codeOf(track) === code);
-    const theirs = list.theirs.filter((track) => codeOf(track) === code);
-    // With images among them, their order says nothing once the whole lists differ.
-    const match = list === all && ours.length > 1 ? null : paired(ours, theirs);
-    if (match) return match;
+  const alike = (track: { language: string }) => codeOf(track) === code;
+  const known = code ? file.filter(alike) : [];
+  if (known.length === 1 && tv.filter(alike).length === 1) return known[0];
+
+  const found = new Set<MkvTrack>();
+  const compare = (ours: MkvTrack[], theirs: readonly TvTrack[]) => {
+    const same =
+      ours.length === theirs.length &&
+      ours.every((track, i) => {
+        const [a, b] = [codeOf(track), codeOf(theirs[i])];
+        return fits(track, theirs[i]) && (!a || !b || a === b);
+      });
+    const match = same ? ours[theirs.indexOf(wanted)] : undefined;
+    if (match) found.add(match);
+    return !!match;
+  };
+  let sure = compare(file, tv);
+  // A format the TV does not explain may be text: leaving it out would shift the others.
+  if (tv.every((track) => isText(track) || !maybeReadable(track))) {
+    const ours = file.filter((track) => WORDS.has(track.codec));
+    const theirs = tv.filter(isText);
+    sure = compare(ours, theirs) || sure;
+    // A track without a language could belong here: then this only confirms or contradicts.
+    if (code && compare(ours.filter(alike), theirs.filter(alike)))
+      sure ||= [...ours, ...theirs].every(codeOf);
   }
-  return undefined;
+  return sure && found.size === 1 ? [...found][0] : undefined;
 }
 
 function addCue(cues: Cue[], cue: Cue) {
