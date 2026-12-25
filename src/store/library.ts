@@ -259,7 +259,10 @@ export class Library {
       .map(
         (kind) => this.read<Listing<Movie | Series>>(kind, "titles")?.savedAt,
       )
-      .filter((time): time is number => Number.isFinite(time));
+      .filter(
+        (time): time is number =>
+          time !== undefined && !Number.isNaN(new Date(time).getTime()),
+      );
     return times.length > 0 ? Math.max(...times) : null;
   }
 

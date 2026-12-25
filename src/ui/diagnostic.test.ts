@@ -12,6 +12,8 @@ import {
   type Release,
 } from "../api/releases";
 import { replaceAccount, scopeKey } from "../store/account";
+import { CatalogCache } from "../store/cache";
+import { Library } from "../store/library";
 import { MemoryStorage } from "../store/memory-storage";
 import { diagnostic, storageUse } from "./diagnostic";
 import { startShell } from "./shell";
@@ -208,4 +210,41 @@ test("storage use counts Sofaly keys and the account's catalog cache", () => {
     total: cacheKey + 100 + favoritesKey + 2,
     catalog: cacheKey + 100,
   });
+});
+
+test("an out-of-range cached date reads as no refresh", () => {
+  const storage = new MemoryStorage();
+  const scope = "0123456789abcdef";
+  const entry = (savedAt: number) =>
+    JSON.stringify({ data: { items: [], omitted: 0 }, savedAt });
+  storage.setItem(scopeKey(scope, "cache.movies.titles"), entry(8.64e15 + 1));
+  const library = new Library(
+    { server: "http://127.0.0.1:9", username: "u", password: "p" },
+    new CatalogCache(storage, scope),
+  );
+  expect(library.lastRefresh()).toBeNull();
+  storage.setItem(scopeKey(scope, "cache.series.titles"), entry(1_000));
+  expect(
+    new Library(
+      { server: "http://127.0.0.1:9", username: "u", password: "p" },
+      new CatalogCache(storage, scope),
+    ).lastRefresh(),
+  ).toBe(1_000);
+});
+
+test("Home follows a release found by Check again", async () => {
+  let latest: Release | null = null;
+  const { app } = await onHome(async () => latest);
+  app.stack.push(diagnostic(app));
+  latest = { version: "1.1.0", tag: "v1.1.0" };
+  press("Enter");
+  await vi.waitFor(() =>
+    expect(container.querySelector(".diagnostic-command")).not.toBeNull(),
+  );
+  press("Escape");
+  await vi.waitFor(() =>
+    expect(container.querySelector(".home-version")?.textContent).toBe(
+      "Version 1.0.0 (CI 7.1) · 1.1.0 disponible, voir Diagnostic",
+    ),
+  );
 });

@@ -196,11 +196,15 @@ export function home(app: App, options: HomeOptions = {}): Screen {
   version.className = "caption home-version";
   version.textContent = versionLabel(app);
   // A newer release adds a quiet line beside the version; the Diagnostic screen shows the
-  // PC command. Offline or failed checks add nothing.
-  void app.latestRelease?.().then((release) => {
-    if (release && isNewer(release.version, app.version))
-      version.textContent = `${versionLabel(app)} · ${text().update(release.version)}`;
-  });
+  // PC command. Offline or failed checks add nothing. Each show reads the session's latest
+  // result, so a check repeated from Diagnostic updates the line without a new request.
+  const showRelease = () =>
+    void app.latestRelease?.().then((release) => {
+      version.textContent =
+        release && isNewer(release.version, app.version)
+          ? `${versionLabel(app)} · ${text().update(release.version)}`
+          : versionLabel(app);
+    });
   const historyNotice = document.createElement("p");
   historyNotice.className = "caption";
   historyNotice.hidden = true;
@@ -313,6 +317,7 @@ export function home(app: App, options: HomeOptions = {}): Screen {
   const screen: Screen = {
     element,
     show() {
+      showRelease();
       if (!started || (interrupted && !loading && !hasRows())) {
         started = true;
         interrupted = false;
