@@ -159,6 +159,22 @@ Each block runs only if the previous block succeeded in the same PowerShell wind
 
 The script checks the package and the digest you give it; it does not prove where the package came from. Steps 1 to 3 provide that proof.
 
+### Install a GitHub Release instead
+
+Once versions are published as [GitHub Releases](https://github.com/mohcineyahia/sofaly-webos/releases), one command replaces steps 1, 3 and 4. It needs the [GitHub CLI](https://cli.github.com/) signed in (`gh auth status`) and, as above, a clean copy of this repository where `npm ci` has been run:
+
+```powershell
+. {
+  $installed = $false
+  npm run -s install:release -- "v<VERSION>"
+  if (-not $? -or $LASTEXITCODE -ne 0) { throw "Stop: the release installation did not succeed." }
+  $installed = $true
+  "release install: ok"
+}
+```
+
+It downloads the release's `.ipk` and its `.sha256` file into a new `delivery\v<VERSION>-…` folder and checks that the package matches that SHA-256. It then runs `gh attestation verify`, which proves the package was built by this repository's release workflow for that exact tag on a GitHub-hosted runner. Only then does it install through the same path as `install:tv` (step 4) and print `download: ok`, `sha256: ok`, `attestation: ok`, then the TV steps. If any check fails it stops before contacting the TV. It must end with `release install: ok`; then launch and check the first screen with the step 5 block in the same PowerShell window. To roll back, install the previous release the same way.
+
 ## 4. Keep Developer Mode active
 
 The Developer Mode session is time-limited. While time remains and the TV is online, open the Developer Mode app and press **EXTEND**. A session that has run out cannot be extended.
