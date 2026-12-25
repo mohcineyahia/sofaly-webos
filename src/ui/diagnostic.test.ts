@@ -248,3 +248,26 @@ test("Home follows a release found by Check again", async () => {
     ),
   );
 });
+
+test("a late first check cannot erase a newer result on Home", async () => {
+  let settleFirst: (release: Release | null) => void = () => {};
+  const first = new Promise<Release | null>(
+    (resolve) => (settleFirst = resolve),
+  );
+  let calls = 0;
+  const { app } = await onHome(() =>
+    ++calls === 1
+      ? first
+      : Promise.resolve({ version: "1.1.0", tag: "v1.1.0" }),
+  );
+  app.stack.push(diagnostic(app));
+  press("Enter");
+  press("Escape");
+  const line = () => container.querySelector(".home-version")?.textContent;
+  const notice = "Version 1.0.0 (CI 7.1) · 1.1.0 disponible, voir Diagnostic";
+  await vi.waitFor(() => expect(line()).toBe(notice));
+  settleFirst(null);
+  await first;
+  await Promise.resolve();
+  expect(line()).toBe(notice);
+});

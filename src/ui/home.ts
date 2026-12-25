@@ -198,13 +198,18 @@ export function home(app: App, options: HomeOptions = {}): Screen {
   // A newer release adds a quiet line beside the version; the Diagnostic screen shows the
   // PC command. Offline or failed checks add nothing. Each show reads the session's latest
   // result, so a check repeated from Diagnostic updates the line without a new request.
-  const showRelease = () =>
+  let releaseRead = 0;
+  const showRelease = () => {
+    const read = ++releaseRead;
     void app.latestRelease?.().then((release) => {
+      // Only the latest read may write, so an older request settling late cannot undo it.
+      if (read !== releaseRead) return;
       version.textContent =
         release && isNewer(release.version, app.version)
           ? `${versionLabel(app)} · ${text().update(release.version)}`
           : versionLabel(app);
     });
+  };
   const historyNotice = document.createElement("p");
   historyNotice.className = "caption";
   historyNotice.hidden = true;
