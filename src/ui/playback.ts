@@ -1283,6 +1283,8 @@ export function playback(
     if (scrub) cancelScrub();
     // Settling the jump may have ended the episode, which hands over to the end card.
     if (phase !== "ready") return;
+    // A seek in flight keeps its watchdog: the button waits for it to land.
+    if (seekTarget !== undefined) return;
     resumeAttempt++;
     video.pause();
     recordProgress(true);

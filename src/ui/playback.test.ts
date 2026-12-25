@@ -479,6 +479,25 @@ test("Next episode on an episode that ended under a pending jump leaves the end 
   await vi.waitFor(() => expect(playNotice()).toContain("Dans 10 s"));
 });
 
+test("Next episode waits for a jump in flight to land", async () => {
+  const { app, screen, press, seeked } = seriesPlayback();
+  await vi.waitFor(() =>
+    expect(chromeButtons(screen)).toContain("Épisode suivant"),
+  );
+  press("ok");
+  press("down");
+  press("right");
+  press("ok");
+  press("up");
+  press("right");
+  expect(focused()).toBe("Épisode suivant");
+  press("ok");
+  expect(app.stack.top).toBe(screen);
+  seeked(10);
+  press("ok");
+  expect(app.stack.top).not.toBe(screen);
+});
+
 test("the last episode has no Next episode button", async () => {
   const lookup = vi.spyOn(fixture.app.library(), "seriesDetails");
   const { screen } = seriesPlayback(2, 2);
