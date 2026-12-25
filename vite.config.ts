@@ -22,6 +22,7 @@ function webosAppinfo(version: string): Plugin {
         title: "Sofaly",
         icon: "icon.png",
         largeIcon: "largeIcon.png",
+        iconColor: "#241E1B",
         requiredACG: [],
         // Without it webOS answers Back with history.back() and, with no history, the quit
         // prompt, before the app can close a layer. The app hands an unused Back back itself.
