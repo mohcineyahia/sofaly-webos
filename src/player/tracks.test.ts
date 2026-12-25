@@ -104,12 +104,14 @@ test("the unique designated main default wins regardless of list order", () => {
       fallback: true,
     });
   }
-  expect(preferredAudio([{ ...fr, default: true }, es], "en").kind).toBe(
-    "choose",
-  );
+  expect(preferredAudio([{ ...fr, default: true }, es], "en")).toEqual({
+    kind: "select",
+    track: { ...fr, default: true },
+    fallback: true,
+  });
   expect(preferredAudio([{ ...fr, language: "" }], "en")).toMatchObject({
-    kind: "choose",
-    reason: "unknown",
+    kind: "select",
+    fallback: true,
   });
 });
 

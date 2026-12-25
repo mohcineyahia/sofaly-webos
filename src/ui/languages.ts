@@ -23,7 +23,7 @@ const text = messages(
   {
     title: "Langues",
     caption:
-      "Langues demandées au lancement d’un film ou d’un épisode. Sans l’audio choisi, Sofaly prend la piste principale du titre ou vous demande de choisir ; sans les sous-titres choisis, ils restent désactivés. Vous pouvez toujours changer de piste pendant la lecture.",
+      "Langues demandées au lancement d’un film ou d’un épisode. Sans l’audio choisi, Sofaly prend la piste principale du titre ; sans les sous-titres choisis, ils restent désactivés. Vous pouvez toujours changer de piste pendant la lecture.",
     unreadable:
       "Préférences illisibles. Enregistrez de nouveaux choix pour les remplacer.",
     interface: "Langue de l’interface",
@@ -38,7 +38,7 @@ const text = messages(
   {
     title: "Languages",
     caption:
-      "Languages requested when a film or an episode starts. Without the chosen audio, Sofaly takes the title’s main track or asks you to choose; without the chosen subtitles, they stay off. You can always change tracks during playback.",
+      "Languages requested when a film or an episode starts. Without the chosen audio, Sofaly takes the title’s main track; without the chosen subtitles, they stay off. You can always change tracks during playback.",
     unreadable: "Preferences unreadable. Save new choices to replace them.",
     interface: "Interface language",
     audio: "Default audio",

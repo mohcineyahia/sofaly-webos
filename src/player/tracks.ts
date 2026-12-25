@@ -46,32 +46,26 @@ export function isMainAudio(track: AudioTrack) {
   return ["", "main", "alternative"].includes(track.kind);
 }
 
+/**
+ * The startup audio track (D3): the first track in the preferred language, otherwise the
+ * first main track marked default, otherwise the first main track. Playback never waits.
+ */
 export function preferredAudio(tracks: AudioTrack[], preference: string) {
   const choices = tracks.filter(isMainAudio);
-  const matches = choices.filter(
+  if (!choices.length) return { kind: "unknown" } as const;
+  const match = choices.find(
     (track) => languageOf(track.language) === preference,
   );
-  if (matches.length === 1)
-    return { kind: "select", track: matches[0], fallback: false } as const;
-  if (matches.length > 1)
-    return { kind: "choose", choices: matches, reason: "multiple" } as const;
-  if (!choices.length) return { kind: "unknown" } as const;
-  if (choices.some((track) => !languageOf(track.language)))
-    return { kind: "choose", choices, reason: "unknown" } as const;
+  if (match) return { kind: "select", track: match, fallback: false } as const;
   const main = choices.filter(
     (track) => track.kind === "main" || track.kind === "alternative",
   );
-  const defaults = main.filter((track) => track.default === true);
-  if (
-    main.length === choices.length &&
-    (defaults.length === 1 || main.length === 1)
-  )
-    return {
-      kind: "select",
-      track: defaults[0] ?? main[0],
-      fallback: true,
-    } as const;
-  return { kind: "choose", choices, reason: "absent" } as const;
+  const pool = main.length ? main : choices;
+  return {
+    kind: "select",
+    track: pool.find((track) => track.default === true) ?? pool[0],
+    fallback: true,
+  } as const;
 }
 
 export function audioConfirmed(video: HTMLVideoElement, target: AudioTrack) {
