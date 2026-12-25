@@ -387,7 +387,7 @@ No automated method is assumed supported or permitted. Establish a manual extens
 | Unattended renewal | Independently observable counter increase, mode still active and app still launchable; record standby and recovery limitations. | Command success alone, unreadable or saturated counter, or no need to renew. |
 | Continuous normal use | One calendar month from the local start to the same time next month (last day if absent), with continued access and no owner maintenance. | One extension, missing observations or manual rescue. Rescue protects access but interrupts the trial. |
 
-Both are required.
+These remain the original V2 exit proofs. M7's issue-delivery scope was closed on 2026-12-25, but neither V2 proof was reported complete. Both remain deferred and unverified; closing M7 is not a V2 pass.
 
 ## Evidence and review trace
 
@@ -414,7 +414,7 @@ Both are required.
 | M4.1 | L1, embedded ASS and SSA: every line on the C5, also after a jump; no yellow band during playback. |
 | M5 | U1-U4 on the new interface: owner validation and smooth motion on the C5. |
 | M6 | C1, C3-C4, R1-R4: restore favorites and progress after ordinary restart; check replacement, search, new vs started successors, cancellation and update loss separately. |
-| M7 | V2 and R4: separately demonstrated renewal, uninterrupted month and safe recovery. |
+| M7 | Original V2 and R4: separately demonstrate renewal, an uninterrupted month and safe recovery. The renewal and month-long V2 proofs remain deferred and unverified at the issue-scope closure on 2026-12-25; do not record them as passing. |
 
 **Independent review crosswalk.** These references locate the criteria addressing the initial findings. They do not certify the application.
 
