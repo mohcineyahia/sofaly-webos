@@ -17,9 +17,11 @@
     "test": "vitest run",
     "package": "node scripts/package.mjs",
     "install:tv": "node scripts/tv.mjs install",
+    "install:release": "node scripts/install-release.mjs",
     "launch:tv": "node scripts/tv.mjs launch",
     "probe:tv": "node scripts/probe-tv.mjs",
     "diag:catalog": "node scripts/diag-catalog.mjs",
+    "doctor": "node scripts/doctor.mjs",
     "fake:xtream": "node scripts/fake-xtream.mjs"
   },
   "devDependencies": {

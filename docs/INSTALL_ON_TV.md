@@ -125,7 +125,7 @@ Each block runs only if the previous block succeeded in the same PowerShell wind
    . {
      $installed = $false
      if (-not $ipk) { throw "Stop: step 3 has not succeeded." }
-     npm run -s install:tv -- $ipk "<IPK_SHA256>"
+     npm.cmd run -s install:tv -- $ipk "<IPK_SHA256>"
      if (-not $? -or $LASTEXITCODE -ne 0) { throw "Stop: the installation did not succeed." }
      $installed = $true
      "install step: ok"
@@ -147,7 +147,7 @@ Each block runs only if the previous block succeeded in the same PowerShell wind
    ```powershell
    . {
      if (-not $installed) { throw "Stop: step 4 has not succeeded." }
-     npm run -s launch:tv
+     npm.cmd run -s launch:tv
      if (-not $? -or $LASTEXITCODE -ne 0) { throw "Stop: the launch did not succeed." }
      "launch step: ok"
    }
@@ -158,6 +158,22 @@ Each block runs only if the previous block succeeded in the same PowerShell wind
    If the mark is missing, differs or is ambiguous, the TV may be showing an older installation. Stop. Do not uninstall, reinstall or try another package; report the mismatch.
 
 The script checks the package and the digest you give it; it does not prove where the package came from. Steps 1 to 3 provide that proof.
+
+### Install a GitHub Release instead
+
+Once versions are published as [GitHub Releases](https://github.com/mohcineyahia/sofaly-webos/releases), one command replaces steps 1, 3 and 4. It needs the [GitHub CLI](https://cli.github.com/) signed in (`gh auth status`) and, as above, a clean copy of this repository where `npm ci` has been run:
+
+```powershell
+. {
+  $installed = $false
+  npm.cmd run -s install:release -- "v<VERSION>"
+  if (-not $? -or $LASTEXITCODE -ne 0) { throw "Stop: the release installation did not succeed." }
+  $installed = $true
+  "release install: ok"
+}
+```
+
+It downloads the release's `.ipk` and its `.sha256` file into a new `delivery\v<VERSION>-…` folder and checks that the package matches that SHA-256. It then runs `gh attestation verify`, which proves the package was built by this repository's release workflow for that exact tag on a GitHub-hosted runner. Only then does it install through the same path as `install:tv` (step 4) and print `download: ok`, `sha256: ok`, `attestation: ok`, then the TV steps. If any check fails it stops before contacting the TV. It must end with `release install: ok`; then launch and check the first screen with the step 5 block in the same PowerShell window. To roll back, install the previous release the same way.
 
 ## 4. Keep Developer Mode active
 
@@ -170,7 +186,7 @@ According to LG, Developer Mode is turned off at the next reboot after the remai
 This measures what the TV can play and sends the result to this PC. Install a CI package that contains the probe first (step 3), keep the TV on, then run from the repository:
 
 ```powershell
-npm run probe:tv
+npm.cmd run probe:tv
 ```
 
 The command starts a temporary collector on this PC, closes and relaunches Sofaly with the collector address as a launch parameter, and waits up to 5 minutes. The probe screen opens by itself and plays short test clips with a quiet tone. When the TV has sent its result, the command prints `report: saved to probe-results/probe-<date>.json` and a short summary, then stops the collector.

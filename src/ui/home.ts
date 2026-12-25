@@ -1,6 +1,7 @@
 import { messages } from "./i18n";
 import type { Category, Ref } from "../api/catalog";
 import { XtreamError } from "../api/errors";
+import { isNewer } from "../api/releases";
 import type { Kind, Shelf } from "../store/library";
 import { PERSONAL_CHANGED, versionLabel, type App } from "./app";
 import type { Key } from "./keys";
@@ -45,6 +46,8 @@ export interface HomeOptions {
   /** The viewer's History and Favorites screens (M6); without them the entries are absent. */
   openHistory?: (app: App) => Screen;
   openFavorites?: (app: App) => Screen;
+  /** The Diagnostic screen (M7); without it the entry is absent. */
+  openDiagnostic?: (app: App) => Screen;
   /** Builds the detail screen of a title; without it OK on a poster does nothing. */
   open?: (kind: Kind, title: Title) => Screen;
   /** The viewer's own rows, shown first and only when they hold titles. */
@@ -72,6 +75,7 @@ const text = messages(
     emptyAccount: "Aucun titre sur ce compte pour le moment.",
     upcoming: "Cette rubrique arrive avec la prochaine version.",
     back: "Retour",
+    update: (version: string) => `${version} disponible, voir Diagnostic`,
   },
   {
     sections: { movies: "Films", series: "Series" },
@@ -86,6 +90,7 @@ const text = messages(
     emptyAccount: "No title on this account yet.",
     upcoming: "This section comes with the next version.",
     back: "Back",
+    update: (version: string) => `${version} available, see Diagnostics`,
   },
 );
 /** Titles shown in a category row before its "Tout voir" tile. */
@@ -190,6 +195,21 @@ export function home(app: App, options: HomeOptions = {}): Screen {
   const version = document.createElement("p");
   version.className = "caption home-version";
   version.textContent = versionLabel(app);
+  // A newer release adds a quiet line beside the version; the Diagnostic screen shows the
+  // PC command. Offline or failed checks add nothing. Each show reads the session's latest
+  // result, so a check repeated from Diagnostic updates the line without a new request.
+  let releaseRead = 0;
+  const showRelease = () => {
+    const read = ++releaseRead;
+    void app.latestRelease?.().then((release) => {
+      // Only the latest read may write, so an older request settling late cannot undo it.
+      if (read !== releaseRead) return;
+      version.textContent =
+        release && isNewer(release.version, app.version)
+          ? `${versionLabel(app)} · ${text().update(release.version)}`
+          : versionLabel(app);
+    });
+  };
   const historyNotice = document.createElement("p");
   historyNotice.className = "caption";
   historyNotice.hidden = true;
@@ -224,6 +244,7 @@ export function home(app: App, options: HomeOptions = {}): Screen {
       ...(options.openFavorites ? (["favorites"] as const) : []),
       "account",
       "languages",
+      ...(options.openDiagnostic ? (["diagnostic"] as const) : []),
     ],
     go(destination) {
       if (destination === "search") openSearch();
@@ -240,6 +261,8 @@ export function home(app: App, options: HomeOptions = {}): Screen {
         open(
           options.openLanguages?.(app) ?? placeholder(app, text().languages),
         );
+      else if (destination === "diagnostic" && options.openDiagnostic)
+        open(options.openDiagnostic(app));
     },
   });
 
@@ -299,6 +322,7 @@ export function home(app: App, options: HomeOptions = {}): Screen {
   const screen: Screen = {
     element,
     show() {
+      showRelease();
       if (!started || (interrupted && !loading && !hasRows())) {
         started = true;
         interrupted = false;
