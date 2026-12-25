@@ -1,3 +1,4 @@
+import type { Release } from "../api/releases";
 import type { ActiveAccount, StorageLike } from "../store/account";
 import type { Library } from "../store/library";
 import type { SignedOutOptions } from "./signed-out";
@@ -12,6 +13,13 @@ export interface App {
   readonly storage: StorageLike;
   readonly version: string;
   readonly buildMark: string | undefined;
+  /** False when storage is the in-memory fallback, so nothing survives a relaunch. */
+  readonly persistent?: boolean;
+  /**
+   * The latest published release, read once per session unless `refresh`; null when unknown.
+   * Absent when the app must not contact GitHub (tests).
+   */
+  latestRelease?(refresh?: boolean): Promise<Release | null>;
   /** The configured account, or null when signed out. */
   account: ActiveAccount | null;
   /**

@@ -209,6 +209,102 @@
   min-width: 0;
 }
 
+/*
+ * Diagnostic (M7): read-only facts as name and value lines on one quiet panel, a newer
+ * release with its PC command, then Check again, the only control.
+ */
+.diagnostic {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-6) 240px;
+}
+
+.diagnostic > .caption {
+  margin-bottom: var(--space-3);
+  font-size: var(--font-body);
+}
+
+.diagnostic-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  column-gap: var(--space-5);
+  row-gap: var(--space-3);
+  width: 1240px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-l);
+  background: var(--color-surface);
+}
+
+.diagnostic-fact {
+  display: contents;
+}
+
+.diagnostic-facts dt {
+  color: var(--color-text-muted);
+  font-weight: 500;
+}
+
+.diagnostic-facts dd {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* The words carry the state; the dot only repeats it. */
+.diagnostic-facts dd[data-state="ok"]::before,
+.diagnostic-facts dd[data-state="ko"]::before {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--color-ok);
+}
+
+.diagnostic-facts dd[data-state="ko"]::before {
+  background: var(--color-ko);
+}
+
+.diagnostic-facts dd[data-state="pending"] {
+  color: var(--color-text-muted);
+}
+
+.diagnostic-update {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-top: var(--space-3);
+}
+
+.diagnostic-update-title {
+  margin: 0;
+  font-size: var(--font-lead);
+  font-weight: 600;
+}
+
+.diagnostic-command {
+  margin-top: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-s);
+  background: var(--color-surface-raised);
+  font-family: inherit;
+  font-size: var(--font-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.diagnostic .diagnostic-check {
+  margin-top: var(--space-4);
+}
+
 /* Search (R2): the query and its status above one row of result posters and a footer. */
 
 .search {

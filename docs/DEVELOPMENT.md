@@ -34,6 +34,8 @@ Typing a search from a phone (M6): in Search's keyboard, Up from the first row o
 
 Interface language (M6): Languages offers French (default) or English for every interface string, including menus, notices, errors, the keyboard and the player. The choice belongs to this TV, not to an account, so it also applies before sign-in; saving a new one redraws the interface from Home. Provider titles and synopses stay as the server sends them, and diagnostic readouts stay in French. Strings live next to their screen in `messages(fr, en)` tables (`src/ui/i18n.ts`); the English table must have every French key, which the type check enforces.
 
+Diagnostic (M7): Home's menu ends with Diagnostic, a read-only screen that checks whether the server answers and accepts the account, and shows the installed version and build mark, when the catalog was last refreshed and how much of the TV's storage Sofaly uses, including the catalog cache against its 2 MB budget. It never shows the server address or credentials and has no subscription-expiry alert. Check again repeats the network checks; Back closes it. Once per session, Sofaly also reads the latest [GitHub Release](https://github.com/mohcineyahia/sofaly-webos/releases) through the public API, without a token. When it is newer, Home adds a short line beside the version and Diagnostic shows the PC command that installs it (`npm run install:release -- vX.Y.Z`). Nothing installs by itself, and an offline or failed check shows nothing.
+
 See [the specification](SPEC.md) and [acceptance criteria](ACCEPTANCE.md) for the planned features and device checks.
 
 ## Verify a CI package
@@ -77,7 +79,7 @@ try {
 
 `npm run diag:catalog -- "<PREFIX>"` also accepts a prefix argument; use the masked input to keep a real prefix out of shell history. Compare the structure and match counts with the TV's diagnostic line after an empty search. The CLI reports types for recognized keys and counts other keys without showing them, since a provider can use titles or references as keys. No response values or connection details are printed.
 
-Open the local app at 1920 x 1080 without using a mouse. Check that the title and version fit, and that the single focus outline is visible immediately. Use Tab and Shift+Tab to leave and return to the greeting. Arrow keys, Enter and Escape should not open anything or move focus to another app element. Stop the server with Ctrl+C.
+Open the local app at 1920 x 1080 without using a mouse. Check that the sign-in screen is readable and the focus outline is visible. Use the arrow keys, Enter and Escape to navigate the interface. Stop the server with Ctrl+C.
 
 ## Check a clean build
 

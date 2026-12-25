@@ -29,6 +29,8 @@ Developer Mode expires. While time remains, open its app on the TV and select **
 
 ## More information
 
+The Home menu has a read-only Diagnostic screen for connection, version and storage information. Sofaly checks for a newer GitHub Release once per session; it does not install updates automatically.
+
 - [New-PC setup](docs/NEW_PC.md), [TV installation and verification](docs/INSTALL_ON_TV.md)
 - [Development guide](docs/DEVELOPMENT.md), [specification](docs/SPEC.md), [TV capabilities](docs/TV_CAPABILITIES.md)
 - [Project architecture](https://mohcineyahia.github.io/sofaly-webos/architecture.html)

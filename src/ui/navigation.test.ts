@@ -213,6 +213,7 @@ test("the interface language is this TV's, applies from Home and survives a rest
       "Favorites",
       "Account",
       "Languages",
+      "Diagnostics",
     ]);
     expect(document.documentElement.lang).toBe("en");
     // Another account on this TV would read the same choice: it is not scoped.
