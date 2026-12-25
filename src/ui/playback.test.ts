@@ -383,6 +383,93 @@ test("unreadable history does not count as an unstarted successor", async () => 
   expect(focused()).toBe("Retour");
 });
 
+function chromeButtons(screen: { element: HTMLElement }) {
+  return [...screen.element.querySelectorAll(".player-buttons button")].map(
+    (button) => button.getAttribute("aria-label") ?? button.textContent,
+  );
+}
+
+test("Next episode in the controls resumes the successor at once with the confirmed tracks", async () => {
+  const { app, video, screen, press, pause } = seriesPlayback();
+  saveWatchProgress(app.storage, app.account!.scope, upcoming, {
+    position: 40,
+    duration: 120,
+  });
+  await vi.waitFor(() =>
+    expect(chromeButtons(screen)).toEqual([
+      "Pause",
+      "Épisode suivant",
+      "Audio",
+      "Sous-titres",
+    ]),
+  );
+  video.currentTime = 30;
+  video.dispatchEvent(new Event("timeupdate"));
+  saveLanguages(app.storage, app.account!.scope, {
+    audio: "en",
+    subtitles: "off",
+  });
+  press("ok");
+  press("right");
+  expect(focused()).toBe("Épisode suivant");
+  press("ok");
+  expect(pause).toHaveBeenCalled();
+  expect(app.stack.top).not.toBe(screen);
+  expect(
+    readWatchEntry(app.storage, app.account!.scope, {
+      ...upcoming,
+      id: "212",
+      season: 1,
+      episode: 2,
+    })?.position,
+  ).toBe(30);
+  const next = app.stack.top!.element.querySelector("video")!;
+  expect(next.src).toMatch(/\/221\.mkv$/);
+  const fr = track("fr", "FR");
+  const en = track("en", "EN", true);
+  const media = stubMedia(next, [en, fr]);
+  Object.defineProperty(next, "duration", { value: 120 });
+  next.dispatchEvent(new Event("loadedmetadata"));
+  await vi.waitFor(() => expect(next.currentTime).toBe(40));
+  expect(media.play).not.toHaveBeenCalled();
+  media.seeked(40);
+  await vi.waitFor(() => expect(media.play).toHaveBeenCalledOnce());
+  // French is this episode's confirmed track, ahead of the English preference.
+  expect(fr.enabled).toBe(true);
+  expect(en.enabled).toBe(false);
+  await vi.waitFor(() => expect(app.stack.contains(screen)).toBe(false));
+});
+
+test("Back while Next episode checks returns to the paused episode", async () => {
+  const { app, screen, press } = seriesPlayback();
+  await vi.waitFor(() =>
+    expect(chromeButtons(screen)).toContain("Épisode suivant"),
+  );
+  press("ok");
+  press("right");
+  press("ok");
+  const next = app.stack.top!;
+  expect(next).not.toBe(screen);
+  stubMedia(next.element.querySelector("video")!, [track("fr", "FR")]);
+  next.element
+    .querySelector("video")!
+    .dispatchEvent(new Event("loadedmetadata"));
+  press("back");
+  expect(app.stack.top).toBe(screen);
+  expect(document.activeElement).toBe(screen.element.querySelector("video"));
+  press("ok");
+  expect(focused()).toBe("Reprendre");
+});
+
+test("the last episode has no Next episode button", async () => {
+  const lookup = vi.spyOn(fixture.app.library(), "seriesDetails");
+  const { screen } = seriesPlayback(2, 2);
+  await vi.waitFor(() => expect(lookup).toHaveBeenCalledOnce());
+  await lookup.mock.results[0].value;
+  await vi.advanceTimersByTimeAsync(0);
+  expect(chromeButtons(screen)).toEqual(["Pause", "Audio", "Sous-titres"]);
+});
+
 test("saves every 15 seconds of media progression and flushes pause and Back, not a pending seek", async () => {
   const { video, pause, play, press } = mounted(
     [track("fr", "FR", true)],
