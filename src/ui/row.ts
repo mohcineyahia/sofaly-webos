@@ -21,6 +21,7 @@ export interface RowOptions {
   /** The identity kept across rebuilds; defaults to the ID (one kind per row). */
   identify?(title: Title): string;
   note?(title: Title): string | undefined;
+  progress?(title: Title): number | undefined;
   open(title: Title): void;
   /** A last tile leading to the whole category, with its title count. */
   more?: { total: number; open(): void };
@@ -148,6 +149,7 @@ export class PosterRow {
         missing,
         () => open(title),
         this.options.note?.(title),
+        this.options.progress?.(title),
       );
     const tile = document.createElement("button");
     tile.type = "button";

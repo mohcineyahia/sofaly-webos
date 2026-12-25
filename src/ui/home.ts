@@ -23,6 +23,8 @@ export interface PersonalRow {
     title: Title;
     key?: string;
     note?: string;
+    /** Watched share of the title's saved point, drawn on its poster. */
+    progress?: number;
     open?: () => Screen;
   }[];
   notice?: string;
@@ -504,6 +506,7 @@ export function home(app: App, options: HomeOptions = {}): Screen {
               return item?.key ?? `${item?.kind}:${title.id}`;
             },
             note: (title) => entries.get(title)?.note,
+            progress: (title) => entries.get(title)?.progress,
             open: (title) => {
               const item = entries.get(title);
               if (item?.open) open(item.open());

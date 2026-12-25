@@ -231,6 +231,7 @@
 }
 
 .detail-episodes .action {
+  --episode-meter: 160px;
   --focus-radius: var(--radius);
   --focus-scale: 1.02;
   justify-content: flex-start;
@@ -242,6 +243,17 @@
   font-weight: 500;
   text-align: left;
   overflow-wrap: anywhere;
+}
+
+/* On an episode row the bar is a short meter at the row's end, clear of the title. */
+.detail-episodes .action.has-progress {
+  padding-right: calc(var(--space-3) * 2 + var(--episode-meter));
+}
+
+.detail-episodes .action > .watch-progress {
+  inset: calc(50% - 3px) var(--space-3) auto auto;
+  width: var(--episode-meter);
+  height: 6px;
 }
 
 .detail-episodes .action:focus {

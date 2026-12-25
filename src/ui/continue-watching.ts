@@ -2,6 +2,7 @@ import type { Movie, Series } from "../api/catalog";
 import { XtreamError } from "../api/errors";
 import type { Kind, Shelf } from "../store/library";
 import {
+  pointProgress,
   readWatchHistory,
   resumePoint,
   watchKey,
@@ -10,12 +11,14 @@ import {
   type WatchSample,
 } from "../store/watch-history";
 import type { App } from "./app";
+import type { Section } from "./home";
 import { episodePlayable } from "./episode";
 import type { PersonalRow } from "./home";
+import type { Screen } from "./stack";
 import { moviePlayable } from "./movie";
 import type { Playable } from "./playback";
 import { resumeChoice } from "./resume";
-import { titleName } from "./tile";
+import { titleName, type Title } from "./tile";
 import { counted, messages } from "./i18n";
 
 const text = messages(
@@ -88,7 +91,11 @@ type Found =
 export function continueWatching(
   app: App,
   shelves: Readonly<Partial<Record<Kind, Shelf<Kind>>>>,
+  /** The title's detail screen, offered beside Resume and Start over. */
+  detail?: (kind: Section, title: Title) => Screen,
 ): PersonalRow {
+  const details = (kind: Section, title: Title) =>
+    detail ? () => detail(kind, title) : undefined;
   const row: PersonalRow = { label: text().row, titles: [] };
   if (!app.account) return row;
   const { entries } = readWatchHistory(app.storage, app.account.scope);
@@ -137,6 +144,7 @@ export function continueWatching(
             `${titleName(title)} · ${note}`,
             undefined,
             (signal) => episode(app, title, next, signal),
+            details("series", title),
           ),
       });
       continue;
@@ -149,9 +157,14 @@ export function continueWatching(
           kind: "movies",
           key,
           title,
+          progress: pointProgress(point),
           open: () =>
-            resumeChoice(app, titleName(title), point, (signal) =>
-              movie(app, title, entry, signal),
+            resumeChoice(
+              app,
+              titleName(title),
+              point,
+              (signal) => movie(app, title, entry, signal),
+              details("movies", title),
             ),
         });
       } else unavailable++;
@@ -164,12 +177,14 @@ export function continueWatching(
           key,
           title,
           note,
+          progress: pointProgress(point),
           open: () =>
             resumeChoice(
               app,
               `${titleName(title)} · ${note}`,
               point,
               (signal) => episode(app, title, entry, signal),
+              details("series", title),
             ),
         });
       } else unavailable++;

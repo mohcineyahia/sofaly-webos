@@ -66,6 +66,17 @@ export function resumePoint(
   return canResume(point) ? point : undefined;
 }
 
+/** The share of a resumable point that was watched, when the duration is known. */
+export function pointProgress(point: WatchSample | undefined) {
+  if (!point?.duration) return;
+  return Math.min(1, point.position / point.duration);
+}
+
+/** How far a title was watched: 1 once finished, else its resume point's share. */
+export function watchProgress(entry: WatchEntry | undefined) {
+  return entry?.watched ? 1 : pointProgress(resumePoint(entry));
+}
+
 function object(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)

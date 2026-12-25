@@ -146,7 +146,9 @@ export function startShell(container: HTMLElement, options: ShellOptions) {
               openAccount: account,
               openLanguages: languages,
               personal: (shelves) => [
-                continueWatching(app, shelves),
+                continueWatching(app, shelves, (kind, title) =>
+                  openTitle(app, kind, title),
+                ),
                 favoritesRow(app, shelves),
               ],
             })

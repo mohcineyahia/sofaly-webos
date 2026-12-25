@@ -33,6 +33,9 @@ const text = messages(
     saved: (position: string) => `Position enregistrée : ${position}.`,
     resume: "Reprendre",
     restart: "Recommencer",
+    play: "Lire",
+    fromStart: "Lecture depuis le début.",
+    detail: "Voir la fiche",
   },
   {
     checking: "Checking the title…",
@@ -42,6 +45,9 @@ const text = messages(
     saved: (position: string) => `Saved position: ${position}.`,
     resume: "Resume",
     restart: "Start over",
+    play: "Play",
+    fromStart: "Plays from the start.",
+    detail: "View details",
   },
 );
 
@@ -51,6 +57,8 @@ export function resumeChoice(
   /** Without a saved point, the title is checked and starts from the beginning at once. */
   point: WatchSample | undefined,
   load: (signal: AbortSignal) => Promise<Playable>,
+  /** The title's detail, offered as a third choice; it replaces this prompt. */
+  detail?: () => Screen,
 ): Screen {
   const active = app.account;
   const element = document.createElement("section");
@@ -82,7 +90,7 @@ export function resumeChoice(
     element,
     overlay: true,
     show() {
-      if (!point && !started) {
+      if (!point && !detail && !started) {
         started = true;
         void start();
       } else focus.focus();
@@ -136,10 +144,18 @@ export function resumeChoice(
     }
   }
 
+  function openDetail() {
+    if (!detail || pending || active !== app.account) return;
+    if (leave()) app.stack.push(detail());
+  }
+  const more = detail ? [action(text().detail, openDetail)] : [];
   if (point)
     show(text().saved(runtime(Math.floor(point.position))), [
       action(text().resume, () => void start(point)),
       action(text().restart, () => void start()),
+      ...more,
     ]);
+  else if (detail)
+    show(text().fromStart, [action(text().play, () => void start()), ...more]);
   return screen;
 }

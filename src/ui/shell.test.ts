@@ -196,6 +196,17 @@ test("a finished episode keeps its series in Continue watching on the next episo
     ).toBe(1);
 
     press("Enter");
+    // The next episode plays from the start; its prompt also leads to the series.
+    expect(container.querySelector(".dialog-message")?.textContent).toBe(
+      "Lecture depuis le début.",
+    );
+    expect(
+      [...container.querySelectorAll(".dialog-actions button")].map(
+        (button) => button.textContent,
+      ),
+    ).toEqual(["Lire", "Voir la fiche"]);
+    expect(document.activeElement?.textContent).toBe("Lire");
+    press("Enter");
     await vi.waitFor(() =>
       expect(container.querySelector("video")?.getAttribute("src")).toMatch(
         /\/221\.mkv$/,
@@ -295,6 +306,8 @@ test("Home follows a series whose tile moves on, and shows a successor recorded 
 
     // Finished before its successor is known: Home returns without the series.
     press("Enter");
+    press("Enter");
+
     await vi.waitFor(() =>
       expect(container.querySelector("video")?.getAttribute("src")).toMatch(
         /\/212\.mkv$/,
@@ -321,6 +334,106 @@ test("Home follows a series whose tile moves on, and shows a successor recorded 
   }
 });
 
+test("Continue watching leads to the detail, and progress shows on tiles, episodes and the movie", async () => {
+  const fake = await startFakeXtream();
+  try {
+    const storage = new MemoryStorage();
+    await replaceAccount(
+      storage,
+      { server: fake.origin, ...FAKE_ACCOUNTS.a },
+      { confirm: async () => true },
+    );
+    const container = document.createElement("div");
+    document.body.replaceChildren(container);
+    const { app } = startShell(container, {
+      version: "1.0.0",
+      buildMark: undefined,
+      storage,
+    });
+    const scope = app.account!.scope;
+    const episode = (number: number) =>
+      ({
+        kind: "episode",
+        id: `21${number}`,
+        seriesId: "2",
+        season: 1,
+        episode: number,
+      }) as const;
+    saveWatchProgress(
+      storage,
+      scope,
+      { kind: "movie", id: "15" },
+      { position: 60, duration: 120 },
+      false,
+      1,
+    );
+    saveWatchProgress(
+      storage,
+      scope,
+      episode(1),
+      { position: 120, duration: 120 },
+      false,
+      2,
+    );
+    saveWatchProgress(
+      storage,
+      scope,
+      episode(2),
+      { position: 30, duration: 120 },
+      false,
+      3,
+    );
+    const label = () => document.activeElement?.textContent;
+    const tile = () =>
+      document.activeElement?.querySelector(".tile-label")?.textContent;
+    const fill = (host: Element | null | undefined) =>
+      host?.querySelector<HTMLElement>(".watch-progress-fill")?.style.width;
+    const choices = () =>
+      [...container.querySelectorAll(".dialog-actions button")].map(
+        (button) => button.textContent,
+      );
+    await vi.waitFor(() => expect(tile()).toBe("Série A"));
+    expect(fill(document.activeElement?.querySelector(".poster"))).toBe("25%");
+
+    press("Enter");
+    expect(choices()).toEqual(["Reprendre", "Recommencer", "Voir la fiche"]);
+    press("ArrowRight");
+    press("ArrowRight");
+    press("Enter");
+    await vi.waitFor(() =>
+      expect(document.activeElement?.matches(".detail-seasons button")).toBe(
+        true,
+      ),
+    );
+    expect(container.querySelector(".dialog-layer")).toBeNull();
+    press("ArrowRight");
+    expect(label()).toBe("Saison 1");
+    press("Enter");
+    const rows = [...container.querySelectorAll(".detail-episodes .action")];
+    expect(rows.map(fill)).toEqual(["100%", "25%"]);
+    press("Escape");
+    press("Escape");
+    // Back from the detail lands on the tile that led to it.
+    expect(tile()).toBe("Série A");
+
+    press("ArrowRight");
+    expect(tile()).toBe("Titre commun");
+    expect(fill(document.activeElement?.querySelector(".poster"))).toBe("50%");
+    press("Enter");
+    expect(choices()).toEqual(["Reprendre", "Recommencer", "Voir la fiche"]);
+    press("ArrowLeft");
+    expect(label()).toBe("Reprendre");
+    press("ArrowRight");
+    press("ArrowRight");
+    press("Enter");
+    await vi.waitFor(() => expect(label()).toBe("Lire"));
+    expect(fill(document.activeElement)).toBe("50%");
+    press("Escape");
+    expect(tile()).toBe("Titre commun");
+  } finally {
+    await fake.close();
+  }
+});
 test("favorites can be toggled from both details, restored on relaunch and removed at the same Home rank", async () => {
   const fake = await startFakeXtream();
   try {

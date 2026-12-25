@@ -1150,6 +1150,7 @@ input.keyboard-preview::placeholder {
 }
 
 .poster {
+  position: relative;
   display: grid;
   place-items: center;
   width: var(--poster-width);
@@ -1198,6 +1199,35 @@ input.keyboard-preview::placeholder {
 
 .tile-note {
   color: var(--color-text-muted);
+}
+
+/*
+ * How far a title was watched: a terracotta fill on a faint cream track, flush with the
+ * bottom edge of a poster, and inset and rounded inside a button.
+ */
+.watch-progress {
+  position: absolute;
+  inset: auto 0 0;
+  height: 6px;
+  background: rgb(244 237 228 / 24%);
+  pointer-events: none;
+}
+
+.watch-progress-fill {
+  display: block;
+  height: 100%;
+  background: var(--color-accent);
+}
+
+.action > .watch-progress {
+  inset: auto var(--space-4) 10px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+}
+
+.action:focus > .watch-progress {
+  background: rgb(14 12 11 / 16%);
 }
 
 .tile-label-inner {

@@ -1,8 +1,14 @@
 import { getVodInfo, type Movie, type MovieDetails } from "../api/catalog";
 import { XtreamError } from "../api/errors";
+import {
+  pointProgress,
+  readWatchEntry,
+  resumePoint,
+} from "../store/watch-history";
 import type { App } from "./app";
 import { detailRequest, detailView } from "./detail";
 import { favoriteControls } from "./favorites";
+import { setProgress } from "./progress";
 import { playTitle } from "./resume";
 import { action, type Screen } from "./stack";
 import { isRecoverable } from "./status";
@@ -69,6 +75,24 @@ export function movieDetail(app: App, movie: Movie): Screen {
   });
   play.classList.add("detail-play");
   play.hidden = true;
+  /** A saved position shows on the Play button, as on Continue watching. */
+  function showProgress() {
+    const scope = app.account?.scope;
+    setProgress(
+      play,
+      scope
+        ? pointProgress(
+            resumePoint(
+              readWatchEntry(app.storage, scope, {
+                kind: "movie",
+                id: movie.id,
+              }),
+            ),
+          )
+        : undefined,
+    );
+  }
+  showProgress();
   function focusPrimary() {
     if (!play.hidden) play.focus();
     else view.status.focus();
@@ -118,6 +142,7 @@ export function movieDetail(app: App, movie: Movie): Screen {
         void request.start();
       } else {
         favorite.show();
+        showProgress();
         focusPrimary();
       }
     },

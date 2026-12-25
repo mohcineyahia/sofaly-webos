@@ -6,10 +6,12 @@ import {
   type SeriesDetails,
 } from "../api/catalog";
 import { XtreamError } from "../api/errors";
+import { readWatchEntry, watchProgress } from "../store/watch-history";
 import type { App } from "./app";
 import { detailRequest, detailView } from "./detail";
 import { episodeLabel, episodePlayable, seasonLabel } from "./episode";
 import { favoriteControls } from "./favorites";
+import { setProgress } from "./progress";
 import { playTitle } from "./resume";
 import { counted, messages } from "./i18n";
 import { FocusList, action, type Screen } from "./stack";
@@ -86,6 +88,29 @@ export function seriesDetail(app: App, series: Series): Screen {
   let inEpisodes = false;
   let details: SeriesDetails | undefined;
   let returning: { details: SeriesDetails; episode: Episode } | undefined;
+  let listedEpisodes: readonly Episode[] = [];
+
+  /** Started and finished episodes carry how far they were watched. */
+  function showProgress() {
+    const scope = app.account?.scope;
+    episodes.items.forEach((button, rank) => {
+      const episode = listedEpisodes[rank];
+      setProgress(
+        button,
+        scope && episode
+          ? watchProgress(
+              readWatchEntry(app.storage, scope, {
+                kind: "episode",
+                id: episode.id,
+                seriesId: episode.seriesId,
+                season: episode.season,
+                episode: episode.number,
+              }),
+            )
+          : undefined,
+      );
+    });
+  }
 
   view.element.addEventListener("focusin", (event) => {
     if (!(event.target instanceof HTMLElement)) return;
@@ -144,6 +169,8 @@ export function seriesDetail(app: App, series: Series): Screen {
       0,
       listed.findIndex((episode) => episode.id === lastVisited),
     );
+    listedEpisodes = listed;
+    showProgress();
     episodeColumn.replaceChildren(...episodes.items);
     episodeColumn.hidden = episodes.items.length === 0;
     if (enterEpisodes()) return;
@@ -213,6 +240,7 @@ export function seriesDetail(app: App, series: Series): Screen {
         }
       }
       favorite.show();
+      showProgress();
       if (inEpisodes) {
         episodes.focus();
       } else if (!view.status.focus()) {
