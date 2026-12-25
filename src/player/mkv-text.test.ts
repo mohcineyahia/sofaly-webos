@@ -104,7 +104,7 @@ test("a whole episode takes a few spaced requests, one at a time", async () => {
     if (request.mock.calls.findIndex((call) => call[1] === init) > 1) last = to;
   }
   expect(reader.detail).toMatch(
-    /^ASS lu par Sofaly · fichier \[PGS, ASS\] · lignes 144\/144 · requêtes \d en \d+ s · 9 Mo$/,
+    /^ASS lu par Sofaly · fichier \[en\/PGS, fr\/ASS\] · lignes 144\/144 · requêtes \d en \d+ s · 9 Mo$/,
   );
   expect(stopped).not.toHaveBeenCalled();
 });
@@ -814,13 +814,13 @@ test.each([
     "a track the file does not name",
     0,
     [{ language: "" }],
-    "piste non identifiée",
+    "piste 1 non identifiée",
   ],
   [
     "an ambiguous language",
     0,
     [{ language: "fr" }, { language: "fr" }],
-    "piste non identifiée",
+    "piste 1 non identifiée",
   ],
 ])(
   "%s stays with the TV after one request",
@@ -837,6 +837,122 @@ test.each([
     expect(reader.detail).toContain(reason);
   },
 );
+
+const FORCED = el(0x55aa, 1);
+const zlib = el(0x6d80, el(0x6240, el(0x5034, el(0x4254, 0))));
+const srt = (number: number, language: string, ...more: Uint8Array[]) =>
+  track(number, "S_TEXT/UTF8", language, ...more);
+const pgs = (number: number, language: string) =>
+  track(number, "S_HDMV/PGS", language, zlib);
+/** What the C5 says of its tracks: a language and "text", or "image" on some of them. */
+const tvList = (list: string) =>
+  list.split(" ").map((entry) => {
+    const [language, format = "text"] = entry.split("/");
+    return { language, format };
+  });
+
+// The wanted track is always number 2 in the file: reading another one finds no line.
+test.each([
+  [
+    "an image that the TV leaves out",
+    [srt(1, "fre", FORCED), srt(2, "fre"), pgs(3, "fre")],
+    "fr fr",
+    1,
+  ],
+  [
+    "images left out in several languages",
+    [
+      srt(4, "eng"),
+      pgs(5, "eng"),
+      srt(1, "fre", FORCED),
+      srt(2, "fre"),
+      pgs(3, "fre"),
+    ],
+    "en fr fr",
+    2,
+  ],
+  [
+    "images listed as such, in another order",
+    [pgs(3, "fre"), srt(1, "fre", FORCED), srt(2, "fre")],
+    "fr fr fr/image",
+    1,
+  ],
+  [
+    "images also listed as text",
+    [srt(1, "fre", FORCED), srt(2, "fre"), pgs(3, "fre")],
+    "fr fr fr",
+    1,
+  ],
+  [
+    "languages written another way",
+    [srt(4, "dut"), srt(5, "jpn"), srt(1, "fre", FORCED), srt(2, "fre")],
+    "nl ja fr fr",
+    3,
+  ],
+  [
+    "a language that the TV does not know",
+    [srt(4, "eng"), srt(1, "fre", FORCED), srt(2, "fre")],
+    "/text fr fr",
+    2,
+  ],
+  [
+    "a track that only the TV lists",
+    [srt(1, "fre", FORCED), srt(2, "fre"), pgs(3, "fre")],
+    "en fr fr",
+    2,
+  ],
+])("%s does not hide the wanted track", async (_, file, list, position) => {
+  const tv = tvList(list);
+  serveMkv(mkvFile(every(10, 6, { plain: true }), file));
+  const { reader, open, stopped } = player();
+  open(position, tv);
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(reader.reads(tv, position)).toBe(true);
+  expect(texts(reader.cues)).toEqual(texts(every(10, 6)));
+  expect(stopped).not.toHaveBeenCalled();
+});
+
+test.each([
+  ["fewer tracks in this language on the TV", "en fr", 1],
+  ["more tracks in this language on the TV", "fr fr fr fr", 1],
+  ["no language on the TV, among fewer tracks", "/text", 0],
+])("%s: the TV keeps the track", async (_, list, position) => {
+  const tv = tvList(list);
+  const request = serveMkv(
+    mkvFile(every(10, 6, { plain: true }), [
+      srt(1, "fre", FORCED),
+      srt(2, "fre"),
+      pgs(3, "fre"),
+      srt(4, "zz-private"),
+    ]),
+  );
+  const { reader, open, stopped } = player();
+  open(position, tv);
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(reader.reads(tv, position)).toBe(false);
+  expect(request).toHaveBeenCalledOnce();
+  expect(stopped).toHaveBeenCalledExactlyOnceWith(false);
+  // The two lists are what explains a mismatch.
+  expect(reader.detail).toContain(
+    `piste ${position + 1} non identifiée · fichier [fr/SRT forcé, fr/SRT, fr/PGS, zz/SRT]`,
+  );
+});
+
+test("an ASS track is still recognized beside SRT and images", async () => {
+  const tv = tvList("fr fr");
+  serveMkv(
+    mkvFile(every(10, 6), [
+      srt(1, "fre", FORCED),
+      track(2, "S_TEXT/ASS", "fre"),
+      pgs(3, "fre"),
+    ]),
+  );
+  const { reader, open } = player();
+  open(1, tv);
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(reader.isAss(tv, 1)).toBe(true);
+  expect(reader.isAss(tv, 0)).toBe(false);
+});
 
 test.each([
   ["S_TEXT/UTF8", "SRT"],

@@ -21,6 +21,7 @@ import {
   type MkvLine,
   type MkvTrack,
 } from "./mkv";
+import { isText, type NativeTextTrack } from "./native-text";
 import { cueText, languageOf, type Cue } from "./tracks";
 
 const HEAD_BYTES = 512 * 1024;
@@ -93,18 +94,15 @@ export interface MkvText {
    * Whether the track the TV lists at `position` is one Sofaly reads, once the file has told.
    * False as well when the file's track cannot be identified.
    */
-  reads(
-    tracks: readonly { language: string }[],
-    position: number,
-  ): boolean | undefined;
+  reads(tracks: readonly TvTrack[], position: number): boolean | undefined;
   /** Whether the file says that this track is ASS or SSA, which the TV must never draw. */
-  isAss(tracks: readonly { language: string }[], position: number): boolean;
+  isAss(tracks: readonly TvTrack[], position: number): boolean;
   /**
    * Starts reading the track the TV lists at `position`. `onStep` is called regularly, then
    * `onStop` reports the end once: `failed` is false when the track is simply one for the TV.
    */
   open(
-    tracks: readonly { language: string }[],
+    tracks: readonly TvTrack[],
     position: number,
     onStep: () => void,
     onStop: (failed: boolean) => void,
@@ -114,25 +112,55 @@ export interface MkvText {
   close(reason?: string): void;
 }
 
-/** Matches the TV's track with the file's: same order first, else the only one in its language. */
-function sameTrack(
-  file: MkvTrack[],
-  tv: readonly { language: string }[],
-  position: number,
-) {
-  const wanted = languageOf(tv[position]?.language ?? "");
-  if (
-    file.length === tv.length &&
-    file.every(
-      (track, i) => languageOf(track.language) === languageOf(tv[i].language),
+/** A track as the TV describes it: without a number or a name to find it by in the file. */
+type TvTrack = Pick<NativeTextTrack, "language" | "format">;
+
+/** One code per language: the TV may write "nl" where the file has "dut". */
+function codeOf({ language }: { language: string }) {
+  const code = languageOf(language);
+  return code && new Intl.Locale(code).language;
+}
+
+/**
+ * Finds the TV's track in the file. The TV may leave out images, so text is compared with text
+ * first, then everything with everything. The same list in the same order is the best sign; a
+ * language missing on one side does not contradict it. Otherwise the tracks in the wanted
+ * language are compared alone. A guess could show the wrong text, so any doubt means no match.
+ */
+function sameTrack(file: MkvTrack[], tv: readonly TvTrack[], position: number) {
+  const wanted = tv[position];
+  const code = wanted && codeOf(wanted);
+  const text = {
+    ours: file.filter((track) => WORDS.has(track.codec)),
+    theirs: tv.filter(isText),
+  };
+  const all = { ours: file, theirs: tv };
+  for (const { ours, theirs } of [text, all]) {
+    const at = theirs.indexOf(wanted);
+    if (
+      at >= 0 &&
+      ours.length === theirs.length &&
+      ours.every((track, i) => {
+        const [a, b] = [codeOf(track), codeOf(theirs[i])];
+        return !a || !b || a === b;
+      })
     )
-  )
-    return file[position];
-  const matches = file.filter((track) => languageOf(track.language) === wanted);
-  const listed = tv.filter((track) => languageOf(track.language) === wanted);
-  return wanted && matches.length === 1 && listed.length === 1
-    ? matches[0]
-    : undefined;
+      return ours[at];
+  }
+  if (!code) return undefined;
+  for (const lists of [text, all]) {
+    const ours = lists.ours.filter((track) => codeOf(track) === code);
+    const theirs = lists.theirs.filter((track) => codeOf(track) === code);
+    const at = theirs.indexOf(wanted);
+    if (
+      at >= 0 &&
+      ours.length === theirs.length &&
+      // Images may be among these: their order says nothing once the lists differ.
+      (lists === text || ours.length === 1)
+    )
+      return ours[at];
+  }
+  return undefined;
 }
 
 function addCue(cues: Cue[], cue: Cue) {
@@ -463,7 +491,7 @@ export function mkvText(
   }
 
   async function read(
-    tracks: readonly { language: string }[],
+    tracks: readonly TvTrack[],
     position: number,
     run: Run,
     onAccepted?: () => void,
@@ -483,7 +511,7 @@ export function mkvText(
     }
     const track = sameTrack(head.subtitles, tracks, position);
     if (!track) {
-      state = "piste non identifiée";
+      state = `piste ${position + 1} non identifiée`;
       return;
     }
     if (!WORDS.has(track.codec)) {
@@ -576,11 +604,16 @@ export function mkvText(
     },
     get detail() {
       if (!state) return "";
-      const codecs = head?.subtitles.map(({ codec }) => codec).join(", ");
+      const file = head?.subtitles
+        .map(
+          (track) =>
+            `${codeOf(track) ?? "∅"}/${track.codec}${track.forced ? " forcé" : ""}`,
+        )
+        .join(", ");
       const span = Math.round(((sent.at(-1) ?? 0) - (sent[0] ?? 0)) / 1000);
       return [
         state,
-        head ? `fichier [${codecs}]` : "",
+        head ? `fichier [${file}]` : "",
         slots.length
           ? `lignes ${found}/${listed.length || "?"}${controller && !ready ? " (attente)" : ""}`
           : "",
