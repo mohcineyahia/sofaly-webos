@@ -7,6 +7,7 @@ import {
   resumePoint,
   saveNextEpisode,
   saveWatchProgress,
+  watchProgress,
   type WatchId,
 } from "./watch-history";
 
@@ -240,4 +241,18 @@ test("ignores unreadable history and does not overwrite a newer version", () => 
   storage.setItem(KEY, future);
   expect(saveWatchProgress(storage, SCOPE, movie("03"), sample)).toBe(false);
   expect(storage.getItem(KEY)).toBe(future);
+});
+
+test("watch progress is full once finished and the saved share otherwise", () => {
+  const storage = new MemoryStorage();
+  const progress = (id: string, position: number, duration: number | null) => {
+    const item = { kind: "movie", id } as const;
+    saveWatchProgress(storage, SCOPE, item, { position, duration });
+    return watchProgress(readWatchEntry(storage, SCOPE, item));
+  };
+  expect(progress("a", 30, 120)).toBe(0.25);
+  expect(progress("b", 115, 120)).toBe(1);
+  expect(progress("c", 29, 120)).toBeUndefined();
+  expect(progress("d", 60, null)).toBeUndefined();
+  expect(watchProgress(undefined)).toBeUndefined();
 });

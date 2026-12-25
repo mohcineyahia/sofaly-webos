@@ -1,6 +1,7 @@
 import type { Movie, Series } from "../api/catalog";
 import { messages } from "./i18n";
 import { nameContent } from "./names";
+import { setProgress } from "./progress";
 
 export type Title = Movie | Series;
 
@@ -41,7 +42,8 @@ export function posterArt(title: Title, missing: MissingArt): HTMLElement {
     "error",
     () => {
       missing.add(address);
-      art.replaceChildren(placeholder());
+      // Only the image goes: a progress bar laid on the poster stays.
+      image.replaceWith(placeholder());
     },
     { once: true },
   );
@@ -86,12 +88,15 @@ export function posterTile(
   missing: MissingArt,
   open: () => void,
   note?: string,
+  /** Watched share drawn along the poster's bottom edge. */
+  progress?: number,
 ): HTMLButtonElement {
   const tile = document.createElement("button");
   tile.type = "button";
   tile.className = "tile focusable";
   const art = posterArt(title, missing);
   art.setAttribute("aria-hidden", "true");
+  setProgress(art, progress);
   const label = document.createElement("span");
   label.className = "tile-label";
   const text = document.createElement("span");

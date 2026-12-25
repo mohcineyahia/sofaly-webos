@@ -116,3 +116,26 @@ test("a poster title without overflow never starts marquee", () => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
+
+test("a poster that fails to load keeps its watched progress", () => {
+  const missing = new Set<string>();
+  const tile = posterTile(
+    {
+      id: "1",
+      name: "Titre",
+      categoryIds: [],
+      extension: "mkv",
+      poster: "https://example.invalid/poster.jpg",
+    },
+    missing,
+    () => {},
+    undefined,
+    0.4,
+  );
+  tile.querySelector("img")!.dispatchEvent(new Event("error"));
+  expect(tile.querySelector(".poster-placeholder")?.textContent).toBe("Titre");
+  expect(
+    tile.querySelector<HTMLElement>(".poster .watch-progress-fill")?.style
+      .width,
+  ).toBe("40%");
+});

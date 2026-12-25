@@ -19,6 +19,7 @@
   --color-text-muted: #b8ada2;
   --color-focus: #d4a857;
   --color-accent: #c2643f;
+  --color-accent-deep: #9e4a2b;
   --color-ok: #8faf7a;
   --color-ko: #c2643f;
   /* Channels of the background, for scrims over artwork: rgb(var(--scrim) / 60%). */

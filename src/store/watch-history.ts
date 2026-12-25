@@ -66,6 +66,17 @@ export function resumePoint(
   return canResume(point) ? point : undefined;
 }
 
+/** The share of a resumable point that was watched, when the duration is known. */
+export function pointProgress(point: WatchSample | undefined) {
+  if (!point?.duration) return;
+  return Math.min(1, point.position / point.duration);
+}
+
+/** How far a title was watched: 1 once finished, else its resume point's share. */
+export function watchProgress(entry: WatchEntry | undefined) {
+  return entry?.watched ? 1 : pointProgress(resumePoint(entry));
+}
+
 function object(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -187,20 +198,33 @@ export function readWatchHistory(storage: StorageLike, scope: string): History {
   return { entries: [], incomplete: true, writable: true };
 }
 
+/** Reads the history once and finds entries by exact identity, season and episode included. */
+export function watchEntries(storage: StorageLike, scope: string) {
+  const byKey = new Map(
+    readWatchHistory(storage, scope).entries.map((entry) => [
+      watchKey(entry),
+      entry,
+    ]),
+  );
+  return (item: WatchId) => {
+    const entry = byKey.get(watchKey(item));
+    if (
+      entry?.kind === "episode" &&
+      (item.kind !== "episode" ||
+        item.season !== entry.season ||
+        item.episode !== entry.episode)
+    )
+      return;
+    return entry;
+  };
+}
+
 export function readWatchEntry(
   storage: StorageLike,
   scope: string,
   item: WatchId,
 ) {
-  const key = watchKey(item);
-  return readWatchHistory(storage, scope).entries.find(
-    (entry) =>
-      watchKey(entry) === key &&
-      (entry.kind !== "episode" ||
-        (item.kind === "episode" &&
-          item.season === entry.season &&
-          item.episode === entry.episode)),
-  );
+  return watchEntries(storage, scope)(item);
 }
 
 /** Persists only canonical IDs, progress and timestamps, not playable or catalog objects. */
